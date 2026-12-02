@@ -9,12 +9,16 @@
         <img src="/uni_modules/ucs-design-admin/static/login-workspace-themed.png" alt="" @load="workspaceArtLoaded = true" />
       </div>
       <header class="brand">
-        <div class="brand-name">{{ brandName }}</div>
-        <p class="brand-caption">管理控制台</p>
+        <img class="brand-logo" :class="{ 'is-loading': brandLogoLoading }"
+          :src="brandLogoLoading ? undefined : brandLogo" alt="" @error="resetLogo" />
+        <div class="brand-text">
+          <div class="brand-name">{{ brandName }}</div>
+          <p class="brand-caption">云端控制台</p>
+        </div>
       </header>
       <div class="welcome-copy">
         <h1>让管理更简单<br /><span>让工作更专注</span></h1>
-        <p>连接团队与业务，开启高效有序的一天。</p>
+        <p>连接团队与业务，开启高效有序的一天</p>
       </div>
     </section>
     <section v-show="tenantReady" class="signin-panel" aria-label="登录管理工作台">
@@ -32,14 +36,14 @@ import AccountLogin from './accountLogin.vue';
 import { computed, ref } from 'vue';
 import { onLoad } from '@dcloudio/uni-app';
 import { getLoginTenantNo } from '../../common/login-tenant.js';
-import manifest from '@/manifest.json';
+import { useTenantBrand } from '../../common/tenant-brand.js';
 import { useTenantTheme } from '../../common/tenant-theme.js';
 
 const routeOptions = ref(null);
 const loginTenant = ref();
 const workspaceArtLoaded = ref(false);
 const tenantReady = computed(() => routeOptions.value !== null && loginTenant.value !== undefined);
-const brandName = computed(() => loginTenant.value?.system_name || manifest.name);
+const { name: brandName, logo: brandLogo, logoLoading: brandLogoLoading, resetLogo } = useTenantBrand(() => loginTenant.value);
 useTenantTheme(() => !store.isLogin && tenantReady.value ? (loginTenant.value?.theme_color || '') : undefined);
 onLoad((options = {}) => {
   // uniIdRouter may open the login page directly when a local token has expired.
@@ -115,7 +119,10 @@ const currentYear = new Date().getFullYear();
   object-position: center bottom;
   mix-blend-mode: screen;
 }
-.brand { position: relative; z-index: 1; padding: 44px 10.5% 0; }
+.brand { position: relative; z-index: 1; display: flex; align-items: center; gap: 14px; padding: 44px 10.5% 0; }
+.brand-logo { width: 46px; height: 46px; flex-shrink: 0; object-fit: contain; }
+.brand-logo.is-loading { visibility: hidden; }
+.brand-text { min-width: 0; overflow-wrap: anywhere; }
 .brand-name { font-size: 22px; font-weight: 600; color: #1e2b40; letter-spacing: .5px; }
 .brand-caption { margin: 4px 0 0; color: #738399; font-size: 13px; letter-spacing: 2px; }
 .welcome-copy { position: relative; z-index: 1; margin: clamp(52px, 11vh, 120px) 10.5% 0; }
@@ -143,6 +150,7 @@ const currentYear = new Date().getFullYear();
   .welcome-panel { flex-shrink: 0; background: var(--el-bg-color); }
   .workspace-art, .welcome-copy { display: none; }
   .brand { padding: 24px 28px 0; }
+  .brand-logo { width: 44px; height: 44px; }
   .brand-name { color: var(--el-text-color-primary); font-size: 21px; }
   .brand-caption { font-size: 13px; }
   .signin-panel { flex: 1; padding: 24px 28px 20px; }
