@@ -1,8 +1,17 @@
 <template>
- <el-dialog v-model="dialogVisible" :title="title" width="1040px" align-center append-to-body class="admin-form-dialog" :close-on-click-modal="false">
-  <el-form inline class="manager-search" @submit.prevent="queryManagers"><el-form-item><el-input v-model="managerKeyword" :prefix-icon="Search" placeholder="昵称、账号、手机号" maxlength="80" clearable @clear="queryManagers" /></el-form-item><el-form-item><el-button type="primary" native-type="submit" :loading="managerLoading">查询</el-button><el-button @click="resetManagers">重置</el-button></el-form-item></el-form>
-  <el-alert v-if="managerError" :title="managerError" type="error" :closable="false" />
-  <el-table :data="managers" v-loading="managerLoading" row-key="_id" height="340px" class="manager-table" :row-class-name="rowClass" @row-click="selectManager">
+ <el-dialog v-model="dialogVisible" :title="title" width="1040px" align-center append-to-body class="admin-form-dialog manager-picker-dialog" :close-on-click-modal="false">
+  <el-form @submit.prevent="queryManagers">
+   <div class="manager-search">
+    <el-input v-model="managerKeyword" :prefix-icon="Search" aria-label="按昵称、账号或手机号搜索"
+     placeholder="昵称、账号、手机号" maxlength="80" clearable @clear="queryManagers" />
+    <div class="manager-search-actions">
+     <el-button type="primary" native-type="submit" :loading="managerLoading">查询</el-button>
+     <el-button @click="resetManagers">重置</el-button>
+    </div>
+   </div>
+  </el-form>
+  <el-alert v-if="managerError" class="manager-error" :title="managerError" type="error" :closable="false" />
+  <el-table :data="managers" v-loading="managerLoading" row-key="_id" :height="340" class="manager-table" :row-class-name="rowClass" @row-click="selectManager">
    <template #empty><el-empty :image-size="70" :description="managerError ? '加载失败，请重试' : '暂无符合条件的系统用户'" /></template>
    <el-table-column label="选择" width="70" align="center"><template #default="{ row }"><span @click.stop><el-checkbox v-if="multiple" :model-value="isSelected(row)" :disabled="isDisabled(row) || managerLoading" :aria-label="'选择' + managerLabel(row)" @change="selectManager(row)" /><el-radio v-else :model-value="selected[0]?._id || ''" :value="row._id" :disabled="isDisabled(row) || managerLoading" :aria-label="'选择' + managerLabel(row)" @change="selectManager(row)"><span /></el-radio></span></template></el-table-column>
    <el-table-column label="账号" min-width="140" show-overflow-tooltip><template #default="{ row }">{{ row.username || '—' }}</template></el-table-column>
@@ -12,14 +21,26 @@
    <el-table-column label="角色" min-width="170"><template #default="{ row }"><div v-if="row.role_names?.length" class="manager-roles"><el-tag v-for="(name, index) in row.role_names" :key="index" size="small">{{ name }}</el-tag></div><span v-else>未分配</span></template></el-table-column>
    <el-table-column label="手机号" min-width="140"><template #default="{ row }">{{ row.mobile || '—' }}</template></el-table-column>
   </el-table>
-  <div class="manager-pagination"><el-pagination size="small" background :current-page="managerPage" :page-size="managerSize" :page-sizes="[20,40,60,80,100]" :total="managerTotal" :pager-count="5" layout="total, sizes, prev, pager, next" :disabled="managerLoading" @update:current-page="changeManagerPage" @update:page-size="changeManagerSize" /></div>
-  <template #footer><span class="manager-selected">{{ selected.length ? (multiple ? '已选择 ' + selected.length + ' 人' : '已选择：' + managerLabel(selected[0])) : '请选择系统用户' }}</span><el-button @click="dialogVisible = false">取消</el-button><el-button type="primary" :disabled="!selected.length || selected.some(isDisabled) || managerLoading || !!managerError" @click="confirmManager">确认选择</el-button></template>
+  <template #footer>
+   <div class="manager-footer">
+    <div class="manager-pagination">
+     <el-pagination background :current-page="managerPage" :page-size="managerSize"
+      :page-sizes="[20,40,60,80,100]" :total="managerTotal" :pager-count="5"
+      layout="total, sizes, prev, pager, next" :disabled="managerLoading"
+      @update:current-page="changeManagerPage" @update:page-size="changeManagerSize" />
+    </div>
+    <div class="manager-footer-actions">
+     <el-button @click="dialogVisible = false">取消</el-button>
+     <el-button type="primary" :disabled="!selected.length || selected.some(isDisabled) || managerLoading || !!managerError" @click="confirmManager">确认选择</el-button>
+    </div>
+   </div>
+  </template>
  </el-dialog>
 </template>
 <script setup>
 import '../../common/form-dialog.css';
 import { ref, computed, watch, onBeforeUnmount } from 'vue';
-import { ElAlert, ElButton, ElCheckbox, ElDialog, ElEmpty, ElForm, ElFormItem, ElInput, ElMessage, ElPagination, ElRadio, ElTable, ElTableColumn, ElTag, vLoading } from 'element-plus';
+import { ElAlert, ElButton, ElCheckbox, ElDialog, ElEmpty, ElForm, ElInput, ElMessage, ElPagination, ElRadio, ElTable, ElTableColumn, ElTag, vLoading } from 'element-plus';
 import { Search } from '@element-plus/icons-vue';
 import 'element-plus/es/components/alert/style/css.mjs';
 import 'element-plus/es/components/button/style/css.mjs';
@@ -27,7 +48,6 @@ import 'element-plus/es/components/checkbox/style/css.mjs';
 import 'element-plus/es/components/dialog/style/css.mjs';
 import 'element-plus/es/components/empty/style/css.mjs';
 import 'element-plus/es/components/form/style/css.mjs';
-import 'element-plus/es/components/form-item/style/css.mjs';
 import 'element-plus/es/components/input/style/css.mjs';
 import 'element-plus/es/components/message/style/css.mjs';
 import 'element-plus/es/components/pagination/style/css.mjs';
@@ -97,8 +117,23 @@ onBeforeUnmount(() => { managerRequest++; });
 .manager-table :deep(.el-table__row){cursor:pointer;}
 .manager-table :deep(.manager-row-selected){--el-table-tr-bg-color:var(--el-color-primary-light-9);--el-table-row-hover-bg-color:var(--el-color-primary-light-9);}
 
-.manager-roles{display:flex;flex-wrap:wrap;gap:6px;}.manager-pagination :deep(.el-pagination__sizes .el-select){width:128px;}
-.manager-search{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:20px;}.manager-search :deep(.el-form-item){margin:0;}.manager-search :deep(.el-input){width:260px;}.manager-table{--el-table-header-bg-color:var(--el-fill-color-light);}.manager-table :deep(.el-radio){margin:0;}.manager-table :deep(.el-radio__label){padding:0;}.manager-pagination{display:flex;justify-content:flex-end;overflow-x:auto;margin-top:20px;}.manager-selected{float:left;max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:32px;color:var(--el-text-color-secondary);font-size:13px;}
+.manager-roles { display: flex; flex-wrap: wrap; gap: 6px; }
+.manager-search { display: grid; grid-template-columns: minmax(0, 260px) max-content; align-items: center; gap: 8px; padding: 12px var(--admin-dialog-inset); }
+.manager-search-actions { display: flex; gap: 8px; }
+.manager-search-actions .el-button + .el-button { margin-left: 0; }
+.manager-error { width: auto; margin: 0 var(--admin-dialog-inset) 12px; }
+.manager-table { --el-table-header-bg-color: var(--el-fill-color-light); }
+.manager-table :deep(.el-radio) { margin: 0; }
+.manager-table :deep(.el-radio__label) { padding: 0; }
+.manager-footer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; width: 100%; }
+.manager-pagination { max-width: 100%; overflow-x: auto; }
+.manager-pagination :deep(.el-pagination__sizes .el-select) { width: 128px; }
+.manager-footer-actions { display: flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; margin-inline-start: auto; }
+.manager-footer-actions .el-button { flex-shrink: 0; }
+:global(.el-dialog.admin-form-dialog.manager-picker-dialog > .el-dialog__body) { padding: 0; }
+@media (max-width: 480px) {
+ .manager-search { grid-template-columns: minmax(0, 1fr); }
+}
 
 .manager-table :deep(.manager-row-disabled){cursor:not-allowed;color:var(--el-text-color-placeholder);}
 

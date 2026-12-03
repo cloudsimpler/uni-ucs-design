@@ -12,6 +12,20 @@ const methods = require(path.join(root, 'module/admin/tenant-methods'))
 const { registerRootWithApp } = require(path.join(root, 'lib/utils/register-root'))
 const { migrateTenantRecords } = require(path.join(root, 'lib/utils/tenant-migration'))
 
+test('部门负责人候选和分页总数排除初始超级管理员', async () => {
+  const db = memoryDatabase()
+  const users = db.collection('uni-id-users')
+  await users.add({ _id: 'root', nickname: '候选初始管理员', account_type: 0, role: ['admin'], is_root: true })
+  await users.add({ _id: 'admin', nickname: '候选普通管理员', account_type: 0, role: ['admin'], is_root: false })
+  await users.add({ _id: 'employee', nickname: '候选员工', account_type: 0 })
+  const { createDepartmentAdmin } = require(path.join(root, 'module/admin/department-admin'))
+  const departments = createDepartmentAdmin({ db, uid: 'root', appId: 'test' })
+  const result = await departments.managers({ keyword: '候选' })
+  assert.deepEqual(result.data.map(user => user._id), ['admin', 'employee'])
+  assert.equal(result.total, 2)
+  assert.equal((await departments.managers({ keyword: '初始管理员' })).total, 0)
+})
+
 function memoryDatabase() {
   const tables = new Map()
   let sequence = 0
