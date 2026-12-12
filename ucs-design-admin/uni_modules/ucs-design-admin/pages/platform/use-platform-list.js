@@ -1,3 +1,4 @@
+import { PAGE_SIZE } from '../../common/pagination.js';
 import { reactive, ref } from 'vue';
 
 export function usePlatformList(request) {
@@ -6,7 +7,7 @@ export function usePlatformList(request) {
 	const keyword = ref('');
 	const loading = ref(false);
 	const error = ref('');
-	const pagination = reactive({ current: 1, size: 20, count: 0 });
+	const pagination = reactive({ current: 1, size: PAGE_SIZE, count: 0 });
 	let appliedKeyword = '';
 	let requestId = 0;
 

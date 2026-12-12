@@ -3,7 +3,7 @@ const { createFields, updateFields } = require('../../lib/utils/record-metadata'
 const { PLATFORM_TENANT_ID, TENANTS, PACKAGES, platformTenant } = require('../../lib/utils/platform-tenant')
 const { fail, readDoc, readByIds, enterpriseScope, tenantPackageIds, tenantBrand, readPlatformTenant } = require('./tenant-scope')
 const { signDelegation, verifyDelegation } = require('./admin-token')
-const { menus, legacyMenuNames, permissions, tenantRights, packageRights } = require('./tenant-catalog')
+const { menus, permissions, tenantRights, packageRights } = require('./tenant-catalog')
 const { classifyPages } = require('./menu-scope')
 
 const allow = (actor, right) => actor.isAdmin || actor.permissions.includes(right)
@@ -166,14 +166,8 @@ module.exports = {
       await db.collection('uni-id-users').where({ _id: actor.uid, tenant_id: db.command.exists(false) })
         .update({ tenant_id: PLATFORM_TENANT_ID, ...updateFields(actor) })
     }
-    const menuTable = db.collection('ucsdb-admin-menus')
     for (const row of menus) {
       changed = (await ensureRecord(db, 'ucsdb-admin-menus', 'menu_id', row, actor)) || changed
-      const legacyName = legacyMenuNames[row.menu_id]
-      if (!legacyName) continue
-      const renamed = await menuTable.where({ menu_id: row.menu_id, name: legacyName })
-        .update({ name: row.name, ...updateFields(actor) })
-      changed = changed || renamed.updated > 0
     }
     for (const row of permissions) changed = (await ensureRecord(db, 'uni-id-permissions', 'permission_id', row, actor)) || changed
     return { errCode: 0, changed }

@@ -286,7 +286,10 @@ test('系统用户操作按令牌授权，旧角色授权不拦截操作', async
   await admin.validateChange({ uid: 'target', nickname: '新名称' }, target)
   await assert.rejects(admin.validateChange({ uid: 'target', nickname: ' ' }, target), { errMsg: '请输入姓名' })
   await assert.rejects(admin.validateChange({ uid: 'target', mobile: '' }, target), { errMsg: '请输入手机号' })
-  assert.deepEqual((await admin.options()).roles.map(role => role.role_id), ['old'])
+  const userOptions = await admin.options()
+  assert.deepEqual(userOptions.roles.map(role => role.role_id), ['old'])
+  assert.equal(Object.hasOwn(userOptions, 'tags'), false)
+  assert.equal(Object.hasOwn(await customerAdmin.options(), 'tags'), false)
   await admin.validateChange({ uid: 'target', role: [] }, target)
   await assert.rejects(adminWith(['CREATE_UNI_ID_USERS']).validateChange({ nickname: '新用户', gender: 1, role: ['old'] }),
     { errMsg: '绑定角色需要编辑系统用户权限' })
@@ -448,8 +451,6 @@ test('签名权限按租户隔离，新的签发读取最新的产品包', async
   await users.add({ _id: 'root', nickname: '平台管理员', role: ['admin'], account_type: 0, tenant_id: '00000' })
   await users.add({ _id: 'operator', nickname: '运营', role: ['ops'], account_type: 0, tenant_id: '00000' })
   await roles.add({ role_id: 'ops', tenant_id: '00000', menu_ids: ['platform_tenants'], permission: [tenantRights.enter] })
-  await menus.add({ menu_id: 'platform', name: '租户运营', menu_type: 0, enable: true })
-  await menus.add({ menu_id: 'platform_product_packages', name: '产品包管理', parent_id: 'platform', menu_type: 1, feature_scope: 'platform', enable: true, url: '/platform/package' })
   assert.equal((await run('installTenantManagement', 'root')).changed, true)
   assert.equal((await run('installTenantManagement', 'root')).changed, false)
   assert.equal((await menus.where({ menu_id: 'platform_tenants' }).get()).data.length, 1)
@@ -575,9 +576,9 @@ test('签名权限按租户隔离，新的签发读取最新的产品包', async
   await users.doc('a-community').update({ username: createAdmin.username, mobile: createAdmin.mobile, mobile_confirmed: 1, email: createAdmin.email, email_confirmed: 1 })
   const { Validator } = require(path.join(root, 'common/validator'))
   const validate = require(path.join(root, 'middleware/validate')).bind({ validator: new Validator() })
-  const createSystemUser = (params, method = 'addUser') => addUser.call({
+  const createSystemUser = params => addUser.call({
     ...actor('operator', session.sessionId), adminDb: tenantDb, middleware: { validate },
-    getMethodName: () => method, hooks: {}, config: {}
+    getMethodName: () => 'addUser', hooks: {}, config: {}
   }, params)
   await createSystemUser(createAdmin)
   await assert.rejects(createSystemUser({ ...createAdmin, mobile: '13800000001', email: 'another@example.com' }), { errCode: 'uni-id-account-exists' })
@@ -592,21 +593,21 @@ test('签名权限按租户隔离，新的签发读取最新的产品包', async
   await assert.rejects(createSystemUser({ ...noMobile, mobile: '  ' }), {
     errCode: 'uni-id-param-required', errMsgValue: { param: 'mobile' }
   })
-  await createSystemUser(noMobile, 'addDeveloper')
+  await createSystemUser({ ...noMobile, username: 'second_employee', mobile: '13800000002' })
   const { data: created } = await tenantDb.collection('uni-id-users').where({ username: createAdmin.username, account_type: 0 }).get()
   assert.equal(created[0].tenant_id, a)
   assert.equal(created[0].create_id, 'operator')
   assert.equal(created[0].is_root, undefined)
   assert.equal(created[0].account_type, 0)
   const updateRootAware = require(path.join(root, 'module/admin/root-admin')).updateRootAware
-  const { data: developer } = await tenantDb.collection('uni-id-users').where({ username: 'no_mobile' }).get()
-  await assert.rejects(updateRootAware({ db: tenantDb, uid: developer[0]._id, current: developer[0], data: { mobile: createAdmin.mobile } }), {
+  const { data: secondEmployee } = await tenantDb.collection('uni-id-users').where({ username: 'second_employee' }).get()
+  await assert.rejects(updateRootAware({ db: tenantDb, uid: secondEmployee[0]._id, current: secondEmployee[0], data: { mobile: createAdmin.mobile } }), {
     errCode: 'SYSTEM_MOBILE_EXISTS'
   })
   await updateRootAware({ db: tenantDb, uid: created[0]._id, current: created[0], data: { mobile: createAdmin.mobile } })
   assert.equal(created[0].mobile_confirmed, 0)
   assert.equal((await users.doc('a-community').get()).data[0].mobile_confirmed, 1)
-  assert.equal((await tenantDb.collection('uni-id-users').where({ username: 'no_mobile' }).get()).data[0].mobile, undefined)
+  assert.equal((await tenantDb.collection('uni-id-users').where({ username: 'second_employee' }).get()).data[0].mobile, '13800000002')
   const { findUser } = require(path.join(root, 'lib/utils/account'))
   const mobileQuery = { userQuery: { mobile: createAdmin.mobile }, tenantId: a, matchAllApps: true }
   assert.deepEqual((await findUser({ ...mobileQuery, accountTypes: [0] })).userMatched, [])
@@ -811,9 +812,8 @@ test('签名权限按租户隔离，新的签发读取最新的产品包', async
     .find(row => row.menu_id === 'custom_ops').children.some(row => row.menu_id === 'custom_ops_legacy'), false)
   const { createAccessAdmin } = require(path.join(root, 'module/admin/access-admin'))
   const rootAccess = createAccessAdmin({ db: platformDictionary.adminDb, uid: 'root', appId: 'test' })
-  for (const permission_id of ['ASSIGN_UCSDB_TENANT_PACKAGE', 'DELETE_UCSDB_TENANTS']) {
-    await db.collection('uni-id-permissions').add({ menu_id: 'platform_tenants', permission_id })
-  }
+  // 初始化只声明当前权限，重复执行不得产生重复记录。
+  await rootAccess.initializeMenuPermissions({ menu_id: 'platform_tenants' })
   await rootAccess.initializeMenuPermissions({ menu_id: 'platform_tenants' })
   const tenantPermissionIds = (await db.collection('uni-id-permissions').where({ menu_id: 'platform_tenants' }).get()).data
     .map(row => row.permission_id).sort()

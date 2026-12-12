@@ -64,7 +64,7 @@
       </article>
      </div>
     </div>
-    <div class="asset-pagination"><el-pagination v-model:current-page="page" v-model:page-size="pageSize" :total="total" :page-sizes="[20,40,60,80,100]" layout="total, sizes, prev, pager, next" background @current-change="load" @size-change="search" /></div>
+    <div class="asset-pagination"><el-pagination :pager-count="PAGER_COUNT" v-model:current-page="page" v-model:page-size="pageSize" :total="total" :page-sizes="PAGE_SIZES" background layout="total, sizes, prev, pager, next, jumper" @current-change="load" @size-change="search" /></div>
    </main>
   </div>
  </ucs-admin-layout>
@@ -117,15 +117,16 @@
       <el-table-column label="登记时间" min-width="170"><template #default="{ row }">{{ row.create_date ? dateLabel(row.create_date, true) : '—' }}</template></el-table-column>
      </el-table>
     </div>
-    <el-pagination v-if="referencesTotal > 0" v-model:current-page="referencesPage" :page-size="referencesPageSize" :page-sizes="[20,40,60,80,100]" :total="referencesTotal" layout="total, sizes, prev, pager, next" @update:page-size="changeReferencesPageSize" :disabled="referencesLoading" @current-change="loadReferences" />
+    <el-pagination :pager-count="PAGER_COUNT" v-if="referencesTotal > 0" v-model:current-page="referencesPage" :page-size="referencesPageSize" :page-sizes="PAGE_SIZES" :total="referencesTotal" layout="total, sizes, prev, pager, next" @update:page-size="changeReferencesPageSize" :disabled="referencesLoading" @current-change="loadReferences" />
    </section>
   <template #footer><el-button @click="referencesVisible = false">关闭</el-button></template>
  </el-dialog>
 </template>
 
 <script setup>
+import { PAGE_SIZE, PAGE_SIZES, PAGER_COUNT } from '../../../common/pagination.js';
 import { importTenantAdmin } from '../../../common/tenant-session.js';
-import '../../../common/form-dialog.css';
+import '../../../common/styles/dialog.css';
 import { computed, onMounted, onBeforeUnmount, reactive, ref } from 'vue';
 import { ElAlert, ElButton, ElCheckbox, ElDescriptions, ElDescriptionsItem, ElDialog, ElDropdown, ElDropdownItem, ElDropdownMenu, ElEmpty, ElForm, ElFormItem, ElIcon, ElInput, ElMessage, ElMessageBox, ElOption, ElPagination, ElProgress, ElSelect, ElTable, ElTableColumn, ElUpload, vLoading } from 'element-plus';
 import 'element-plus/es/components/checkbox/style/css.mjs';
@@ -160,7 +161,7 @@ const uploadAccept = Object.values(typeExtensions).flat().map(ext => '.' + ext).
 const rows = ref([]), groups = ref([]), urls = ref({}), loading = ref(true), error = ref('');
 const groupsLoading = ref(true), groupsError = ref('');
 const selectedIds = ref([]), deleteReport = ref('');
-const keyword = ref(''), type = ref(''), groupId = ref(null), page = ref(1), pageSize = ref(20), total = ref(0);
+const keyword = ref(''), type = ref(''), groupId = ref(null), page = ref(1), pageSize = ref(PAGE_SIZE), total = ref(0);
 const typesExpanded = ref(false);
 const auth = reactive({ create: false, update: false, delete: false });
 const saving = ref(false), uploading = ref(false), deleting = ref(false), busy = computed(() => saving.value || uploading.value || deleting.value);
@@ -169,7 +170,7 @@ const editVisible = ref(false), form = reactive({ _id: '', name: '', group_id: '
 const previewVisible = ref(false), selected = ref(null);
 const referencesVisible = ref(false), referenceAsset = ref(null);
 const references = ref([]), referencesLoading = ref(false), referencesError = ref('');
-const referencesPageSize = ref(20);
+const referencesPageSize = ref(PAGE_SIZE);
 const referencesPage = ref(1), referencesTotal = ref(0);
 let referenceSequence = 0;
 const downloading = ref(false);
@@ -411,7 +412,7 @@ onBeforeUnmount(() => { sequence++; });
 .asset-layout :deep(.layout-card) { display: flex; min-height: 0; overflow: hidden; }
 .search-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .search-bar .el-button + .el-button { margin-left: 0; }
-.search-bar .el-input { width: 240px; }
+.search-bar .el-input { width: var(--admin-search-width); }
 .search-bar .el-select { width: 130px; }
 .asset-workspace { display: flex; flex: 1; min-width: 0; min-height: 0; }
 .groups { width: 208px; flex-shrink: 0; padding: 20px 12px; border-right: 1px solid var(--el-border-color-light); overflow-y: auto; box-sizing: border-box; }

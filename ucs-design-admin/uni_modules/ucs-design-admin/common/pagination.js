@@ -1,28 +1,3 @@
-import {
-	reactive
-} from "vue";
-const paginationProps = reactive({
-	showTotal: true,
-	showJumper: true,
-	showPageSize: true,
-	hideOnSinglePage: true,
-	size: "small",
-	total: 0,
-	pageSize: 0,
-	current: 0
-});
-
-
-const paginationAssign = (total, pageSize, current) => {
-	return Object.assign(paginationProps, {
-		total: total,
-		pageSize: pageSize,
-		current: current
-	})
-};
-
-
-
-export {
-	paginationAssign
-}
+export const PAGE_SIZES = Object.freeze([20, 40, 60, 80, 100]);
+export const PAGE_SIZE = PAGE_SIZES[0];
+export const PAGER_COUNT = 5;

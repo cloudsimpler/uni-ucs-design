@@ -112,7 +112,7 @@ import { ElAvatar, ElButton, ElDialog, ElIcon, ElResult, ElSkeleton, ElTabPane, 
 import 'element-plus/es/components/avatar/style/css.mjs';
 import 'element-plus/es/components/button/style/css.mjs';
 import 'element-plus/es/components/dialog/style/css.mjs';
-import '../../../common/form-dialog.css';
+import '../../../common/styles/dialog.css';
 import 'element-plus/es/components/icon/style/css.mjs';
 import 'element-plus/es/components/result/style/css.mjs';
 import 'element-plus/es/components/skeleton/style/css.mjs';

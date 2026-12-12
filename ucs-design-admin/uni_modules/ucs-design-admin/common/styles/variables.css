@@ -1,0 +1,6 @@
+:root {
+	--admin-control-gap: 8px;
+	--admin-action-gap: 6px;
+	--admin-search-width: 240px;
+	--admin-dialog-inset: 24px;
+}

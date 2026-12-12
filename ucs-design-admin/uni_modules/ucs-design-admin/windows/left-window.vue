@@ -20,7 +20,7 @@
 				:collapse-transition="false"
 				@select="onMenuItemClick"
 			>
-				<leftWindowMenu :data="menus" />
+				<LeftWindowMenu :data="menus" />
 			</el-menu>
 			<div v-else class="sidebar-state">
 				<el-icon class="state-icon"><FolderOpened /></el-icon>
@@ -53,7 +53,7 @@ import pagesJson from '@/pages.json';
 import manifestJson from '@/manifest.json';
 import store, { currentDelegationId } from '../common/store.js';
 import { sidebarWidth, syncSidebarWidth } from '../common/window-layout.js';
-import leftWindowMenu from './leftWindowMenu.vue';
+import LeftWindowMenu from './left-window-menu.vue';
 import { MENU_TYPE } from '../common/menu.js';
 import { loadNavigation } from '../common/navigation.js';
 import { describeRequestError } from '../common/session-errors.js';

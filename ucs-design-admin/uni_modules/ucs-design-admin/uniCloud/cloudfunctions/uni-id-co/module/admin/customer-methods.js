@@ -12,6 +12,6 @@ module.exports = {
   listCustomers: require('./list-users'),
   getCustomerOptions: require('./get-user-options'),
   getCustomerDetail: require('./get-user-detail'),
-  updateCustomer: update(['uid', 'avatar', 'nickname', 'gender', 'mobile', 'email', 'tags']),
+  updateCustomer: update(['uid', 'avatar', 'nickname', 'gender', 'mobile', 'email']),
   setCustomerStatus: require('./set-user-status')
 }

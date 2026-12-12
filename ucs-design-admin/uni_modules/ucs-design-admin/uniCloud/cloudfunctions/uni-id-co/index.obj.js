@@ -51,7 +51,7 @@ const {
 } = require('./module/register/index')
 const {
   listUsers,
-  listDevelopers, getDeveloperOptions, getDeveloperDetail, addDeveloper, updateDeveloper, deleteDeveloper, resetDeveloperPassword, resetUserPassword,
+  resetUserPassword,
   listApps, saveApp, deleteApp,
   listAppVersions, saveAppVersion, publishAppVersion, deleteAppVersion,
   listPermissions, listRoles, getRoleAuthorization, savePermission, saveRole, deletePermission, deleteRole, initializeMenuPermissions,
@@ -159,7 +159,7 @@ module.exports = {
   beginAccountRecovery: require('./lib/utils/contact-auth').beginAccountRecovery,
   completeAccountRecovery: require('./lib/utils/account-selection').completeAccountRecovery,
   loginByEmailCode(params) { return require('./lib/utils/contact-auth').contactAuth.call(this, params, 'email', 'login') },
-  listDevelopers, getDeveloperOptions, getDeveloperDetail, addDeveloper, updateDeveloper, deleteDeveloper, resetDeveloperPassword, resetUserPassword,
+  resetUserPassword,
   listApps, saveApp, deleteApp,
   listAppVersions, saveAppVersion, publishAppVersion, deleteAppVersion,
   listPermissions, listRoles, getRoleAuthorization, savePermission, saveRole, deletePermission, deleteRole, initializeMenuPermissions,

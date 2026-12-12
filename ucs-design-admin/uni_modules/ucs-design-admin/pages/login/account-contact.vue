@@ -44,7 +44,7 @@ import 'element-plus/es/components/message/style/css.mjs';
 import './auth-dialog.css';
 
 import { ref, nextTick, onUnmounted, watch } from 'vue';
-import ContactCodeForm from './contactCodeForm.vue';
+import ContactCodeForm from './contact-code-form.vue';
 import { ElMessage } from 'element-plus';
 const props = defineProps({ inline: Boolean, tenantNo: { type: String, default: '' }, tenantLocked: Boolean, active: { type: Boolean, default: true } });
 const emit = defineEmits(['login', 'busy-change', 'loading-change', 'update:tenantNo']);

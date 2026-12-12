@@ -160,7 +160,7 @@
 <script setup>
 import { importTenantAdmin } from '../../../common/tenant-session.js';
 import { getLoginRedirectUrl } from '../../../common/login-tenant.js';
-import '../../../common/form-dialog.css';
+import '../../../common/styles/dialog.css';
 import { ElAlert, ElButton, ElDialog, ElEmpty, ElForm, ElFormItem, ElInput, ElTable, ElTableColumn, ElTag, ElTree, vLoading } from 'element-plus';
 import 'element-plus/es/components/alert/style/css.mjs';
 import 'element-plus/es/components/button/style/css.mjs';
@@ -467,19 +467,14 @@ onBeforeUnmount(() => {
 .role-layout { height: calc(100dvh - var(--top-window-height, 56px)); min-height: 0; }
 .role-layout :deep(.layout-card) { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
 .role-search { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; max-width: 100%; }
-.role-search :deep(.el-input) { width: 240px; max-width: 100%; }
+.role-search :deep(.el-input) { width: var(--admin-search-width); max-width: 100%; }
 .role-search :deep(.el-button + .el-button) { margin-left: 0; }
 .role-table { flex: 1; min-height: 0; }
 
-.role-table {
-	--el-table-header-bg-color: var(--el-fill-color-light);
-	--el-table-header-text-color: var(--el-text-color-regular);
-	--el-table-border-color: var(--el-border-color-lighter);
-}
 .role-actions {
 	display: flex;
 	justify-content: center;
-	gap: 6px;
+	gap: var(--admin-action-gap);
 }
 .role-actions :deep(.el-button + .el-button) {
 	margin-left: 0;

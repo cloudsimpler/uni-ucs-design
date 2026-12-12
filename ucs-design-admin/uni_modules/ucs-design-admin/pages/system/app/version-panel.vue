@@ -110,15 +110,15 @@
 			</el-table-column>
 		</el-table>
 		<div class="version-pagination">
-			<el-pagination
+			<el-pagination :pager-count="PAGER_COUNT"
 				:current-page="page"
 				:page-size="pageSize"
-                :page-sizes="[20, 40, 60, 80, 100]"
+                :page-sizes="PAGE_SIZES"
                 @update:page-size="changePageSize"
 				:total="total"
 				:disabled="loading || busy"
 				@update:current-page="changePage"
-				layout="total, sizes, prev, pager, next"
+				background layout="total, sizes, prev, pager, next, jumper"
 			/>
 		</div>
 	</el-dialog>
@@ -257,8 +257,9 @@
 </template>
 
 <script setup>
+import { PAGE_SIZE, PAGE_SIZES, PAGER_COUNT } from '../../../common/pagination.js';
 import { importTenantAdmin } from '../../../common/tenant-session.js';
-import '../../../common/form-dialog.css';
+import '../../../common/styles/dialog.css';
 import { ElAlert, ElButton, ElDescriptions, ElDescriptionsItem, ElDialog, ElEmpty, ElForm, ElFormItem, ElInput, ElPagination, ElProgress, ElRadio, ElRadioGroup, ElSwitch, ElTabPane, ElTable, ElTableColumn, ElTabs, ElTag, ElUpload, vLoading } from 'element-plus';
 import 'element-plus/es/components/alert/style/css.mjs';
 import 'element-plus/es/components/button/style/css.mjs';
@@ -293,7 +294,7 @@ defineEmits(['close']);
 const api = importTenantAdmin();
 const rows = ref([]),
 	page = ref(1),
-    pageSize = ref(20),
+    pageSize = ref(PAGE_SIZE),
 	loading = ref(false),
 	error = ref('');
 const auth = reactive({ create: false, update: false, delete: false, publish: false });
@@ -580,14 +581,11 @@ onBeforeUnmount(() => {
 .version-actions {
 	display: flex;
 	justify-content: center;
-	gap: 6px;
+	gap: var(--admin-action-gap);
 }
 .version-toolbar-actions :deep(.el-button + .el-button),
 .version-actions :deep(.el-button + .el-button) {
 	margin-left: 0;
-}
-.version-table {
-	--el-table-header-bg-color: var(--el-fill-color-light);
 }
 .version-pagination {
 	display: flex;

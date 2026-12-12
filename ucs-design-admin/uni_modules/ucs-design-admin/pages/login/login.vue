@@ -32,7 +32,7 @@
 
 <script setup>
 import store from '../../common/store.js';
-import AccountLogin from './accountLogin.vue';
+import AccountLogin from './account-login.vue';
 import { computed, ref } from 'vue';
 import { onLoad } from '@dcloudio/uni-app';
 import { getLoginTenantNo } from '../../common/login-tenant.js';

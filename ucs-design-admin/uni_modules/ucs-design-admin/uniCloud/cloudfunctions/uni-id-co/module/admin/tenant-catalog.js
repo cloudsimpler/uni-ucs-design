@@ -1,10 +1,8 @@
 const DIRECTORY = 'platform'
 const TENANT_MENU = 'platform_tenants'
-const retiredTenantPermissions = new Set(['ASSIGN_UCSDB_TENANT_PACKAGE', 'UPDATE_UCSDB_TENANT_STATUS', 'DELETE_UCSDB_TENANTS'])
 const PACKAGE_MENU = 'platform_product_packages'
 const MENU_MANAGEMENT = 'platform_menus'
 const DICTIONARY = 'platform_dictionaries'
-const legacyMenuNames = { [DIRECTORY]: '租户运营', [PACKAGE_MENU]: '产品包管理' }
 
 const pageRoot = '/uni_modules/ucs-design-admin/pages/platform'
 const menus = [
@@ -37,4 +35,4 @@ const permissions = [
   [PACKAGE_MENU, packageRights.delete, '删除产品包']
 ].map(([menu_id, permission_id, permission_name], index) => ({ menu_id, permission_id, permission_name, sort: index + 1 }))
 
-module.exports = { DIRECTORY, TENANT_MENU, MENU_MANAGEMENT, DICTIONARY, menus, legacyMenuNames, permissions, tenantRights, packageRights, retiredTenantPermissions }
+module.exports = { DIRECTORY, TENANT_MENU, MENU_MANAGEMENT, DICTIONARY, menus, permissions, tenantRights, packageRights }

@@ -12,13 +12,13 @@
 @import 'element-plus/theme-chalk/el-select.css';
 @import 'element-plus/theme-chalk/el-table.css';
 @import 'element-plus/theme-chalk/el-tag.css';
-@import '../../common/form-dialog.css';
+@import '../../common/styles/dialog.css';
 
-.platform-search .el-input { width: 240px; max-width: 100%; }
+.platform-search .el-input { width: var(--admin-search-width); max-width: 100%; }
 .platform-table { display: flex; flex-direction: column; height: 100%; min-height: 0; }
 .platform-table > .el-alert { flex-shrink: 0; }
 .platform-table > .el-table { flex: 1; min-height: 0; }
-.platform-table .el-button + .el-button { margin-left: 8px; }
+.platform-table .el-button + .el-button { margin-left: var(--admin-action-gap); }
 .package-menu-tree { margin-top: 12px; --el-tree-node-content-height: 36px; }
 .package-menu-tree .el-tree-node__content > .el-checkbox {
 	margin-right: 8px;

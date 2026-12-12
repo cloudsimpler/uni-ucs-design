@@ -89,12 +89,12 @@
 			</el-table-column>
 		</el-table>
 		<div class="app-pagination">
-			<el-pagination
+			<el-pagination :pager-count="PAGER_COUNT"
 				v-model:current-page="page"
 				v-model:page-size="pageSize"
 				:total="filtered.length"
-				:page-sizes="[20, 40, 60, 80, 100]"
-				layout="total, sizes, prev, pager, next"
+				:page-sizes="PAGE_SIZES"
+				background layout="total, sizes, prev, pager, next, jumper"
 				@size-change="page = 1"
 			/>
 		</div>
@@ -194,8 +194,9 @@
 </template>
 
 <script setup>
+import { PAGE_SIZE, PAGE_SIZES, PAGER_COUNT } from '../../../common/pagination.js';
 import { importTenantAdmin } from '../../../common/tenant-session.js';
-import '../../../common/form-dialog.css';
+import '../../../common/styles/dialog.css';
 import { ElAlert, ElAvatar, ElButton, ElDialog, ElEmpty, ElForm, ElFormItem, ElIcon, ElImage, ElInput, ElPagination, ElRadio, ElRadioGroup, ElTable, ElTableColumn, ElTag, ElUpload, vLoading } from 'element-plus';
 import 'element-plus/es/components/alert/style/css.mjs';
 import 'element-plus/es/components/avatar/style/css.mjs';
@@ -232,7 +233,7 @@ const auth = reactive({ create: false, update: false, delete: false });
 const keyword = ref(''),
 	appliedKeyword = ref(''),
 	page = ref(1),
-	pageSize = ref(20);
+	pageSize = ref(PAGE_SIZE);
 const visible = ref(false),
 	saving = ref(false),
 	deleting = ref(false),
@@ -417,12 +418,12 @@ onBeforeUnmount(() => {
 	overflow: hidden;
 }
 .app-search :deep(.el-input) {
-	width: 240px;
+	width: var(--admin-search-width);
 }
 .app-table {
 	flex: 1;
 	min-height: 0;
-	--el-table-header-bg-color: var(--el-fill-color-light);
+
 }
 .app-name,
 .app-actions {
@@ -430,7 +431,7 @@ onBeforeUnmount(() => {
 	align-items: center;
 	justify-content: center;
 	flex-wrap: wrap;
-	gap: 6px;
+	gap: var(--admin-action-gap);
 }
 .app-actions :deep(.el-button + .el-button) {
 	margin-left: 0;

@@ -1,0 +1,146 @@
+<template>
+	<el-dialog
+		:model-value="modelValue"
+		:title="title"
+		:width="width"
+		align-center
+		append-to-body
+		class="admin-form-dialog admin-picker-dialog"
+		:close-on-click-modal="false"
+		@update:model-value="emit('update:modelValue', $event)"
+	>
+		<div class="picker-search">
+			<el-input
+				v-model="keyword"
+				:prefix-icon="Search"
+				:placeholder="placeholder"
+				:aria-label="placeholder"
+				maxlength="80"
+				clearable
+				@clear="reset"
+				@keydown.enter.prevent.stop="search"
+			/>
+			<el-button type="primary" :loading="loading" @click="search">查询</el-button>
+			<el-button @click="reset">重置</el-button>
+		</div>
+		<slot />
+		<template #footer>
+			<div v-if="pageSize || $slots.summary" class="picker-summary">
+				<el-pagination
+					v-if="pageSize"
+					background
+					:current-page="page"
+					:page-size="pageSize"
+					:page-sizes="PAGE_SIZES"
+					:pager-count="PAGER_COUNT"
+					:total="total"
+					:disabled="loading"
+					layout="total, sizes, prev, pager, next"
+					@update:current-page="emit('update:page', $event)"
+					@update:page-size="emit('update:pageSize', $event)"
+				/>
+				<slot v-else name="summary" />
+			</div>
+			<div class="picker-actions">
+				<el-button @click="emit('update:modelValue', false)">取消</el-button>
+				<el-button type="primary" :disabled="loading || confirmDisabled" @click="emit('confirm')">确认选择</el-button>
+			</div>
+		</template>
+	</el-dialog>
+</template>
+
+<script setup>
+import { ref, watch } from 'vue';
+import { ElButton, ElDialog, ElInput, ElPagination } from 'element-plus';
+import { Search } from '@element-plus/icons-vue';
+import { PAGE_SIZES, PAGER_COUNT } from '../../common/pagination.js';
+import '../../common/styles/dialog.css';
+import 'element-plus/es/components/button/style/css.mjs';
+import 'element-plus/es/components/dialog/style/css.mjs';
+import 'element-plus/es/components/input/style/css.mjs';
+import 'element-plus/es/components/pagination/style/css.mjs';
+
+const props = defineProps({
+	modelValue: Boolean,
+	title: String,
+	width: { type: String, default: '760px' },
+	placeholder: String,
+	loading: Boolean,
+	confirmDisabled: Boolean,
+	page: Number,
+	pageSize: Number,
+	total: Number
+});
+const emit = defineEmits(['update:modelValue', 'update:page', 'update:pageSize', 'search', 'confirm']);
+const keyword = ref('');
+watch(
+	() => props.modelValue,
+	(open) => {
+		if (open) keyword.value = '';
+	}
+);
+function search() {
+	emit('search', keyword.value.trim());
+}
+function reset() {
+	keyword.value = '';
+	search();
+}
+</script>
+
+<style>
+.el-dialog.admin-form-dialog.admin-picker-dialog > .el-dialog__body {
+	padding: 0;
+}
+.admin-picker-dialog .picker-search {
+	display: flex;
+	align-items: center;
+	gap: var(--admin-control-gap);
+	padding: 12px var(--admin-dialog-inset);
+}
+.admin-picker-dialog .picker-search .el-input {
+	max-width: 260px;
+	min-width: 0;
+}
+.admin-picker-dialog .picker-actions {
+	display: flex;
+	gap: var(--admin-control-gap);
+}
+.admin-picker-dialog .picker-search .el-button + .el-button {
+	margin-left: 0;
+}
+.admin-picker-dialog .el-table__row {
+	cursor: pointer;
+}
+.admin-picker-dialog .is-picked {
+	--el-table-tr-bg-color: var(--el-color-primary-light-9);
+	--el-table-row-hover-bg-color: var(--el-color-primary-light-9);
+}
+.admin-picker-dialog .is-locked {
+	cursor: not-allowed;
+	color: var(--el-text-color-placeholder);
+}
+.admin-picker-dialog .el-dialog__footer {
+	align-items: center;
+}
+.admin-picker-dialog .picker-summary {
+	margin-right: auto;
+	max-width: 100%;
+	overflow-x: auto;
+}
+.admin-picker-dialog .el-pagination__sizes .el-select {
+	width: 128px;
+}
+@media (max-width: 480px) {
+	.admin-picker-dialog .picker-search {
+		flex-wrap: wrap;
+	}
+	.admin-picker-dialog .picker-search .el-input {
+		max-width: 100%;
+	}
+	.admin-picker-dialog .picker-summary {
+		width: 100%;
+		text-align: left;
+	}
+}
+</style>

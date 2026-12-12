@@ -13,7 +13,7 @@
 					<el-input
 						v-model="filters.keyword"
                         aria-label="关键词" :prefix-icon="Search"
-						:placeholder="developer ? '请输入账号' : isEmployee ? '账号、姓名或手机号' : '请输入手机号'"
+						:placeholder="isEmployee ? '账号、姓名或手机号' : '请输入手机号'"
 						maxlength="80"
 						clearable
 						@clear="search"
@@ -66,7 +66,7 @@
 						width="64"
 						:index="(index) => (pagination.current - 1) * pagination.size + index + 1"
 					/>
-					<el-table-column prop="username" :label="developer ? '账号' : accountLabel" min-width="184">
+					<el-table-column prop="username" :label="accountLabel" min-width="184">
 						<template #default="{ row }">
 							<div class="user-identity is-left">
 								<el-avatar :size="34" :src="row.avatarPreview">
@@ -205,7 +205,7 @@
 				background
 				size="small"
 				layout="total, prev, pager, next"
-				:pager-count="5"
+				:pager-count="PAGER_COUNT"
 				:current-page="logsPage.current"
 				:page-size="logsPage.size"
 				:total="logsPage.count"
@@ -300,7 +300,7 @@
 						</el-radio-group>
 					</el-form-item>
 					<el-form-item
-						v-if="!developer && !original.is_root"
+						v-if="!original.is_root"
 						label="手机号"
 						prop="mobile"
 						:rules="[{ required: requiresMobile, message: '请输入手机号' }, { pattern: /^$|^1\d{10}$/, message: '请输入有效的 11 位手机号' }]"
@@ -358,7 +358,7 @@
 				<h3 class="user-editor-section-title">组织信息</h3>
 				<div class="user-editor-grid">
 					<el-form-item label="所属部门">
-						<DepartmentPicker v-model="form.department_id" :departments="departmentOptions" :disabled="saving || readOnly" />
+						<ucs-admin-department-picker v-model="form.department_id" :departments="departmentOptions" :disabled="saving || readOnly" />
 					</el-form-item>
 				</div>
 			</div>
@@ -366,7 +366,7 @@
 				<h3 class="user-editor-section-title">账号与授权</h3>
 				<div class="user-editor-grid">
 					<el-form-item label="角色">
-						<RolePicker
+						<ucs-admin-role-picker
 							v-model="form.role"
 							:roles="options.roles"
 							:root="!!original.is_root"
@@ -477,10 +477,11 @@
 </template>
 
 <script setup>
+import { PAGE_SIZE, PAGER_COUNT } from '../../../common/pagination.js';
 import { exitDelegation, importTenantAdmin, setDelegation, systemUserRoute } from '../../../common/tenant-session.js';
 import { getLoginRedirectUrl } from '../../../common/login-tenant.js';
 import { allowedMenuRoutes, loadNavigation } from '../../../common/navigation.js';
-import '../../../common/form-dialog.css';
+import '../../../common/styles/dialog.css';
 import { ElAlert, ElAvatar, ElButton, ElCheckbox, ElCheckboxGroup, ElDialog, ElDropdown, ElDropdownItem, ElDropdownMenu, ElEmpty, ElForm, ElFormItem, ElIcon, ElImage, ElInput, ElOption, ElPagination, ElProgress, ElRadio, ElRadioButton, ElRadioGroup, ElSelect, ElTable, ElTableColumn, ElTag, ElUpload, vLoading } from 'element-plus';
 import 'element-plus/es/components/alert/style/css.mjs';
 import 'element-plus/es/components/avatar/style/css.mjs';
@@ -503,7 +504,6 @@ import 'element-plus/es/components/radio/style/css.mjs';
 import 'element-plus/es/components/radio-button/style/css.mjs';
 import 'element-plus/es/components/radio-group/style/css.mjs';
 import 'element-plus/es/components/select/style/css.mjs';
-import DepartmentPicker from './department-picker.vue';
 import 'element-plus/es/components/table/style/css.mjs';
 import 'element-plus/es/components/pagination/style/css.mjs';
 import 'element-plus/es/components/table-column/style/css.mjs';
@@ -519,19 +519,14 @@ import { Plus, Refresh, Search, ArrowDown, Loading, Check, CopyDocument } from '
 import dayjs from 'dayjs';
 import manifest from '@/manifest.json';
 import UserDetail from './user-detail.vue';
-import RolePicker from './role-picker.vue';
 import { uploadAvatarImage, resolveUserAvatars } from '../../../common/avatar.js';
 import UcsAdminImageUpload from '../../../components/ucs-admin-image-upload/ucs-admin-image-upload.vue';
 import store from '@/uni_modules/ucs-design-admin/common/store.js';
 
-const props = defineProps({ developer: Boolean, customer: Boolean });
-const accountLabel = computed(() => props.customer ? '社区用户' : props.developer ? '开发者' : '系统用户');
-const detailMethod = computed(() => props.customer ? 'getCustomerDetail' : props.developer ? 'getDeveloperDetail' : 'getUserDetail');
+const props = defineProps({ customer: Boolean });
+const accountLabel = computed(() => props.customer ? '社区用户' : '系统用户');
+const detailMethod = computed(() => props.customer ? 'getCustomerDetail' : 'getUserDetail');
 const customerMethods = { listUsers: 'listCustomers', getUserOptions: 'getCustomerOptions', updateUser: 'updateCustomer' };
-const developerMethods = {
-	listUsers: 'listDevelopers', getUserOptions: 'getDeveloperOptions',
-	addUser: 'addDeveloper', updateUser: 'updateDeveloper', resetUserPassword: 'resetDeveloperPassword'
-};
 const api = importTenantAdmin();
 const statuses = [
 	{ label: '正常', type: 'success' },
@@ -540,7 +535,6 @@ const statuses = [
 	{ label: '审核拒绝', type: 'danger' },
 	{ label: '已注销', type: 'info' }
 ];
-const editableStatuses = computed(() => props.developer ? statuses.slice(0, 4) : statuses);
 const users = ref([]),
 	auth = ref(null),
 	options = ref({ roles: [], apps: [], departments: [] });
@@ -551,16 +545,16 @@ const loading = ref(false),
 	optionsError = ref('');
 const filters = reactive({ keyword: '', status: '', role: '', department_id: '' }),
 	applied = reactive({ ...filters });
-const pagination = reactive({ current: 1, size: 20, count: 0 });
+const pagination = reactive({ current: 1, size: PAGE_SIZE, count: 0 });
 const tableRef = ref();
 const canWrite = computed(() => auth.value?.update === true);
-const canChangeStatus = computed(() => props.customer ? auth.value?.status === true : !props.developer && canWrite.value);
+const canChangeStatus = computed(() => props.customer ? auth.value?.status === true : canWrite.value);
 const canCreate = computed(() => !props.customer && auth.value?.create === true);
 const canResetPassword = computed(() => !props.customer && auth.value?.resetPassword === true);
 const canAssignRoles = computed(() => !props.customer && canWrite.value);
 const canDelete = computed(() => !props.customer && auth.value?.delete === true);
 const canRemoveRow = (row) => canDelete.value && !row.is_root && row._id !== auth.value?.uid;
-const canDelegate = computed(() => !props.customer && !props.developer && !store.delegation?.userDelegationToken && auth.value?.delegate === true);
+const canDelegate = computed(() => !props.customer && !store.delegation?.userDelegationToken && auth.value?.delegate === true);
 const canDelegateRow = (row) => canDelegate.value && (row.status || 0) === 0 &&
 	row._id !== auth.value?.uid;
 const actionColumnWidth = computed(() =>
@@ -609,7 +603,7 @@ const logTypes = {
 };
 const message = (e) => e?.errMsg || e?.message || '操作失败，请稍后重试';
 const call = async (method, params) => {
-	const result = await api[props.customer ? customerMethods[method] || method : props.developer ? developerMethods[method] || method : method](params);
+	const result = await api[props.customer ? customerMethods[method] || method : method](params);
 	if (result.errCode) throw result;
 	return result;
 };
@@ -617,7 +611,7 @@ let requestId = 0,
 	disposed = false;
 const logsVisible = ref(false), logsName = ref(''), logsUid = ref('');
 const loginLogs = ref([]), logsLoading = ref(false), logsError = ref('');
-const logsPage = reactive({ current: 1, size: 20, count: 0 });
+const logsPage = reactive({ current: 1, size: PAGE_SIZE, count: 0 });
 let requestedLogsPage = 1;
 let logsRequestId = 0;
 function openLoginLogs(row) {
@@ -756,8 +750,8 @@ const onEditorOpened = () => {
 	if (!editingId.value) formRef.value?.$el?.querySelector('input:not(:disabled)')?.focus({ preventScroll: true });
 };
 const isSelf = computed(() => Boolean(editingId.value) && editingId.value === auth.value?.uid);
-const isEmployee = computed(() => !props.developer && !props.customer);
-const compactEditor = computed(() => !props.developer && !readOnly.value);
+const isEmployee = computed(() => !props.customer);
+const compactEditor = computed(() => !readOnly.value);
 const nameLabel = computed(() => isEmployee.value ? '姓名' : '昵称');
 const requiresMobile = computed(() => isEmployee.value && !original.value.is_root);
 const requiresProfile = computed(() => (isEmployee.value && !original.value.is_root) || !editingId.value);
@@ -905,20 +899,14 @@ const saveUser = async () => {
 		};
 		if (canAssignRoles.value) params.role = role;
 
-		if (props.developer || original.value.is_root || (!editingId.value && !mobile)) delete params.mobile;
+		if (original.value.is_root || (!editingId.value && !mobile)) delete params.mobile;
 		if (editingId.value && mobile === (original.value.mobile || '')) delete params.mobile;
 		if (!editingId.value || avatar !== (original.value.avatar || '')) params.avatar = avatar;
 		if (username && !props.customer) params.username = username;
-		// 保留历史账号未限制应用的存储方式，避免仅修改资料时意外变更授权。
-		if (
-			!(
-				editingId.value &&
-				original.value.dcloud_appid == null &&
-				authorizedApp.length === 1 &&
-				authorizedApp[0] === '*'
-			)
-		)
+		const initialApps = original.value.dcloud_appid ?? ['*'];
+		if (!editingId.value || authorizedApp.length !== initialApps.length || authorizedApp.some(id => !initialApps.includes(id))) {
 			params.authorizedApp = authorizedApp;
+		}
 		if (original.value.is_root) {
 			for (const key of ['department_id', 'role', 'authorizedApp']) delete params[key];
 		}
@@ -1032,7 +1020,7 @@ const onUserAction = async (command, row) => {
 		} catch { return; }
 		saving.value = true;
 		try {
-			await call(props.developer ? 'deleteDeveloper' : 'deleteUser', { uid: row._id });
+			await call('deleteUser', { uid: row._id });
 			if (detailUid.value === row._id) detailVisible.value = false;
 			ElMessage.success(accountLabel.value + '已移除');
 			await load();
@@ -1101,7 +1089,7 @@ const resetPassword = async () => {
 	min-height: 0;
 }
 .user-search .el-input {
-	width: 240px;
+	width: var(--admin-search-width);
 	max-width: 100%;
 }
 .user-search .el-select {
@@ -1176,10 +1164,10 @@ const resetPassword = async () => {
 	gap: 4px;
 }
 .user-table .el-button + .el-button {
-	margin-left: 6px;
+	margin-left: var(--admin-action-gap);
 }
 .user-table .el-dropdown {
-	margin-left: 6px;
+	margin-left: var(--admin-action-gap);
 	vertical-align: middle;
 }
 .user-field-help {

@@ -9,7 +9,7 @@
 				<el-icon><AdminIcon :name="item.icon" fallback="Folder" /></el-icon>
 				<span class="menu-label">{{ item.name }}</span>
 			</template>
-			<leftWindowMenu :data="item.children" />
+			<LeftWindowMenu :data="item.children" />
 		</el-sub-menu>
 		<el-menu-item
 			v-else-if="item.menu_type === MENU_TYPE.PAGE"
@@ -31,7 +31,7 @@ import 'element-plus/es/components/icon/style/css.mjs';
 import 'element-plus/es/components/menu-item/style/css.mjs';
 import 'element-plus/es/components/sub-menu/style/css.mjs';
 
-import leftWindowMenu from './leftWindowMenu.vue';
+import LeftWindowMenu from './left-window-menu.vue';
 import AdminIcon from '../components/ucs-admin-icon/ucs-admin-icon.vue';
 import { MENU_TYPE } from '../common/menu.js';
 defineProps({ data: { type: Array, default: () => [] } });

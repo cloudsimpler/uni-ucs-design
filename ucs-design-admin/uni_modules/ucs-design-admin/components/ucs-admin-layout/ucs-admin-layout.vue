@@ -30,7 +30,7 @@
 					:page-size="paginationOptions.size"
 					:current-page="paginationOptions.current"
 					:total="paginationOptions.count"
-					:pager-count="5"
+					:pager-count="PAGER_COUNT"
 					layout="total, sizes, prev, pager, next, jumper"
 					@update:current-page="onPageChange"
 					@update:page-size="onPageSizeChange"
@@ -48,6 +48,9 @@
 </template>
 
 <script setup>
+import { PAGE_SIZE, PAGE_SIZES, PAGER_COUNT } from '../../common/pagination.js';
+import '../../common/styles/variables.css';
+import '../../common/styles/table.css';
 import { ElButton, ElPagination, ElResult, ElSkeleton } from 'element-plus';
 import UcsAdminDelegation from '../ucs-admin-delegation/ucs-admin-delegation.vue';
 import 'element-plus/es/components/button/style/css.mjs';
@@ -110,18 +113,18 @@ import 'element-plus/es/components/skeleton/style/css.mjs';
 		title: { type: String, default: '' },
 		padding: { type: Boolean, default: true },
 		total: { type: Number, default: 0 },
-		pageSizes: { type: Array, default: () => [20, 40, 60, 80, 100] },
-		pagination: { type: Object, default: () => ({ current: 1, size: 20 }) }
+		pageSizes: { type: Array, default: () => PAGE_SIZES },
+		pagination: { type: Object, default: () => ({ current: 1, size: PAGE_SIZE }) }
 	});
 
 	const layoutRef = ref(null);
-	const paginationOptions = reactive({ current: 1, size: 20, count: 0 });
+	const paginationOptions = reactive({ current: 1, size: PAGE_SIZE, count: 0 });
 	watch(
 		() => [props.pagination.current, props.pagination.size, props.pagination.count, props.total],
 		([current, size, count, total]) => {
 			Object.assign(paginationOptions, {
 				current: current ?? 1,
-				size: size ?? 20,
+				size: size ?? PAGE_SIZE,
 				count: count ?? total
 			});
 		},
@@ -222,17 +225,17 @@ import 'element-plus/es/components/skeleton/style/css.mjs';
 		display: flex;
 		align-items: center;
 		flex-wrap: wrap;
-		gap: 8px;
+		gap: var(--admin-control-gap);
 	}
 	.layout-header-main > :deep(.el-form--inline > .el-form-item) { margin: 0; }
-	.layout-header-main > :deep(.el-form--inline .el-button + .el-button) { margin-left: 8px; }
+	.layout-header-main > :deep(.el-form--inline .el-button + .el-button) { margin-left: var(--admin-control-gap); }
 	.layout-actions {
 		display: flex;
 		align-items: center;
 		justify-content: flex-end;
 		min-width: 0;
 		margin-left: auto;
-		gap: 8px;
+		gap: var(--admin-control-gap);
 		flex-wrap: wrap;
 	}
 	.layout-panel {
@@ -259,22 +262,6 @@ import 'element-plus/es/components/skeleton/style/css.mjs';
 	/* unicloud-db 渲染为一层 view，使其向表格传递可用高度。 */
 	.layout-table-body :deep(> uni-view),
 	.layout-table-body :deep(> view) { height: 100%; min-height: 0; }
-	.layout-table-body :deep(.el-table) {
-		--el-table-header-bg-color: var(--el-fill-color-light);
-		--el-table-header-text-color: var(--el-text-color-regular);
-		--el-table-border-color: var(--el-border-color-lighter);
-	}
-	:global(.el-table th.el-table__cell) {
-		height: var(--admin-table-header-height, 44px);
-		padding: 8px 0;
-		box-sizing: border-box;
-		font-weight: 500;
-	}
-	:global(.el-table td.el-table__cell) {
-		height: var(--admin-table-row-height, 48px);
-		padding: var(--admin-table-cell-padding, 8px 0);
-		box-sizing: border-box;
-	}
 	.layout-pagination {
 		display: flex;
 		align-items: center;

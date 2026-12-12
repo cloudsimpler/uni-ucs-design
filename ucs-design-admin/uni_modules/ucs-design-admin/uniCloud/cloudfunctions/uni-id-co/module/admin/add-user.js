@@ -6,7 +6,7 @@ const {
 } = require('../../common/error')
 const PasswordUtils = require('../../lib/utils/password')
 const { createUserAdmin } = require('./user-admin')
-const { ACCOUNT_TYPE, managementType } = require('./account-types')
+const { ACCOUNT_TYPE } = require('./account-types')
 const { normalizeIdentifiers } = require('../../lib/utils/account-policy')
 const { writeSystemMobile } = require('../../lib/utils/system-mobile')
 
@@ -21,7 +21,6 @@ const { writeSystemMobile } = require('../../lib/utils/system-mobile')
  * @param {Array}   params.role           用户角色列表
  * @param {String}  params.mobile         手机号
  * @param {String}  params.email          邮箱
- * @param {Array}   params.tags           用户标签
  * @param {Number}  params.status         用户状态
  * @returns
  */
@@ -29,8 +28,7 @@ const { createFields } = require('../../lib/utils/record-metadata')
 
 module.exports = async function (params = {}) {
   params = normalizeIdentifiers(params)
-  const accountType = managementType(this)
-  const isEmployee = accountType === ACCOUNT_TYPE.EMPLOYEE
+  const accountType = ACCOUNT_TYPE.SYSTEM
   const admin = createUserAdmin({ db: this.adminDb, uid: this.authInfo?.uid, appId: this.getUniversalClientInfo().appId, accountType })
   const authorized = await admin.authorize('create')
   const schema = {
@@ -52,16 +50,12 @@ module.exports = async function (params = {}) {
       type: 'array<string>'
     },
     mobile: {
-      required: this.getMethodName() === 'addUser',
+      required: true,
       type: 'mobile'
     },
     email: {
       required: false,
       type: 'email'
-    },
-    tags: {
-      required: false,
-      type: 'array<string>'
     },
     status: {
       required: false,
@@ -78,7 +72,6 @@ module.exports = async function (params = {}) {
     role,
     mobile,
     email,
-    tags,
     status
   } = params
   const {
@@ -120,7 +113,6 @@ module.exports = async function (params = {}) {
     role: role || [],
     ...(mobile ? { mobile, mobile_confirmed: 0 } : {}),
     email,
-    tags: tags || [],
     status: status ?? 0,
     register_date: Date.now()
   }
@@ -142,7 +134,7 @@ module.exports = async function (params = {}) {
   if (userRecord.mobile) userRecord.mobile_confirmed = 0
   delete userRecord.is_root
   const record = { ...userRecord, ...createFields(authorized, data.register_date) }
-  if (isEmployee && record.mobile) {
+  if (record.mobile) {
     const tenantId = this.adminDb.tenantActor.tenantId
     await writeSystemMobile({ db: uniCloud.database(), tenantId, mobile: record.mobile },
       users => users.add({ ...record, tenant_id: tenantId }))

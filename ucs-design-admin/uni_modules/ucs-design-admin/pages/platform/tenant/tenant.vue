@@ -115,6 +115,7 @@
 </template>
 
 <script setup>
+import { PAGE_SIZE } from '../../../common/pagination.js';
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue';
 import { ElAlert, ElButton, ElColorPickerPanel, ElDatePicker, ElDialog, ElEmpty, ElForm, ElFormItem, ElInput, ElMessage, ElMessageBox, ElOption, ElPopover, ElSelect, ElTable, ElTableColumn, ElTag, vLoading } from 'element-plus';
 import 'element-plus/es/components/color-picker-panel/style/css.mjs';
@@ -131,13 +132,13 @@ import store from '../../../common/store.js';
 const api = importTenantAdmin();
 const rows = ref([]), packages = ref([]), auth = ref({});
 const packagesLoading = ref(false), packagesReady = ref(false);
-const packagePage = reactive({ current: 1, size: 20, count: 0 });
+const packagePage = reactive({ current: 1, size: PAGE_SIZE, count: 0 });
 let packageKeyword = '';
 let packageRequest = 0;
 const listedTenantId = ref('');
 const currentTenantId = computed(() => store.delegation?.tenant._id || listedTenantId.value);
 const keyword = ref('');
-const pagination = reactive({ current: 1, size: 20, count: 0 });
+const pagination = reactive({ current: 1, size: PAGE_SIZE, count: 0 });
 let appliedKeyword = '';
 let requestId = 0;
 const loading = ref(false), busy = ref(false), editor = ref(false), selected = ref(null);

@@ -45,7 +45,7 @@
 	<!-- 验证码 -->
 	<ucs-admin-captcha v-if="!blockedMessage" scene="login-by-pwd" ref="captchaRef" @change="onCaptchaChange" />
 	<!-- 注册管理员 -->
-	<registered-admin-vue v-if="!blockedMessage" ref="registeredRef" @change="onRegisteredAdminChange" />
+	<RegisteredAdmin v-if="!blockedMessage" ref="registeredRef" @change="onRegisteredAdminChange" />
 	<account-contact v-if="!blockedMessage" ref="contactRef" :tenant-no="entryForm.tenant_no" :tenant-locked="Boolean(loginTenant)" @login="finishLogin" @loading-change="contactLoading.dialog = $event" />
 </template>
 
@@ -67,8 +67,8 @@ import 'element-plus/es/components/message/style/css.mjs';
 		customUI: true
 	});
 	import pagesJson from "/pages.json";
-	import registeredAdminVue from "./registeredAdmin.vue"
-	import AccountContact from './accountContact.vue';
+	import RegisteredAdmin from "./registered-admin.vue"
+	import AccountContact from './account-contact.vue';
 	import store from "../../common/store.js";
 	import { setDelegation } from "../../common/tenant-session.js";
 	import { isTenantNo, rememberLoginTenant } from '../../common/login-tenant.js';

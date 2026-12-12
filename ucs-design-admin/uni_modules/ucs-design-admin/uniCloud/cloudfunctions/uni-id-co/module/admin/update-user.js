@@ -25,7 +25,6 @@ const { normalizeIdentifiers } = require('../../lib/utils/account-policy')
  * @param {Array}   params.role           用户角色列表
  * @param {String}  params.mobile         手机号
  * @param {String}  params.email          邮箱
- * @param {Array}   params.tags           用户标签
  * @param {Number}  params.status         用户状态
  * @returns
  */
@@ -33,7 +32,7 @@ const { updateFields } = require('../../lib/utils/record-metadata')
 
 module.exports = async function (params = {}) {
   params = normalizeIdentifiers(params)
-  const randomReset = ['resetDeveloperPassword', 'resetUserPassword'].includes(this.getMethodName())
+  const randomReset = this.getMethodName() === 'resetUserPassword'
   const admin = createUserAdmin({ db: this.adminDb, uid: this.authInfo?.uid, appId: this.getUniversalClientInfo().appId, accountType: managementType(this) })
   let authorized
   if (randomReset) {
@@ -81,10 +80,6 @@ module.exports = async function (params = {}) {
       required: false,
       type: 'email'
     },
-    tags: {
-      required: false,
-      type: 'array<string>'
-    },
     status: {
       required: false,
       type: 'number'
@@ -104,7 +99,6 @@ module.exports = async function (params = {}) {
     role,
     mobile,
     email,
-    tags,
     status
   } = params
 
@@ -119,7 +113,6 @@ module.exports = async function (params = {}) {
     role,
     mobile,
     email,
-    tags,
     status
   }
 

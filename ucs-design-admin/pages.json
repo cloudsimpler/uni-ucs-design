@@ -61,13 +61,13 @@
 		"backgroundColor": "#F8F8F8"
 	},
 	"topWindow": {
-		"path": "uni_modules/ucs-design-admin/windows/topWindow",
+		"path": "uni_modules/ucs-design-admin/windows/top-window",
 		"style": {
 			"height": "56px"
 		}
 	},
 	"leftWindow": {
-		"path": "uni_modules/ucs-design-admin/windows/leftWindow",
+		"path": "uni_modules/ucs-design-admin/windows/left-window",
 		"style": {
 			"width": "208px"
 		}

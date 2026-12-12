@@ -10,7 +10,7 @@ const validatePagination = (current, size) => {
       !Number.isInteger(size) || size < 1 || size > 100) fail('分页参数不正确')
 }
 const equalSet = (a = [], b = []) => JSON.stringify([...a].sort()) === JSON.stringify([...b].sort())
-// Historical accounts without dcloud_appid allow all apps; an empty array allows none.
+// 未限制应用与禁止全部应用（空数组）含义不同。
 const equalApps = (a, b) => (Array.isArray(a) && Array.isArray(b) ? equalSet(a, b) : a === b)
 const allowsApp = (apps, appId) => apps == null || (Array.isArray(apps) && (apps.includes('*') || apps.includes(appId)))
 const { actorName, updateFields } = require('../../lib/utils/record-metadata')
@@ -28,7 +28,6 @@ const fields = Object.fromEntries(
     'mobile',
     'email',
     'role',
-    'tags',
     'status',
     'dcloud_appid',
     'register_date',
@@ -37,9 +36,9 @@ const fields = Object.fromEntries(
   ].map((key) => [key, true])
 )
 
-function createUserAdmin({ db, uid, appId, accountType = ACCOUNT_TYPE.EMPLOYEE }) {
-  if (![ACCOUNT_TYPE.DEVELOPER, ACCOUNT_TYPE.EMPLOYEE, ACCOUNT_TYPE.CLIENT].includes(accountType)) fail('账号管理类型不正确')
-  const customer = accountType === ACCOUNT_TYPE.CLIENT
+function createUserAdmin({ db, uid, appId, accountType = ACCOUNT_TYPE.SYSTEM }) {
+  if (![ACCOUNT_TYPE.SYSTEM, ACCOUNT_TYPE.COMMUNITY].includes(accountType)) fail('账号管理类型不正确')
+  const customer = accountType === ACCOUNT_TYPE.COMMUNITY
   const suffix = customer ? 'UNI_ID_CUSTOMERS' : 'UNI_ID_USERS'
   const assertAccountType = (user) => {
     if (user && !hasAccountType(user, accountType)) fail('该账号不属于当前管理范围', 'USER_ADMIN_FORBIDDEN')
@@ -98,7 +97,7 @@ function createUserAdmin({ db, uid, appId, accountType = ACCOUNT_TYPE.EMPLOYEE }
     if (params.account_type !== undefined) fail('账号类型由管理入口指定，不允许修改')
     if (customer) {
       if (!params.uid) fail('客户账号请通过客户端注册')
-      const allowed = ['uid', 'avatar', 'nickname', 'gender', 'mobile', 'email', 'tags', 'status']
+      const allowed = ['uid', 'avatar', 'nickname', 'gender', 'mobile', 'email', 'status']
       if (Object.keys(params).some(key => !allowed.includes(key))) fail('客户管理仅支持修改基础资料和账号状态')
     }
     const resetOnly = params.password !== undefined && Object.keys(params).every(key => ['uid', 'password'].includes(key))
@@ -121,7 +120,7 @@ function createUserAdmin({ db, uid, appId, accountType = ACCOUNT_TYPE.EMPLOYEE }
     if ((!params.uid || params.nickname !== undefined) && !params.nickname?.trim())
       fail(customer ? '请输入昵称' : '请输入姓名')
     if (!customer && params.mobile !== undefined && !params.mobile.trim()) fail('请输入手机号')
-    if (!params.uid || accountType === ACCOUNT_TYPE.EMPLOYEE) {
+    if (!params.uid || accountType === ACCOUNT_TYPE.SYSTEM) {
       // Partial actions (avatar upload, password reset, status changes) omit profile fields.
       if ((!params.uid || params.gender !== undefined) && !(old?.is_root && params.gender === 0) && ![1, 2].includes(params.gender)) fail('请选择男或女')
     }
@@ -129,7 +128,7 @@ function createUserAdmin({ db, uid, appId, accountType = ACCOUNT_TYPE.EMPLOYEE }
     if (params.gender !== undefined && ![0, 1, 2].includes(params.gender)) fail('性别不正确')
     if (params.avatar !== undefined && (typeof params.avatar !== 'string' || params.avatar.length > 2048 ||
       (params.avatar !== '' && !/^(https?:\/\/|cloud:\/\/)[^\s]+$/i.test(params.avatar)))) fail('头像文件地址无效，请重新上传图片')
-    for (const key of ['role', 'tags', 'authorizedApp', 'department_id']) {
+    for (const key of ['role', 'authorizedApp', 'department_id']) {
       const value = params[key]
       if (
         value !== undefined &&
@@ -144,11 +143,6 @@ function createUserAdmin({ db, uid, appId, accountType = ACCOUNT_TYPE.EMPLOYEE }
       const roleIds = [...new Set(params.role.filter(id => !auth.isPlatform || id !== 'admin'))]
       if (roleIds.length && (await all('uni-id-roles', { role_id: cmd.in(roleIds) }, { role_id: true })).length !== roleIds.length)
         fail('所选角色已不存在，请刷新后重新选择')
-    }
-    if (params.tags !== undefined) {
-      const tagIds = [...new Set(params.tags)]
-      if (tagIds.length && (await all('uni-id-tag', { tagid: cmd.in(tagIds) })).length !== tagIds.length)
-        fail('所选标签已不存在，请刷新后重新选择')
     }
     if (params.department_id !== undefined) {
       if (params.department_id.length > 1) fail('所属部门只能选择一个')
@@ -302,15 +296,11 @@ function createUserAdmin({ db, uid, appId, accountType = ACCOUNT_TYPE.EMPLOYEE }
     async options() {
       const auth = await authorize()
       if (customer) {
-        const [tags, apps] = await Promise.all([
-          all('uni-id-tag', {}, { tagid: true, name: true }),
-          all('ucsdb-app-list', {}, { appid: true, name: true })
-        ])
-        return { errCode: 0, auth, roles: [], tags, apps, departments: [] }
+        const apps = await all('ucsdb-app-list', {}, { appid: true, name: true })
+        return { errCode: 0, auth, roles: [], apps, departments: [] }
       }
-      const [roles, tags, apps, departments] = await Promise.all([
+      const [roles, apps, departments] = await Promise.all([
         all('uni-id-roles', {}, { role_id: true, role_name: true }),
-        all('uni-id-tag', {}, { tagid: true, name: true }),
         all('ucsdb-app-list', {}, { appid: true, name: true }),
         all('ucsdb-department', {}, { _id: true, name: true, code: true, parent_id: true, sort: true, enabled: true })
       ])
@@ -320,7 +310,6 @@ function createUserAdmin({ db, uid, appId, accountType = ACCOUNT_TYPE.EMPLOYEE }
         roles: auth.isPlatform
           ? [...(auth.isAdmin ? [{ role_id: 'admin', role_name: '超级管理员' }] : []), ...roles.filter(role => role.role_id !== 'admin')]
           : roles.map(role => ({ ...role, assignable: role.role_id !== 'admin' || auth.canManageAdmin })),
-        tags,
         apps,
         departments
       }
