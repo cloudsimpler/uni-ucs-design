@@ -1,54 +1,51 @@
 <template>
-	<el-form class="profile-panel" size="large" label-width="86px" :disabled="saving" @submit.prevent="changePassword">
-		<el-scrollbar class="profile-scroll" view-class="password-view">
-			<div class="profile-fields password-form">
-				<el-form-item label="当前密码" required :error="errors.old">
-					<el-input
-						type="password"
-						v-model="password.old"
-						@blur="touched.old = true"
-						show-password
-						:validate-event="false"
-						autocomplete="current-password"
-						placeholder="请输入当前密码"
-					/>
-				</el-form-item>
-				<el-form-item label="新密码" required :error="errors.next">
-					<el-input
-						type="password"
-						v-model="password.next"
-						@blur="touched.next = true"
-						show-password
-						:validate-event="false"
-						autocomplete="new-password"
-						maxlength="64"
-						placeholder="请输入新密码"
-					/>
-				</el-form-item>
-				<el-form-item label="确认密码" required :error="errors.confirm">
-					<el-input
-						type="password"
-						v-model="password.confirm"
-						@blur="touched.confirm = true"
-						show-password
-						:validate-event="false"
-						autocomplete="new-password"
-						maxlength="64"
-						placeholder="请再次输入新密码"
-					/>
-				</el-form-item>
-				<el-form-item class="password-actions">
-					<el-text type="info" size="small">修改成功后，请使用新密码重新登录</el-text>
-					<el-button type="primary" native-type="submit" :loading="saving">确认修改</el-button>
-				</el-form-item>
-			</div>
-		</el-scrollbar>
+	<el-form size="large" label-width="86px" :disabled="saving" @submit.prevent="changePassword">
+		<div class="password-form">
+			<el-form-item label="当前密码" required :error="errors.old">
+				<el-input
+					type="password"
+					v-model="password.old"
+					@blur="touched.old = true"
+					show-password
+					:validate-event="false"
+					autocomplete="current-password"
+					placeholder="请输入当前密码"
+				/>
+			</el-form-item>
+			<el-form-item label="新密码" required :error="errors.next">
+				<el-input
+					type="password"
+					v-model="password.next"
+					@blur="touched.next = true"
+					show-password
+					:validate-event="false"
+					autocomplete="new-password"
+					maxlength="64"
+					placeholder="请输入新密码"
+				/>
+			</el-form-item>
+			<el-form-item label="确认密码" required :error="errors.confirm">
+				<el-input
+					type="password"
+					v-model="password.confirm"
+					@blur="touched.confirm = true"
+					show-password
+					:validate-event="false"
+					autocomplete="new-password"
+					maxlength="64"
+					placeholder="请再次输入新密码"
+				/>
+			</el-form-item>
+			<el-form-item class="password-actions">
+				<el-text type="info" size="small">修改成功后，请使用新密码重新登录</el-text>
+				<el-button type="primary" native-type="submit" :loading="saving">确认修改</el-button>
+			</el-form-item>
+		</div>
 	</el-form>
 </template>
 <script setup>
-import 'element-plus/es/components/scrollbar/style/css.mjs';
 import { computed, reactive, ref, watch } from 'vue';
-import { ElButton, ElForm, ElFormItem, ElInput, ElMessage, ElScrollbar, ElText } from 'element-plus';
+import { ElButton, ElForm, ElFormItem, ElInput, ElMessage, ElText } from 'element-plus';
 import 'element-plus/es/components/button/style/css.mjs';
 import 'element-plus/es/components/form/style/css.mjs';
 import 'element-plus/es/components/form-item/style/css.mjs';
@@ -95,17 +92,7 @@ async function changePassword() {
 	}
 }
 </script>
-<style scoped src="./panel.css"></style>
 <style scoped>
-.profile-scroll :deep(.password-view) {
-	display: grid;
-	min-height: 100%;
-	grid-template-rows: 2fr auto 3fr;
-	grid-template-columns: minmax(0, 1fr);
-}
-.password-form {
-	grid-row: 2;
-}
 .password-form .el-form-item:not(:last-child) {
 	margin-bottom: 24px;
 }

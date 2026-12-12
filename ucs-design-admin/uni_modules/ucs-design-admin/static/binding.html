@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="referrer" content="no-referrer">
+<title>微信授权</title>
+<body>授权已过期，请返回个人中心重新操作。
+<script>
+const query = new URLSearchParams(location.search)
+history.replaceState(null, '', location.pathname)
+const key = 'ucs-weixin-binding'
+const pending = JSON.parse(sessionStorage.getItem(key) || 'null')
+if (pending && pending.state === query.get('state') && pending.expires > Date.now()) {
+  sessionStorage.removeItem(key)
+  const target = new URL(pending.url)
+  if (target.origin === location.origin) {
+    sessionStorage.setItem(key + '-result', JSON.stringify({
+      uid: pending.uid, appid: pending.appid, expires: pending.expires, code: query.get('code')
+    }))
+    location.replace(target.href)
+  }
+}
+</script>
+</body>
+</html>

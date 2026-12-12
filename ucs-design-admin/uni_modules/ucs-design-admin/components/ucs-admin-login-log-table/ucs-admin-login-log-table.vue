@@ -34,6 +34,8 @@ const logTypes = {
 	'reset-pwd': '重置密码',
 	'bind-mobile': '绑定手机',
 	'bind-weixin': '绑定微信',
+	'unbind-weixin': '解绑微信',
+	'unbind-qq': '解绑 QQ',
 	'bind-qq': '绑定 QQ',
 	'bind-apple': '绑定 Apple',
 	'bind-alipay': '绑定支付宝'

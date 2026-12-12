@@ -24,7 +24,12 @@
 			<div class="info-panel" v-show="active === 'profile'">
 				<PersonalInfo :profile="profile" @busy="busy = $event" @saved="loadProfile" />
 			</div>
-			<ChangePassword v-if="active === 'password'" :tenant-no="profile.tenant.tenant_no" @busy="busy = $event" />
+			<AccountSecurity
+				v-if="active === 'security'"
+				:profile="profile"
+				@busy="busy = $event"
+				@mobile="profile.mobile = $event"
+			/>
 			<LoginRecord v-if="active === 'logs'" />
 		</template>
 	</ucs-admin-layout>
@@ -41,13 +46,13 @@ import 'element-plus/es/components/menu-item/style/css.mjs';
 import 'element-plus/es/components/result/style/css.mjs';
 import 'element-plus/es/components/skeleton/style/css.mjs';
 import PersonalInfo from './personal-info.vue';
-import ChangePassword from './change-password.vue';
+import AccountSecurity from './account-security.vue';
 import LoginRecord from './login-record.vue';
 import store from '../../common/store.js';
 import { resolveUserAvatars } from '../../common/avatar.js';
 const sections = [
 	{ id: 'profile', label: '个人信息', icon: User },
-	{ id: 'password', label: '修改密码', icon: Lock },
+	{ id: 'security', label: '账号安全', icon: Lock },
 	{ id: 'logs', label: '登录记录', icon: Clock }
 ];
 const active = ref('profile'),
@@ -60,7 +65,7 @@ watch(
 	(delegation) => {
 		profile.value = null;
 		busy.value = false;
-		active.value = 'profile';
+		active.value = location.hash.includes('?binding=weixin') ? 'security' : 'profile';
 		if (!delegation && uniCloud.getCurrentUserInfo().uid) loadProfile();
 	},
 	{ immediate: true }
@@ -119,7 +124,8 @@ import { describeRequestError } from '../../common/session-errors.js';
 		margin-bottom: 0;
 		flex: 1;
 		justify-content: center;
-		padding: 0 4px;
+		padding: 0;
+		font-size: 13px;
 		height: 44px;
 	}
 }

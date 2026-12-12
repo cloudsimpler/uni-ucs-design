@@ -229,10 +229,25 @@ test('个人中心只读本人授权，限制修改字段并隔离登录记录',
   await db.collection('uni-id-roles').add({ tenant_id: 'b', role_id: 'staff', role_name: '其他租户员工' })
   await db.collection('uni-id-roles').add({ tenant_id: 'a', role_id: 'staff', role_name: '员工' })
   await db.collection('ucsdb-department').add({ tenant_id: 'a', _id: 'sales', name: '销售部' })
+  const web = { ...ctx, clientPlatform: 'web', configUtils: { getOauthConfig: () => ({ appid: 'wx-test', appsecret: 'private' }) } }
+  assert.deepEqual((await personal.listPersonalPlatforms.call(web)).platforms,
+    [{ provider: 'weixin', appid: 'wx-test', bound: false, status: 'available' },
+      { provider: 'qq', bound: false, status: 'unsupported' }])
+  const disabled = { ...web, configUtils: { getOauthConfig() { throw new Error('Config param required: web.oauth.weixin-web') } } }
+  assert.deepEqual((await personal.listPersonalPlatforms.call(disabled)).platforms[0],
+    { provider: 'weixin', bound: false, status: 'unconfigured' })
+  await assert.rejects(personal.changePersonalBinding.call(disabled, { provider: 'weixin', action: 'bind' }),
+    { errMsg: '当前平台未开放授权' })
+  await assert.rejects(personal.changePersonalBinding.call(web, { provider: 'qq', action: 'bind' }))
+  await assert.rejects(personal.listPersonalPlatforms.call({ ...web, adminScope: { ...scope, sessionId: 's' } }))
+  await users.doc('me').update({ wx_openid: { web: 'hidden' } })
+  assert.equal((await personal.listPersonalPlatforms.call(web)).platforms[0].bound, true)
+  assert.equal((await personal.listPersonalPlatforms.call(disabled)).platforms[0].bound, true)
   const { data } = await personal.getPersonalProfile.call(ctx)
   assert.deepEqual(data.roles, ['员工'])
   assert.deepEqual(data.departments, ['销售部'])
   assert.equal(Object.hasOwn(data, 'password'), false)
+  assert.equal(data.hasPassword, true)
   for (const patch of [{ uid: 'other' }, { role: ['admin'] }, { department_id: [] }, { mobile: '13900000000' },
     { tenant_id: 'b' }, { nickname: ' ' }, { avatar: 'invalid' }, { gender: 9 }]) {
     await assert.rejects(personal.savePersonalProfile.call(ctx, patch), { errCode: 'PROFILE_INVALID' })
@@ -256,7 +271,7 @@ test('个人中心只读本人授权，限制修改字段并隔离登录记录',
       { errCode: 'TENANT_ACCESS_FORBIDDEN' })
   }
   await users.doc('me').update({ is_root: true })
-  await assert.rejects(personal.savePersonalProfile.call(ctx, { mobile: '13900000000', code: '000000' }),
+  await assert.rejects(personal.changePersonalMobile.call(ctx, { mobile: '13900000000', code: '000000' }),
     { errCode: 'USER_ADMIN_FORBIDDEN' })
 })
 
@@ -282,7 +297,23 @@ test('个人中心换绑手机号需验证新号码，且不能占用同租户�
     assert.equal(this.entryTenantId, 'a')
     if (code !== mobile.slice(-6)) throw { errCode: 'INVALID_CODE' }
   } }
-  const change = (mobile, code) => personal.savePersonalProfile.call(ctx, { mobile, code })
+  await assert.rejects(personal.changePersonalMobile.call(ctx, { mobile: '13900000002', code: '000002' }),
+    { errCode: 'PROFILE_INVALID' })
+  await assert.rejects(personal.sendPersonalMobileCode.call(ctx, { mobile: '13900000002' }), { errCode: 'PROFILE_INVALID' })
+  const passwordFile = require.resolve(path.join(root, 'lib/utils/password'))
+  const original = require.cache[passwordFile]
+  t.after(() => {
+    if (original) require.cache[passwordFile] = original
+    else delete require.cache[passwordFile]
+  })
+  require.cache[passwordFile] = { loaded: true, exports: class {
+    checkUserPassword({ password }) { return { success: password === 'correct' } }
+  } }
+  ctx.config = {}
+  ctx.getUniversalClientInfo = () => ({})
+  await users.doc('me').update({ password: 'hash' })
+  const change = (mobile, code, password = 'correct') => personal.changePersonalMobile.call(ctx, { mobile, code, password })
+  await assert.rejects(change('13900000002', '000002', 'wrong'), { errCode: 'PROFILE_INVALID' })
   await assert.rejects(change('13900000002', '000001'), { errCode: 'INVALID_CODE' })
   await assert.rejects(change('13900000001', '000001'), { errCode: 'SYSTEM_MOBILE_EXISTS' })
   assert.equal((await users.doc('me').get()).data[0].mobile, '13900000000')
@@ -290,6 +321,11 @@ test('个人中心换绑手机号需验证新号码，且不能占用同租户�
   const saved = (await users.doc('me').get()).data[0]
   assert.equal(saved.mobile, '13900000002')
   assert.equal(saved.mobile_confirmed, 1)
+  await users.add({ _id: 'new-user', tenant_id: 'a', account_type: 0 })
+  const firstScope = { ...scope, uid: 'new-user' }
+  const first = { ...ctx, adminDb: scopedDatabase(db, firstScope), adminScope: firstScope, authInfo: { uid: 'new-user' } }
+  await personal.changePersonalMobile.call(first, { mobile: '13900000003', code: '000003' })
+  assert.equal((await users.doc('new-user').get()).data[0].mobile, '13900000003')
 })
 
 test('系统用户操作按令牌授权，旧角色授权不拦截操作', async () => {
