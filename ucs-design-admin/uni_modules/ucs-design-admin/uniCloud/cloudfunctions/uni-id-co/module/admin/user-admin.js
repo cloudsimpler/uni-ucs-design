@@ -312,7 +312,7 @@ function createUserAdmin({ db, uid, appId, accountType = ACCOUNT_TYPE.EMPLOYEE }
         all('uni-id-roles', {}, { role_id: true, role_name: true }),
         all('uni-id-tag', {}, { tagid: true, name: true }),
         all('ucsdb-app-list', {}, { appid: true, name: true }),
-        all('ucsdb-department', {}, { _id: true, name: true, parent_id: true, sort: true, enabled: true })
+        all('ucsdb-department', {}, { _id: true, name: true, code: true, parent_id: true, sort: true, enabled: true })
       ])
       return {
         errCode: 0,

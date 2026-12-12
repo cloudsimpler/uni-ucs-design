@@ -33,13 +33,6 @@
 									<el-tag size="small">{{ ['系统用户', '社区用户'][user.account_type] }}</el-tag>
 								</dd>
 							</div>
-							<div>
-								<dt>用户标签：</dt>
-								<dd class="detail-tags">
-									<el-tag v-for="id in user.tags" :key="id" size="small">{{ tagName(id) }}</el-tag>
-									<span v-if="!user.tags?.length" class="detail-muted">暂无标签</span>
-								</dd>
-							</div>
 						</dl>
 					</div>
 				</div>
@@ -138,7 +131,7 @@ const props = defineProps({
 	uid: String,
 	accountLabel: { type: String, default: '用户' },
 	detailMethod: { type: String, default: 'getUserDetail' },
-	options: { type: Object, default: () => ({ tags: [], apps: [] }) }
+	options: { type: Object, default: () => ({ apps: [] }) }
 });
 const emit = defineEmits(['update:modelValue']);
 const nameLabel = computed(() => !props.customer && props.detailMethod === 'getUserDetail' ? '姓名' : '昵称');
@@ -207,7 +200,6 @@ const appNames = computed(() => {
 		? apps.map((id) => props.options.apps?.find((app) => app.appid === id)?.name || id).join('、')
 		: '未授权任何应用';
 });
-const tagName = (id) => props.options.tags?.find((tag) => tag.tagid === id)?.name || id;
 const basicFacts = computed(() => [
 	{ label: '手机号码', value: user.value?.mobile || '—' },
 	{ label: '性别', value: ['保密', '男', '女'][user.value?.gender || 0] || '保密' },

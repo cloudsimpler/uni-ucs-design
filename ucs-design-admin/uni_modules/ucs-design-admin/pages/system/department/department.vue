@@ -36,19 +36,21 @@
    </el-form-item>
    <el-form-item label="部门名称" required><el-input v-model="form.name" maxlength="50" placeholder="请输入部门名称" /></el-form-item>
    <el-form-item label="部门编码" required><el-input v-model="form.code" :disabled="codeLocked" maxlength="80" placeholder="请输入部门编码" /></el-form-item>
-   <el-form-item label="负责人"><div class="manager-field"><el-input :model-value="managerName" readonly placeholder="请选择负责人" /><el-button :disabled="saving" @click="openManagerPicker">{{ form.manager_uid ? '更换' : '选择' }}</el-button><el-button v-if="form.manager_uid" :disabled="saving" @click="clearManager">清除</el-button></div></el-form-item>
+   <el-form-item label="负责人">
+    <ucs-admin-picker-input label="负责人" :items="form.manager_uid ? [{ id: form.manager_uid, name: managerName }] : []"
+     :disabled="saving" @open="openManagerPicker" @remove="clearManager" />
+   </el-form-item>
    <el-form-item label="排序"><el-input-number v-model="form.sort" controls-position="right" :min="0" :max="999999" :precision="0" class="department-sort" /></el-form-item>
    <el-form-item label="启用"><el-switch v-model="form.enabled" /></el-form-item>
    <el-form-item label="说明"><el-input v-model="form.description" type="textarea" :rows="3" maxlength="300" show-word-limit placeholder="请输入部门说明" /></el-form-item>
   </el-form>
   <template #footer><el-button :disabled="saving" @click="visible = false">取消</el-button><el-button type="primary" :loading="saving" @click="save">保存</el-button></template>
  </el-dialog>
- <ucs-admin-userPicker v-model="form.manager_uid" v-model:visible="managerVisible" title="选择部门负责人" :selected-users="selectedManagerUsers" :fetch-users="fetchManagers" @confirm="onManagerConfirm" />
+ <ucs-admin-user-picker v-model="form.manager_uid" v-model:visible="managerVisible" title="选择部门负责人" :selected-users="selectedManagerUsers" :fetch-users="fetchManagers" @confirm="onManagerConfirm" />
 </template>
 <script setup>
 import { importTenantAdmin } from '../../../common/tenant-session.js';
 import '../../../common/form-dialog.css';
-import UcsAdminUserPicker from '../../../components/ucs-admin-userPicker/ucs-admin-userPicker.vue';
 import { ref, reactive, computed, onMounted, onBeforeUnmount } from 'vue';
 import { ElAlert, ElButton, ElDialog, ElEmpty, ElForm, ElFormItem, ElInput, ElInputNumber, ElMessage, ElMessageBox, ElOption, ElSelect, ElSwitch, ElTable, ElTableColumn, ElTag, vLoading } from 'element-plus';
 import { Search, Refresh } from '@element-plus/icons-vue';
@@ -121,7 +123,7 @@ function edit(row, parent = '') {
 }
 const selectedManagerUsers = computed(() => form.manager_uid ? [{ _id: form.manager_uid, nickname: managerName.value }] : []);
 const fetchManagers = params => call('searchDepartmentManagers', params);
-function openManagerPicker() { managerVisible.value = true; }
+function openManagerPicker() { if (!saving.value) managerVisible.value = true; }
 function clearManager() { form.manager_uid = ''; managerName.value = ''; }
 function onManagerConfirm(user) { managerName.value = user.nickname || user.username || user._id; }
 async function save() {
@@ -137,7 +139,6 @@ async function remove(row) {
 onMounted(load); onBeforeUnmount(() => { request++; });
 </script>
 <style scoped>
-.manager-field{display:flex;align-items:center;gap:8px;width:100%;}.manager-field .el-input{flex:1;min-width:0;}.manager-field .el-button + .el-button{margin-left:0;}
 .department-layout{height:calc(100vh - var(--top-window-height,56px));height:calc(100dvh - var(--top-window-height,56px));min-height:0;overflow:hidden;}
 .department-layout :deep(.layout-card){display:flex;min-height:0;overflow:hidden;}
 .department-table{width:100%;--el-table-header-bg-color:var(--el-fill-color-light);--el-table-header-text-color:var(--el-text-color-regular);}

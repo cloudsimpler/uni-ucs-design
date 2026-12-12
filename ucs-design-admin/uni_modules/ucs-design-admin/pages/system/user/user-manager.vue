@@ -114,14 +114,6 @@
 							<div class="user-secondary">{{ row.last_login_ip || '—' }}</div>
 						</template>
 					</el-table-column>
-					<el-table-column label="标签" min-width="90">
-						<template #default="{ row }">
-							<div class="user-tags">
-								<el-tag v-for="id in row.tags" :key="id" size="small" type="info">{{ tagName(id) }}</el-tag>
-								<text v-if="!row.tags?.length" class="user-secondary">—</text>
-							</div>
-						</template>
-					</el-table-column>
 					<el-table-column label="操作" fixed="right" :width="actionColumnWidth">
 						<template #default="{ row }">
 							<el-button
@@ -362,23 +354,11 @@
 					</el-form-item>
 				</div>
 			</div>
-			<div v-if="!original.is_root" class="user-editor-section">
-				<h3 class="user-editor-section-title">{{ customer ? '社区用户标签' : '组织与标签' }}</h3>
+			<div v-if="!customer && !original.is_root" class="user-editor-section">
+				<h3 class="user-editor-section-title">组织信息</h3>
 				<div class="user-editor-grid">
-					<el-form-item v-if="!customer" label="所属部门">
-						<el-tree-select class="user-department-select" v-model="form.department_id" :data="departmentTree" node-key="_id" :props="{ value: '_id', label: 'name', children: 'children', disabled: 'disabled' }" check-strictly filterable clearable placeholder="请选择所属部门" style="width:100%" />
-					</el-form-item>
-					<el-form-item label="用户标签">
-						<el-select
-							v-model="form.tags"
-							multiple
-							filterable
-							clearable
-							placeholder="请选择标签"
-							no-data-text="暂无可选标签"
-						>
-							<el-option v-for="item in options.tags" :key="item.tagid" :label="item.name" :value="item.tagid" />
-						</el-select>
+					<el-form-item label="所属部门">
+						<DepartmentPicker v-model="form.department_id" :departments="departmentOptions" :disabled="saving || readOnly" />
 					</el-form-item>
 				</div>
 			</div>
@@ -386,22 +366,12 @@
 				<h3 class="user-editor-section-title">账号与授权</h3>
 				<div class="user-editor-grid">
 					<el-form-item label="角色">
-						<el-select
+						<RolePicker
 							v-model="form.role"
-							multiple
-							clearable
-							filterable
+							:roles="options.roles"
+							:root="!!original.is_root"
 							:disabled="saving || readOnly || !canAssignRoles"
-							placeholder="请选择角色"
-						>
-							<el-option
-								v-for="item in options.roles"
-								:key="item.role_id"
-								:label="item.role_name"
-								:value="item.role_id"
-								:disabled="item.assignable === false || (original.is_root && item.role_id === 'admin')"
-							/>
-						</el-select>
+						/>
 					</el-form-item>
 
 					<el-form-item
@@ -511,7 +481,7 @@ import { exitDelegation, importTenantAdmin, setDelegation, systemUserRoute } fro
 import { getLoginRedirectUrl } from '../../../common/login-tenant.js';
 import { allowedMenuRoutes, loadNavigation } from '../../../common/navigation.js';
 import '../../../common/form-dialog.css';
-import { ElAlert, ElAvatar, ElButton, ElCheckbox, ElCheckboxGroup, ElDialog, ElDropdown, ElDropdownItem, ElDropdownMenu, ElEmpty, ElForm, ElFormItem, ElIcon, ElImage, ElInput, ElOption, ElPagination, ElProgress, ElRadio, ElRadioButton, ElRadioGroup, ElSelect, ElTreeSelect, ElTable, ElTableColumn, ElTag, ElUpload, vLoading } from 'element-plus';
+import { ElAlert, ElAvatar, ElButton, ElCheckbox, ElCheckboxGroup, ElDialog, ElDropdown, ElDropdownItem, ElDropdownMenu, ElEmpty, ElForm, ElFormItem, ElIcon, ElImage, ElInput, ElOption, ElPagination, ElProgress, ElRadio, ElRadioButton, ElRadioGroup, ElSelect, ElTable, ElTableColumn, ElTag, ElUpload, vLoading } from 'element-plus';
 import 'element-plus/es/components/alert/style/css.mjs';
 import 'element-plus/es/components/avatar/style/css.mjs';
 import 'element-plus/es/components/button/style/css.mjs';
@@ -533,7 +503,7 @@ import 'element-plus/es/components/radio/style/css.mjs';
 import 'element-plus/es/components/radio-button/style/css.mjs';
 import 'element-plus/es/components/radio-group/style/css.mjs';
 import 'element-plus/es/components/select/style/css.mjs';
-import 'element-plus/es/components/tree-select/style/css.mjs';
+import DepartmentPicker from './department-picker.vue';
 import 'element-plus/es/components/table/style/css.mjs';
 import 'element-plus/es/components/pagination/style/css.mjs';
 import 'element-plus/es/components/table-column/style/css.mjs';
@@ -549,6 +519,7 @@ import { Plus, Refresh, Search, ArrowDown, Loading, Check, CopyDocument } from '
 import dayjs from 'dayjs';
 import manifest from '@/manifest.json';
 import UserDetail from './user-detail.vue';
+import RolePicker from './role-picker.vue';
 import { uploadAvatarImage, resolveUserAvatars } from '../../../common/avatar.js';
 import UcsAdminImageUpload from '../../../components/ucs-admin-image-upload/ucs-admin-image-upload.vue';
 import store from '@/uni_modules/ucs-design-admin/common/store.js';
@@ -572,7 +543,7 @@ const statuses = [
 const editableStatuses = computed(() => props.developer ? statuses.slice(0, 4) : statuses);
 const users = ref([]),
 	auth = ref(null),
-	options = ref({ roles: [], tags: [], apps: [], departments: [] });
+	options = ref({ roles: [], apps: [], departments: [] });
 const loading = ref(false),
 	saving = ref(false),
 	preparing = ref(false),
@@ -604,7 +575,6 @@ const appOptions = computed(() => [
 ]);
 const roleName = (id) =>
 	options.value.roles.find((item) => item.role_id === id)?.role_name || (id === 'admin' ? (auth.value?.isPlatform ? '超级管理员' : '企业管理员') : id);
-const tagName = (id) => options.value.tags.find((item) => item.tagid === id)?.name || id;
 const departmentOptions = computed(() => {
 	const departments = options.value.departments || [];
 	const byId = new Map(departments.map((item) => [item._id, item]));
@@ -623,16 +593,6 @@ const departmentOptions = computed(() => {
 			}
 			return { ...item, disabled, label: names.join(' / ') + (disabled ? '（停用）' : '') };
 		});
-});
-const departmentTree = computed(() => {
- const nodes = new Map(departmentOptions.value.map(row => [row._id, { ...row, children: [] }])), roots = [];
- for (const node of nodes.values()) {
-  let parent = nodes.get(node.parent_id), current = parent; const seen = new Set([node._id]);
-  while(current && !seen.has(current._id)) { seen.add(current._id); current = nodes.get(current.parent_id); }
-  if(current) parent = null;
-  if(parent) parent.children.push(node); else roots.push(node);
- }
- return roots;
 });
 const formatDate = (value) => (value && dayjs(value).isValid() ? dayjs(value).format('YYYY-MM-DD HH:mm:ss') : '—');
 const accountDisplayName = (row) => row.nickname || row.username || '未设置' + nameLabel.value;
@@ -898,7 +858,6 @@ const openEditor = async (row, detail = false) => {
 			mobile: row?.mobile || '',
 			email: row?.email || '',
 			role: [...(row?.role || [])],
-			tags: [...(row?.tags || [])],
 			status: row?.status || 0,
 			authorizedApp: row ? [...(row.dcloud_appid ?? ['*'])] : ['*'],
 			password: '',
@@ -934,7 +893,6 @@ const saveUser = async () => {
 			department_id,
 			mobile,
 			role,
-			tags,
 			status,
 			authorizedApp,
 			password
@@ -943,8 +901,7 @@ const saveUser = async () => {
 			nickname,
 			gender,
 			department_id: department_id ? [department_id] : [],
-			mobile,
-			tags
+			mobile
 		};
 		if (canAssignRoles.value) params.role = role;
 
@@ -963,7 +920,7 @@ const saveUser = async () => {
 		)
 			params.authorizedApp = authorizedApp;
 		if (original.value.is_root) {
-			for (const key of ['department_id', 'tags', 'role', 'authorizedApp']) delete params[key];
+			for (const key of ['department_id', 'role', 'authorizedApp']) delete params[key];
 		}
 		if (props.customer) {
 			delete params.role;
@@ -971,7 +928,7 @@ const saveUser = async () => {
 			delete params.authorizedApp;
 			delete params.department_id;
 			for (const key of Object.keys(params)) {
-				const previous = original.value[key] ?? (key === 'gender' ? 0 : key === 'tags' ? [] : '');
+				const previous = original.value[key] ?? (key === 'gender' ? 0 : '');
 				if (JSON.stringify(params[key]) === JSON.stringify(previous)) delete params[key];
 			}
 		}
