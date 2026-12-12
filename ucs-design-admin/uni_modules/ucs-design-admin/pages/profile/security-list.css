@@ -20,7 +20,7 @@
 }
 .platform .el-icon {
 	font-size: 18px;
-	color: var(--el-text-color-regular);
+	color: var(--el-color-primary);
 	flex-shrink: 0;
 }
 .binding {

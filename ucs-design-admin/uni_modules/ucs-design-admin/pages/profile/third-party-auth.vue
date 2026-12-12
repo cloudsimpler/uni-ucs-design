@@ -6,7 +6,7 @@
 	<ul v-else class="auth-list">
 		<li v-for="row in rows" :key="row.provider" class="auth-item">
 			<span class="platform">
-				<el-icon aria-hidden="true"><component :is="icons[row.provider]" /></el-icon>
+				<img class="brand-icon" :class="{ muted: row.status !== 'available' }" :src="icons[row.provider]" alt="" />
 				{{ names[row.provider] }}账号
 			</span>
 			<div class="binding">
@@ -28,10 +28,10 @@
 </template>
 <script setup>
 import { ref, onMounted } from 'vue';
-import { ChatDotRound, ChatLineRound } from '@element-plus/icons-vue';
-import { ElButton, ElIcon, ElMessage, ElMessageBox, ElResult, ElSkeleton } from 'element-plus';
+import wechatIcon from '../../static/auth-icons/wechat.svg';
+import qqIcon from '../../static/auth-icons/qq.svg';
+import { ElButton, ElMessage, ElMessageBox, ElResult, ElSkeleton } from 'element-plus';
 import 'element-plus/es/components/button/style/css.mjs';
-import 'element-plus/es/components/icon/style/css.mjs';
 import 'element-plus/es/components/message/style/css.mjs';
 import 'element-plus/es/components/message-box/style/css.mjs';
 import 'element-plus/es/components/result/style/css.mjs';
@@ -39,7 +39,7 @@ import 'element-plus/es/components/skeleton/style/css.mjs';
 import { call } from './profile-api.js';
 import { describeRequestError } from '../../common/session-errors.js';
 import { PROFILE_ROUTE } from '../../common/store.js';
-const icons = { weixin: ChatDotRound, qq: ChatLineRound };
+const icons = { weixin: wechatIcon, qq: qqIcon };
 const names = { weixin: '微信', qq: 'QQ' };
 const emit = defineEmits(['busy']);
 const loading = ref(true),
@@ -169,6 +169,14 @@ onMounted(async () => {
 });
 </script>
 <style scoped>
+.brand-icon {
+	width: 18px;
+	height: 18px;
+	flex-shrink: 0;
+}
+.brand-icon.muted {
+	opacity: 0.65;
+}
 .el-skeleton {
 	padding: 20px;
 	box-sizing: border-box;
