@@ -153,7 +153,7 @@ module.exports = {
   adminLogin: login,
   adminLoginBySms: loginBySms,
   adminCompleteAccountLogin: require('./lib/utils/account-selection').completeAccountLogin,
-  adminBeginAccountRecovery: require('./lib/utils/contact-auth').beginAccountRecovery,
+  adminBeginAccountRecovery: require('./lib/utils/contact-auth').beginAdminAccountRecovery,
   adminCompleteAccountRecovery: require('./lib/utils/account-selection').completeAccountRecovery,
   deleteUser: require('./module/admin/delete-user'),
   completeAccountLogin: require('./lib/utils/account-selection').completeAccountLogin,

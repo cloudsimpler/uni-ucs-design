@@ -38,6 +38,7 @@ async function consumeSelection(context, { selectionTicket, uid }, purpose) {
   const { data } = await verifyCollection.where(query).limit(1).get()
   const record = data[0], proof = record?.account_selection, client = context.getUniversalClientInfo()
   if (!proof || proof.purpose !== purpose || proof.entry !== accountEntry(context) || proof.appid !== client.appId || record.ip !== (client.clientIP || '')) fail()
+  if (purpose === 'reset' && proof.entry === 'admin' && !proof.contact?.mobile) fail()
   const candidate = proof.accounts.find(account => account.uid === uid)
   if (!candidate) fail()
   const result = await userCollection.doc(uid).get()

@@ -150,7 +150,7 @@ function createUserAdmin({ db, uid, appId, accountType = ACCOUNT_TYPE.SYSTEM }) 
     if (params.gender !== undefined && ![0, 1, 2].includes(params.gender)) fail('性别不正确')
     if (params.avatar !== undefined && (typeof params.avatar !== 'string' || params.avatar.length > 2048 ||
       (params.avatar !== '' && !/^(https?:\/\/|cloud:\/\/)[^\s]+$/i.test(params.avatar)))) fail('头像文件地址无效，请重新上传图片')
-    for (const key of ['role', 'authorizedApp', 'department_id']) {
+    for (const key of ['role', 'authorizedApp']) {
       const value = params[key]
       if (
         value !== undefined &&
@@ -158,7 +158,7 @@ function createUserAdmin({ db, uid, appId, accountType = ACCOUNT_TYPE.SYSTEM }) 
           value.length > 100 ||
           value.some((x) => typeof x !== 'string' || !x.trim() || x.length > 100))
       )
-        fail('角色、标签、部门或应用授权格式不正确')
+        fail('角色或应用授权格式不正确')
     }
     if (params.role !== undefined && !equalSet(params.role, old?.role)) {
       if (!auth.update) fail('绑定角色需要编辑系统用户权限', 'USER_ADMIN_FORBIDDEN')
@@ -166,12 +166,16 @@ function createUserAdmin({ db, uid, appId, accountType = ACCOUNT_TYPE.SYSTEM }) 
       if (roleIds.length && (await all('uni-id-roles', { role_id: cmd.in(roleIds) }, { role_id: true })).length !== roleIds.length)
         fail('所选角色已不存在，请刷新后重新选择')
     }
-    if (params.department_id !== undefined) {
-      if (params.department_id.length > 1) fail('所属部门只能选择一个')
-      const ids = [...new Set(params.department_id)]
-      if (ids.length && (await all('ucsdb-department', { _id: cmd.in(ids) })).length !== ids.length)
-        fail('所选部门已不存在，请刷新后重新选择')
-      if (ids.length && !(old?.department_id || []).includes(ids[0]) && !require('./department-admin').effectiveEnabled(await all('ucsdb-department'), ids[0])) fail('所选部门或上级部门已停用')
+    const departmentId = params.department_id
+    if (departmentId !== undefined) {
+      if (typeof departmentId !== 'string' || departmentId.length > 100 || departmentId.trim() !== departmentId)
+        fail('所属部门格式不正确')
+      if (departmentId) {
+        const departments = await all('ucsdb-department')
+        if (!departments.some(row => row._id === departmentId)) fail('所选部门已不存在，请刷新后重新选择')
+        if (old?.department_id !== departmentId && !require('./department-admin').effectiveEnabled(departments, departmentId))
+          fail('所选部门或上级部门已停用')
+      }
     }
     if (params.authorizedApp !== undefined) {
       const ids = [...new Set(params.authorizedApp.filter(id => id !== '*' && id !== appId && !(old?.dcloud_appid || []).includes(id)))];

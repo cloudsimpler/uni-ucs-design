@@ -31,6 +31,9 @@ async function contactAuth(params = {}, key, purpose) {
   if (purpose === 'login' && users.length === 1) return require('./login').postLogin.call(this, { user: users[0] })
   return issueSelection(this, users, purpose, contact)
 }
+const beginAdminAccountRecovery = function (params = {}) {
+  return contactAuth.call(this, params, 'mobile', 'reset')
+}
 const beginAccountRecovery = function (params = {}) {
   if (!['mobile', 'email'].includes(params.channel)) throw { errCode: 'INVALID_PARAM', errMsg: '请选择手机号或邮箱' }
   return contactAuth.call(this, params, params.channel, 'reset')
@@ -41,4 +44,4 @@ const resetByContact = async function (params, key) {
     return completeAccountRecovery.call(this, { selectionTicket: result.selectionTicket, uid: result.accounts[0].uid, password: params.password })
   return result
 }
-module.exports = { contactAuth, beginAccountRecovery, resetByContact }
+module.exports = { contactAuth, beginAdminAccountRecovery, beginAccountRecovery, resetByContact }

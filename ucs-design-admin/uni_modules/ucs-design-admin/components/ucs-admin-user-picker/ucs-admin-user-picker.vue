@@ -59,7 +59,7 @@
 				<template #default="{ row }">{{ row.gender === 1 ? '男' : row.gender === 2 ? '女' : '—' }}</template>
 			</el-table-column>
 			<el-table-column label="部门" min-width="140" show-overflow-tooltip>
-				<template #default="{ row }">{{ row.department_names?.join('、') || '—' }}</template>
+				<template #default="{ row }">{{ row.department_name || '—' }}</template>
 			</el-table-column>
 			<el-table-column label="角色" min-width="170">
 				<template #default="{ row }">

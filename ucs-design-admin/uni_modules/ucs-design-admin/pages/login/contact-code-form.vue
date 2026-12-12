@@ -4,15 +4,9 @@
 			<el-input :model-value="tenantNo" :prefix-icon="OfficeBuilding" placeholder="请输入租户号" maxlength="5"
 				inputmode="numeric" :disabled="busy || (!inline && cooldown > 0)" @update:model-value="$emit('tenant', $event.trim())" />
 		</el-form-item>
-		<el-form-item v-if="!inline" label="验证方式">
-			<el-radio-group :model-value="channel" :disabled="busy || cooldown > 0" @update:model-value="$emit('channel', $event)">
-				<el-radio-button value="mobile">手机号</el-radio-button><el-radio-button value="email">邮箱</el-radio-button>
-			</el-radio-group>
-		</el-form-item>
-		<el-form-item :label="channel === 'mobile' ? '手机号' : '邮箱'" prop="contact" :rules="contactRules">
-			<el-input :model-value="contact" :type="channel === 'mobile' ? 'tel' : 'email'" :autocomplete="channel === 'mobile' ? 'tel' : 'email'"
-				:prefix-icon="channel === 'mobile' ? Iphone : Message" :placeholder="channel === 'mobile' ? '请输入手机号' : '请输入邮箱地址'"
-				:disabled="busy" :maxlength="channel === 'mobile' ? 11 : 100" @update:model-value="$emit('contact', $event.trim())" />
+		<el-form-item label="手机号" prop="contact" :rules="contactRules">
+			<el-input :model-value="contact" type="tel" autocomplete="tel" :prefix-icon="Iphone"
+				placeholder="请输入手机号" :disabled="busy" maxlength="11" @update:model-value="$emit('contact', $event.trim())" />
 		</el-form-item>
 		<el-form-item label="验证码" prop="code" :rules="codeRules">
 			<div class="code-entry">
@@ -27,24 +21,20 @@
 </template>
 
 <script setup>
-import { ElButton, ElForm, ElFormItem, ElInput, ElRadioButton, ElRadioGroup } from 'element-plus';
-import { Iphone, Key, Message, OfficeBuilding } from '@element-plus/icons-vue';
-import { computed, ref, watch } from 'vue';
+import { ElButton, ElForm, ElFormItem, ElInput } from 'element-plus';
+import { Iphone, Key, OfficeBuilding } from '@element-plus/icons-vue';
+import { ref } from 'vue';
 import 'element-plus/es/components/button/style/css.mjs';
 import 'element-plus/es/components/form/style/css.mjs';
 import 'element-plus/es/components/form-item/style/css.mjs';
 import 'element-plus/es/components/input/style/css.mjs';
-import 'element-plus/es/components/radio-button/style/css.mjs';
-import 'element-plus/es/components/radio-group/style/css.mjs';
 const props = defineProps({
-	inline: Boolean, showTenant: Boolean, tenantNo: String, channel: String, contact: String, code: String, busy: Boolean, cooldown: Number
+	inline: Boolean, showTenant: Boolean, tenantNo: String, contact: String, code: String, busy: Boolean, cooldown: Number
 });
-defineEmits(['verify', 'send', 'tenant', 'contact', 'code', 'channel']);
+defineEmits(['verify', 'send', 'tenant', 'contact', 'code']);
 const formRef = ref();
 const tenantRules = [{ required: true, pattern: /^\d{5}$/, message: '请输入租户号', trigger: 'blur' }];
-const contactRules = computed(() => [props.channel === 'mobile'
-	? { required: true, pattern: /^1\d{10}$/, message: '请输入有效的 11 位手机号', trigger: 'blur' }
-	: { required: true, pattern: /^[^\s@]+@[^\s@]+\.[^\s@]+$/, message: '请输入有效的邮箱', trigger: 'blur' }]);
+const contactRules = [{ required: true, pattern: /^1\d{10}$/, message: '请输入有效的 11 位手机号', trigger: 'blur' }];
 const codeRules = [{ required: true, pattern: /^\d{6}$/, message: '请输入 6 位验证码', trigger: 'blur' }];
 const validateField = (fields) => formRef.value?.validateField(fields).catch(() => false);
 function validate(includeCode) {
@@ -53,7 +43,6 @@ function validate(includeCode) {
 	return validateField(fields);
 }
 function clearValidation(fields) { formRef.value?.clearValidate(fields); }
-watch(() => props.channel, () => clearValidation());
 defineExpose({ validate, clearValidation });
 </script>
 

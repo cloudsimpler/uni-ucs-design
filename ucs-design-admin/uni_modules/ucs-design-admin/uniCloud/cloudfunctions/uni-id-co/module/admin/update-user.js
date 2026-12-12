@@ -53,7 +53,7 @@ module.exports = async function (params = {}) {
   const schema = {
     avatar: { required: false, type: 'string' },
     gender: { required: false, type: 'number' },
-    department_id: { required: false, type: 'array<string>' },
+    department_id: { required: false, type: 'string' },
     uid: 'string',
     username: { required: false, type: 'username' },
     password: {

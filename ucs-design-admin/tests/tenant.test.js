@@ -225,7 +225,7 @@ test('个人中心只读本人授权，限制修改字段并隔离登录记录',
   const ctx = { adminDb: scopedDatabase(db, scope), adminScope: scope, authInfo: { uid: 'me' } }
   const users = db.collection('uni-id-users')
   await users.add({ _id: 'me', tenant_id: 'a', account_type: 0, username: 'test', password: 'secret',
-    role: ['staff'], department_id: ['sales'], nickname: '原名' })
+    role: ['staff'], department_id: 'sales', nickname: '原名' })
   await db.collection('uni-id-roles').add({ tenant_id: 'b', role_id: 'staff', role_name: '其他租户员工' })
   await db.collection('uni-id-roles').add({ tenant_id: 'a', role_id: 'staff', role_name: '员工' })
   await db.collection('ucsdb-department').add({ tenant_id: 'a', _id: 'sales', name: '销售部' })
@@ -245,7 +245,7 @@ test('个人中心只读本人授权，限制修改字段并隔离登录记录',
   assert.equal((await personal.listPersonalPlatforms.call(disabled)).platforms[0].bound, true)
   const { data } = await personal.getPersonalProfile.call(ctx)
   assert.deepEqual(data.roles, ['员工'])
-  assert.deepEqual(data.departments, ['销售部'])
+  assert.equal(data.departmentName, '销售部')
   assert.equal(Object.hasOwn(data, 'password'), false)
   assert.equal(data.hasPassword, true)
   for (const patch of [{ uid: 'other' }, { role: ['admin'] }, { department_id: [] }, { mobile: '13900000000' },
@@ -333,7 +333,7 @@ test('系统用户操作按令牌授权，旧角色授权不拦截操作', async
   const users = db.collection('uni-id-users')
   const employee = { account_type: 0, tenant_id: 'tenant-a' }
   await users.add({ ...employee, _id: 'target', role: ['old'] })
-  await users.add({ ...employee, _id: 'tenant-admin', role: ['admin'], department_id: ['a'], mobile: '13900000000' })
+  await users.add({ ...employee, _id: 'tenant-admin', role: ['admin'], department_id: 'a', mobile: '13900000000' })
   await users.add({ ...employee, _id: 'community-user', account_type: 1, mobile: '13900000000' })
   await users.add({ ...employee, _id: 'other-admin', tenant_id: '00000', role: ['admin'] })
   await users.add({ ...employee, _id: 'initial-admin', tenant_id: '00000', is_root: true, role: ['admin'] })
@@ -740,10 +740,10 @@ test('签名权限按租户隔离，新的签发读取最新的产品包', async
     }
     return requireContact(name)
   }, contactModule)
-  const recover = method => contactModule.exports.beginAccountRecovery.call({
+  const recover = method => contactModule.exports[method === 'adminBeginAccountRecovery' ? 'beginAdminAccountRecovery' : 'beginAccountRecovery'].call({
     entryTenantId: a, getMethodName: () => method, middleware: { validate() {} },
     getUniversalClientInfo: () => ({ appId: 'test' })
-  }, { channel: 'mobile', mobile: createAdmin.mobile, code: '123456' })
+  }, { ...(method === 'beginAccountRecovery' ? { channel: 'mobile' } : {}), mobile: createAdmin.mobile, code: '123456' })
   assert.deepEqual(await recover('adminBeginAccountRecovery'), [])
   assert.deepEqual(await recover('beginAccountRecovery'), ['a-community'])
   await users.doc(created[0]._id).update({ mobile_confirmed: 1 })

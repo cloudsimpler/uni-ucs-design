@@ -56,10 +56,10 @@ function createDepartmentAdmin({ db, uid, appId }) {
    const roles = roleIds.length ? await ctx.all('uni-id-roles', { role_id: db.command.in(roleIds) }) : [];
    const names = new Map(roles.map(role => [role.role_id, role.role_name || role.role_id]));
    names.set('admin', '超级管理员');
-   const departmentIds = [...new Set(data.flatMap(user => user.department_id || []))];
+   const departmentIds = [...new Set(data.map(user => user.department_id).filter(Boolean))];
    const departments = departmentIds.length ? await ctx.all(TABLE, { _id: db.command.in(departmentIds) }) : [];
    const departmentNames = new Map(departments.map(department => [department._id, department.name]));
-   return { errCode: 0, data: data.map(user => ({ ...user, department_names: (user.department_id || []).map(id => departmentNames.get(id)).filter(Boolean), role_names: (user.role || []).map(id => names.get(id) || id) })), total, current };
+   return { errCode: 0, data: data.map(user => ({ ...user, department_name: departmentNames.get(user.department_id) || '', role_names: (user.role || []).map(id => names.get(id) || id) })), total, current };
   },
   async save(params = {}) {
    const auth = await authorize(params._id ? 'update' : 'create');

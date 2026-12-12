@@ -143,6 +143,19 @@
     }
   },
   {
+    "IndexName": "department_id",
+    "MgoKeySchema": {
+      "MgoIndexKeys": [
+        {
+          "Name": "department_id",
+          "Direction": "1",
+          "Type": "varchar"
+        }
+      ],
+      "MgoIsUnique": false
+    }
+  },
+  {
     "IndexName": "tags",
     "MgoKeySchema": {
       "MgoIndexKeys": [

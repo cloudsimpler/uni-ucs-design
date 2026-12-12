@@ -88,7 +88,7 @@
 			}
 		},
 		"department_id": {
-			"bsonType": "array",
+			"bsonType": "string",
 			"description": "部门ID",
 			"enum": {
 				"collection": "ucsdb-department",

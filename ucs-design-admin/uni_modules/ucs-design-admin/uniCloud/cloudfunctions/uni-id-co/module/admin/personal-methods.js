@@ -90,13 +90,13 @@ module.exports = {
     const ids = user.role || []
     const [roles, departments] = await Promise.all([
       readByIds(db, 'uni-id-roles', 'role_id', ids),
-      readByIds(db, 'ucsdb-department', '_id', user.department_id || [])
+      readByIds(db, 'ucsdb-department', '_id', user.department_id ? [user.department_id] : [])
     ])
     const { username, nickname, gender, mobile, avatar, is_root } = user
     return { errCode: 0, data: {
       username, nickname, gender, mobile, avatar, hasPassword: Boolean(user.password), is_root: Boolean(is_root),
       tenant: { name: scope.tenant.name, tenant_no: scope.tenant.tenant_no },
-      departments: departments.map(row => row.name),
+      departmentName: departments[0]?.name || '',
       roles: ids.map(id => id === 'admin' && scope.tenantId === PLATFORM_TENANT_ID
         ? '超级管理员' : roles.find(row => row.role_id === id)?.role_name || id)
     } }

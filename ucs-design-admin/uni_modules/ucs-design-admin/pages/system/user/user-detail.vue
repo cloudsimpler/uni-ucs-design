@@ -200,17 +200,15 @@ const appNames = computed(() => {
 		? apps.map((id) => props.options.apps?.find((app) => app.appid === id)?.name || id).join('、')
 		: '未授权任何应用';
 });
+const departmentName = computed(() => {
+	const id = user.value?.department_id;
+	return id ? props.options.departments?.find((item) => item._id === id)?.name || id : '—';
+});
 const basicFacts = computed(() => [
 	{ label: '手机号码', value: user.value?.mobile || '—' },
 	{ label: '性别', value: ['保密', '男', '女'][user.value?.gender || 0] || '保密' },
 	{ label: '邮箱', value: user.value?.email || '—' },
-	{
-		label: '所属部门',
-		value:
-			user.value?.department_id
-				?.map((id) => props.options.departments?.find((item) => item._id === id)?.name || id)
-				.join('、') || '—'
-	}
+	{ label: '所属部门', value: departmentName.value }
 ].filter(item => !props.customer || item.label !== '所属部门'));
 const registrationFacts = computed(() => [
 	{ label: '注册时间', value: date(user.value?.register_date) },

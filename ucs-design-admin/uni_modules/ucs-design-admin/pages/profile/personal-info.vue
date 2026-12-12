@@ -26,7 +26,7 @@
 					</el-radio-group>
 				</el-form-item>
 				<el-form-item label="所属部门">
-					<span v-if="profile.departments.length">{{ profile.departments.join('、') }}</span>
+					<span v-if="profile.departmentName">{{ profile.departmentName }}</span>
 					<span v-else class="unassigned">未分配</span>
 				</el-form-item>
 				<el-form-item label="角色">

@@ -825,7 +825,7 @@ const openEditor = async (row, detail = false) => {
 			avatar: row?.avatar || '',
 			avatarPreview: row?.avatarPreview || '',
 			gender: requiresProfile.value ? ([1, 2].includes(row?.gender) ? row.gender : undefined) : (row?.gender ?? 0),
-			department_id: row?.department_id?.[0] || '',
+			department_id: row?.department_id || '',
 			mobile: row?.mobile || '',
 			email: row?.email || '',
 			role: [...(row?.role || [])],
@@ -871,7 +871,7 @@ const saveUser = async () => {
 		const params = {
 			nickname,
 			gender,
-			department_id: department_id ? [department_id] : [],
+			department_id,
 			mobile
 		};
 		if (canAssignRoles.value) params.role = role;
