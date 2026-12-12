@@ -187,19 +187,7 @@
 		<el-alert v-if="logsError" :title="logsError" type="error" show-icon :closable="false">
 			<el-button size="small" @click="loadLoginLogs">重试</el-button>
 		</el-alert>
-		<el-table v-else v-loading="logsLoading" :data="loginLogs" max-height="420" empty-text="暂无登录日志">
-			<el-table-column label="时间" min-width="170">
-				<template #default="{ row }">{{ formatDate(row.create_date) }}</template>
-			</el-table-column>
-			<el-table-column label="操作" min-width="110">
-				<template #default="{ row }">{{ logTypes[row.type] || row.type || '—' }}</template>
-			</el-table-column>
-			<el-table-column prop="ip" label="IP" min-width="140" />
-			<el-table-column label="结果" width="90">
-				<template #default="{ row }"><el-tag :type="row.state === 1 ? 'success' : 'danger'" size="small">{{ row.state === 1 ? '成功' : '失败' }}</el-tag></template>
-			</el-table-column>
-			<el-table-column prop="appid" label="应用 ID" min-width="150" show-overflow-tooltip />
-		</el-table>
+		<ucs-admin-login-log-table v-else :loading="logsLoading" :logs="loginLogs" />
 		<div v-if="!logsError" class="login-log-pagination">
 			<el-pagination
 				background
@@ -590,17 +578,6 @@ const departmentOptions = computed(() => {
 });
 const formatDate = (value) => (value && dayjs(value).isValid() ? dayjs(value).format('YYYY-MM-DD HH:mm:ss') : '—');
 const accountDisplayName = (row) => row.nickname || row.username || '未设置' + nameLabel.value;
-const logTypes = {
-	login: '登录',
-	logout: '退出登录',
-	register: '注册',
-	'reset-pwd': '重置密码',
-	'bind-mobile': '绑定手机',
-	'bind-weixin': '绑定微信',
-	'bind-qq': '绑定 QQ',
-	'bind-apple': '绑定 Apple',
-	'bind-alipay': '绑定支付宝'
-};
 const message = (e) => e?.errMsg || e?.message || '操作失败，请稍后重试';
 const call = async (method, params) => {
 	const result = await api[props.customer ? customerMethods[method] || method : method](params);

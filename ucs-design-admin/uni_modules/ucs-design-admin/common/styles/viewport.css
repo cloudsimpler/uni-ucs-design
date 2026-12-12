@@ -1,0 +1,15 @@
+.admin-viewport {
+	height: calc(100vh - var(--top-window-height, 56px));
+	height: calc(100dvh - var(--top-window-height, 56px));
+	min-height: 0;
+	box-sizing: border-box;
+	overflow: hidden;
+	background: var(--el-fill-color-light);
+	padding: 12px 0 0 12px;
+}
+@media (max-width: 600px) {
+	.admin-viewport { padding: 8px 0 0 8px; }
+}
+:global(uni-layout:not(.uni-app--showleftwindow):not(.uni-app--showtopwindow) .admin-viewport) {
+	padding: 0;
+}

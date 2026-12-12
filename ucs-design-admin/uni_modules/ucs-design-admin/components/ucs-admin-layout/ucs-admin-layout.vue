@@ -1,5 +1,5 @@
 <template>
-	<div ref="layoutRef" class="admin-layout" :class="{ 'admin-layout--table': mode === 'table' }">
+	<div ref="layoutRef" class="admin-layout" :class="{ 'admin-viewport': mode === 'table' || mode === 'split' }">
 		<ucs-admin-delegation v-if="store.delegation" class="layout-delegation" />
 		<div v-if="accessLoading" class="layout-access-state"><el-skeleton :rows="5" animated /></div>
 		<el-result v-else-if="!pageAllowed" :icon="accessError && accessErrorKind === 'request' ? 'error' : 'warning'" :title="accessErrorKind === 'session' ? '登录已失效' : accessErrorKind === 'permission' ? '无权访问' : accessError ? '菜单权限加载失败' : '暂无此页面的访问权限'" :sub-title="accessError || '请联系管理员分配菜单权限'">
@@ -8,6 +8,15 @@
 				<el-button v-else-if="firstAllowedRoute" type="primary" @click="goToAllowedPage">前往可访问页面</el-button>
 			</template>
 		</el-result>
+		<div v-else-if="mode === 'split'" class="layout-panel layout-split">
+			<aside v-if="$slots.aside" class="split-aside"><slot name="aside" /></aside>
+			<section class="split-main">
+				<div class="layout-header">
+					<slot name="header"><text class="layout-title">{{ title }}</text></slot>
+				</div>
+				<div class="split-body"><slot /></div>
+			</section>
+		</div>
 		<template v-else>
 		<div class="layout-header" :class="{ 'layout-header--custom': $slots.header }">
 			<div v-if="$slots.header" class="layout-header-main">
@@ -60,7 +69,7 @@ import 'element-plus/es/components/skeleton/style/css.mjs';
 
 	import { nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue';
 	import { onShow } from '@dcloudio/uni-app';
-	import store, { currentDelegationId } from '../../common/store.js';
+	import store, { currentDelegationId, PROFILE_ROUTE } from '../../common/store.js';
 	import pagesJson from '@/pages.json';
 	import { loadNavigation, normalizeMenuRoute, allowedMenuRoutes } from '../../common/navigation.js';
 	import { describeRequestError } from '../../common/session-errors.js';
@@ -78,11 +87,15 @@ import 'element-plus/es/components/skeleton/style/css.mjs';
 		accessError.value = '';
 		accessErrorKind.value = '';
 		try {
-			const result = await loadNavigation(force);
-			if (id !== accessRequestId) return;
 			const home = pagesJson.pages[0].path;
 			const pages = getCurrentPages();
 			const route = normalizeMenuRoute(pages[pages.length - 1]?.route || '', home);
+			if (route === PROFILE_ROUTE) {
+				pageAllowed.value = Boolean(uniCloud.getCurrentUserInfo().uid);
+				return;
+			}
+			const result = await loadNavigation(force);
+			if (id !== accessRequestId) return;
 			const routes = allowedMenuRoutes(result.data || [], home);
 			firstAllowedRoute.value = routes[0] || '';
 			pageAllowed.value = result.isAdmin || routes.includes(route);
@@ -165,6 +178,7 @@ import 'element-plus/es/components/skeleton/style/css.mjs';
 	};
 </script>
 
+<style scoped src="../../common/styles/viewport.css"></style>
 <style scoped>
 	.layout-delegation {
 		justify-content: space-between;
@@ -184,17 +198,14 @@ import 'element-plus/es/components/skeleton/style/css.mjs';
 		display: flex;
 		flex-direction: column;
 		min-width: 0;
-		min-height: calc(100vh - var(--top-window-height, 56px));
+
 		padding: 12px 0 0 12px;
 		box-sizing: border-box;
 		background: var(--el-fill-color-light);
 		color: var(--el-text-color-primary);
 	}
-	.admin-layout--table {
-		height: calc(100vh - var(--top-window-height, 56px));
-		height: calc(100dvh - var(--top-window-height, 56px));
-		min-height: 0;
-	}
+
+	.admin-layout:not(.admin-viewport) { min-height: calc(100vh - var(--top-window-height, 56px)); }
 	.layout-header {
 		display: flex;
 		align-items: center;
@@ -246,6 +257,32 @@ import 'element-plus/es/components/skeleton/style/css.mjs';
 	}
 	.layout-card, .layout-content { flex: 1; min-width: 0; }
 	.layout-card--padded { padding: 20px; }
+	.layout-split, .split-main {
+		display: flex;
+		flex: 1;
+		min-width: 0;
+		min-height: 0;
+		overflow: hidden;
+	}
+	.split-aside {
+		flex: 0 0 220px;
+		overflow: auto;
+		border-right: 1px solid var(--el-border-color-light);
+	}
+	.split-main { flex-direction: column; }
+	.split-main > .layout-header {
+		border: 0;
+		border-bottom: 1px solid var(--el-border-color-light);
+	}
+	.split-body { flex: 1; min-height: 0; overflow: auto; }
+	@media (max-width: 760px) {
+		.layout-split { flex-direction: column; }
+		.split-aside {
+			flex: none;
+			border-right: 0;
+			border-bottom: 1px solid var(--el-border-color-light);
+		}
+	}
 	.layout-table {
 		display: flex;
 		flex-direction: column;

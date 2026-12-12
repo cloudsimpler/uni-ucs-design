@@ -55,7 +55,10 @@
 				<template #dropdown>
 					<el-dropdown-menu>
 						<el-dropdown-item v-if="accountError" command="reload-profile">重新加载用户资料</el-dropdown-item>
-						<el-dropdown-item v-if="!store.delegation" command="logout" :icon="SwitchButton" :disabled="isLoggingOut">退出登录</el-dropdown-item>
+						<template v-if="!store.delegation">
+							<el-dropdown-item command="profile" :icon="User">个人中心</el-dropdown-item>
+						</template>
+						<el-dropdown-item v-if="!store.delegation" divided command="logout" :icon="SwitchButton" :disabled="isLoggingOut">退出登录</el-dropdown-item>
 					</el-dropdown-menu>
 				</template>
 			</el-dropdown>
@@ -79,7 +82,7 @@ import 'element-plus/es/components/tooltip/style/css.mjs';
 
 	import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue';
 	import { ArrowDown, ArrowRight, Expand, Fold, User, SwitchButton, FullScreen, ScaleToOriginal, Moon, Sunny } from '@element-plus/icons-vue';
-	import store, { currentDelegationId } from '../common/store.js';
+	import store, { currentDelegationId, PROFILE_ROUTE } from '../common/store.js';
 	import { importTenantAdmin, setDelegation } from '../common/tenant-session.js';
 	import { useTenantBrand } from '../common/tenant-brand.js';
 	import { useTenantTheme, refreshTenantTheme } from '../common/tenant-theme.js';
@@ -182,6 +185,10 @@ import 'element-plus/es/components/tooltip/style/css.mjs';
 	const isLoggingOut = ref(false);
 	const onUserSelect = async (command) => {
 		if (command === 'reload-profile' && !accountLoading.value) return loadAccount();
+		if (command === 'profile' && !store.delegation && !isLoggingOut.value) {
+			if ('/' + getCurrentPages().at(-1)?.route !== PROFILE_ROUTE) uni.redirectTo({ url: PROFILE_ROUTE });
+			return;
+		}
 		if (command !== 'logout' || isLoggingOut.value || store.delegation) return;
 		isLoggingOut.value = true;
 		try {

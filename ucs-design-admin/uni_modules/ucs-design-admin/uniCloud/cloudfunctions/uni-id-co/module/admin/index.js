@@ -1,4 +1,5 @@
 module.exports = {
+  ...require('./personal-methods'),
   ...require('./asset-methods'),
   ...require('./dictionary-methods'),
   ...require('./department-methods'),

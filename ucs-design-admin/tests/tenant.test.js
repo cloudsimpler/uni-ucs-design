@@ -218,6 +218,80 @@ test('代管到期按层级退出，过期凭证不会发给云函数', async ()
   assert.deepEqual(redirects, [browser.systemUserRoute, browser.tenantListRoute])
 })
 
+test('个人中心只读本人授权，限制修改字段并隔离登录记录', async () => {
+  const db = memoryDatabase()
+  const personal = require(path.join(root, 'module/admin/personal-methods'))
+  const scope = { uid: 'me', tenantId: 'a', tenant: { name: '甲', tenant_no: '00001' } }
+  const ctx = { adminDb: scopedDatabase(db, scope), adminScope: scope, authInfo: { uid: 'me' } }
+  const users = db.collection('uni-id-users')
+  await users.add({ _id: 'me', tenant_id: 'a', account_type: 0, username: 'test', password: 'secret',
+    role: ['staff'], department_id: ['sales'], nickname: '原名' })
+  await db.collection('uni-id-roles').add({ tenant_id: 'b', role_id: 'staff', role_name: '其他租户员工' })
+  await db.collection('uni-id-roles').add({ tenant_id: 'a', role_id: 'staff', role_name: '员工' })
+  await db.collection('ucsdb-department').add({ tenant_id: 'a', _id: 'sales', name: '销售部' })
+  const { data } = await personal.getPersonalProfile.call(ctx)
+  assert.deepEqual(data.roles, ['员工'])
+  assert.deepEqual(data.departments, ['销售部'])
+  assert.equal(Object.hasOwn(data, 'password'), false)
+  for (const patch of [{ uid: 'other' }, { role: ['admin'] }, { department_id: [] }, { mobile: '13900000000' },
+    { tenant_id: 'b' }, { nickname: ' ' }, { avatar: 'invalid' }, { gender: 9 }]) {
+    await assert.rejects(personal.savePersonalProfile.call(ctx, patch), { errCode: 'PROFILE_INVALID' })
+  }
+  await personal.savePersonalProfile.call(ctx, { nickname: ' 新姓名 ', gender: 2, avatar: 'cloud://avatar' })
+  const saved = (await users.doc('me').get()).data[0]
+  assert.equal(saved.nickname, '新姓名')
+  assert.equal(saved.gender, 2)
+  assert.equal(saved.avatar, 'cloud://avatar')
+  assert.deepEqual(saved.role, ['staff'])
+  await db.collection('ucsdb-app-list').add({ tenant_id: 'a', appid: 'profile-app', name: '管理后台' })
+  for (const [tenant_id, user_id] of [['a', 'me'], ['a', 'other'], ['b', 'me']]) {
+    await db.collection('uni-id-log').add({ tenant_id, user_id, appid: 'profile-app', type: 'login', create_date: 1 })
+  }
+  const logs = await personal.listPersonalLogs.call(ctx, { uid: 'other' })
+  assert.equal(logs.pagination.count, 1)
+  assert.equal(logs.logs.length, 1)
+  assert.equal(logs.logs[0].app_name, '管理后台')
+  for (const extra of [{ sessionId: 's' }, { userDelegationId: 'd' }, { uid: 'different' }]) {
+    await assert.rejects(personal.getPersonalProfile.call({ ...ctx, adminScope: { ...scope, ...extra } }),
+      { errCode: 'TENANT_ACCESS_FORBIDDEN' })
+  }
+  await users.doc('me').update({ is_root: true })
+  await assert.rejects(personal.savePersonalProfile.call(ctx, { mobile: '13900000000', code: '000000' }),
+    { errCode: 'USER_ADMIN_FORBIDDEN' })
+})
+
+test('个人中心换绑手机号需验证新号码，且不能占用同租户其他系统用户的号码', async t => {
+  const db = memoryDatabase()
+  const personal = require(path.join(root, 'module/admin/personal-methods'))
+  const scope = { uid: 'me', tenantId: 'a' }
+  const ctx = { adminDb: scopedDatabase(db, scope), adminScope: scope, authInfo: { uid: 'me' }, entryTenantId: 'a' }
+  const users = db.collection('uni-id-users')
+  await db.collection('ucsdb-tenants').add({ _id: 'a' })
+  await users.add({ _id: 'me', tenant_id: 'a', account_type: 0, mobile: '13900000000' })
+  await users.add({ _id: 'other', tenant_id: 'a', account_type: 0, mobile: '13900000001' })
+  const file = require.resolve(path.join(root, 'lib/utils/verify-mobile-binding'))
+  const cached = require.cache[file]
+  const previous = global.uniCloud
+  global.uniCloud = { database: () => db }
+  t.after(() => {
+    global.uniCloud = previous
+    if (cached) require.cache[file] = cached
+    else delete require.cache[file]
+  })
+  require.cache[file] = { loaded: true, exports: async function ({ mobile, code }) {
+    assert.equal(this.entryTenantId, 'a')
+    if (code !== mobile.slice(-6)) throw { errCode: 'INVALID_CODE' }
+  } }
+  const change = (mobile, code) => personal.savePersonalProfile.call(ctx, { mobile, code })
+  await assert.rejects(change('13900000002', '000001'), { errCode: 'INVALID_CODE' })
+  await assert.rejects(change('13900000001', '000001'), { errCode: 'SYSTEM_MOBILE_EXISTS' })
+  assert.equal((await users.doc('me').get()).data[0].mobile, '13900000000')
+  await change('13900000002', '000002')
+  const saved = (await users.doc('me').get()).data[0]
+  assert.equal(saved.mobile, '13900000002')
+  assert.equal(saved.mobile_confirmed, 1)
+})
+
 test('系统用户操作按令牌授权，旧角色授权不拦截操作', async () => {
   const db = memoryDatabase()
   const users = db.collection('uni-id-users')

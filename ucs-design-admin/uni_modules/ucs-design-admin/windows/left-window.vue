@@ -12,7 +12,7 @@
 			<el-menu
 				v-else-if="menus.length"
 				ref="menuRef"
-				class="sidebar-menu"
+				class="admin-sidebar-menu"
 				popper-class="admin-sidebar-menu-popup"
 				:collapse="store.isCollapsed"
 				:default-openeds="openedKeys"
@@ -51,7 +51,7 @@ import { getCurrentInstance, nextTick, onBeforeMount, onMounted, onBeforeUnmount
 import { FolderOpened, Monitor, Warning } from '@element-plus/icons-vue';
 import pagesJson from '@/pages.json';
 import manifestJson from '@/manifest.json';
-import store, { currentDelegationId } from '../common/store.js';
+import store, { currentDelegationId, PROFILE_ROUTE } from '../common/store.js';
 import { sidebarWidth, syncSidebarWidth } from '../common/window-layout.js';
 import LeftWindowMenu from './left-window-menu.vue';
 import { MENU_TYPE } from '../common/menu.js';
@@ -93,7 +93,7 @@ const syncRoute = async () => {
 	const match = [...menuIndex].find(([, item]) => item.isLeaf && item.url && normalizeRoute(item.url) === route);
 	activeKey.value = match?.[0] || '';
 	openedKeys.value = match?.[1].parents || [];
-	store.breadcrumbMenu = match?.[1].breadcrumb || [];
+	store.breadcrumbMenu = route === PROFILE_ROUTE ? ['个人中心'] : match?.[1].breadcrumb || [];
 	await nextTick();
 	if (!store.isCollapsed) openedKeys.value.forEach((key) => menuRef.value?.open(key));
 };
@@ -173,6 +173,7 @@ onBeforeUnmount(() => {
 });
 </script>
 
+<style src="../common/styles/sidebar-menu.css"></style>
 <style scoped>
 /* 侧栏展开时允许主区域收窄，并保持侧栏宽度。 */
 :global(uni-main) {
@@ -196,76 +197,16 @@ onBeforeUnmount(() => {
 	flex: 1;
 	min-height: 0;
 }
-.sidebar-menu {
-	border-right: 0;
-	padding: 16px 8px;
-}
-/* 折叠后子菜单挂载到侧栏之外，悬浮层需应用同一套菜单样式。 */
-.sidebar-menu,
-:global(.admin-sidebar-menu-popup.el-menu--popup-container) {
-	--el-menu-item-height: 44px;
-	--el-menu-sub-item-height: 40px;
-	--el-menu-base-level-padding: 14px;
-	--el-menu-level-padding: 20px;
-	--el-menu-hover-bg-color: var(--el-fill-color-light);
-	--el-menu-text-color: var(--el-text-color-regular);
-}
-:global(.admin-sidebar-menu-popup.el-menu--popup-container > .el-menu--popup) {
-	padding: 8px;
-}
-:global(.admin-sidebar-menu-popup.el-menu--popup-container .el-menu-item) {
-	height: var(--el-menu-sub-item-height);
-	line-height: var(--el-menu-sub-item-height);
-}
-:global(.admin-sidebar-menu-popup.el-menu--popup-container > .el-menu--popup > :last-child),
-:global(.admin-sidebar-menu-popup.el-menu--popup-container > .el-menu--popup > :last-child > .el-sub-menu__title) {
-	margin-bottom: 0;
-}
-.sidebar-menu :deep(.el-menu-item),
-.sidebar-menu :deep(.el-sub-menu__title),
-:global(.admin-sidebar-menu-popup.el-menu--popup-container .el-menu-item),
-:global(.admin-sidebar-menu-popup.el-menu--popup-container .el-sub-menu__title) {
-	margin-bottom: 4px;
-	border-radius: 6px;
-}
-.sidebar-menu :deep(.el-icon),
-:global(.admin-sidebar-menu-popup.el-menu--popup-container .el-icon) {
-	font-size: 19px;
-	margin-right: 10px;
-	flex-shrink: 0;
-}
-.sidebar-menu :deep(.el-sub-menu__icon-arrow),
-:global(.admin-sidebar-menu-popup.el-menu--popup-container .el-sub-menu__icon-arrow) {
-	font-size: 12px;
-	margin-right: 0;
-}
-.sidebar-menu :deep(.el-menu-item.is-active),
-:global(.admin-sidebar-menu-popup.el-menu--popup-container .el-menu-item.is-active) {
-	background: var(--el-color-primary-light-9);
-	color: var(--el-color-primary);
-	font-weight: 500;
-}
-.sidebar-menu :deep(.el-sub-menu.is-active > .el-sub-menu__title),
-:global(.admin-sidebar-menu-popup.el-menu--popup-container .el-sub-menu.is-active > .el-sub-menu__title) {
-	color: var(--el-color-primary);
-}
-.sidebar-menu :deep(.el-menu-item:focus-visible),
-.sidebar-menu :deep(.el-sub-menu__title:focus-visible),
-:global(.admin-sidebar-menu-popup.el-menu--popup-container .el-menu-item:focus-visible),
-:global(.admin-sidebar-menu-popup.el-menu--popup-container .el-sub-menu__title:focus-visible) {
-	outline: 2px solid var(--el-color-primary);
-	outline-offset: -2px;
-}
-.is-collapsed .sidebar-menu {
+.is-collapsed .admin-sidebar-menu {
 	width: 63px;
 	padding: 16px 8px;
 	box-sizing: border-box;
 	--el-menu-base-level-padding: 12px;
 }
-.is-collapsed .sidebar-menu :deep(.el-icon) {
+.is-collapsed .admin-sidebar-menu :deep(.el-icon) {
 	margin-right: 0;
 }
-.is-collapsed .sidebar-menu :deep(.el-sub-menu.is-active > .el-sub-menu__title) {
+.is-collapsed .admin-sidebar-menu :deep(.el-sub-menu.is-active > .el-sub-menu__title) {
 	background: var(--el-color-primary-light-9);
 }
 .sidebar-footer {

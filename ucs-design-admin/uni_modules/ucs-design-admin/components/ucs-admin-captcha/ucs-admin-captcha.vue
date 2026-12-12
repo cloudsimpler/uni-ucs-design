@@ -1,5 +1,5 @@
 <template>
-	<el-dialog v-model="visible" :close-on-click-modal="false" align-center width="min(90vw, 520px)" @opened="focusFirstInput">
+	<el-dialog append-to-body v-model="visible" :close-on-click-modal="false" align-center width="min(90vw, 520px)" @opened="focusFirstInput">
 		<template #header>
 			图形验证码
 		</template>
@@ -10,7 +10,7 @@
 			<el-input-otp ref="otpRef" class="Asdst" size="large" :length="4" v-model="verificationCode"
 				:disabled="isCaptcha" @finish="onFinish" />
 			<div class="Lsdyg">
-				说明：由于两小时内输入错误超过三次以上，请输入验证码核验成功后进行下一步操作。
+				请输入图片中的验证码，点击图片可刷新。
 			</div>
 		</div>
 	</el-dialog>

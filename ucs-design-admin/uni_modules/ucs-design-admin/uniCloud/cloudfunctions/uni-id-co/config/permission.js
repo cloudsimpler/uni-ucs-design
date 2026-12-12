@@ -31,6 +31,10 @@ module.exports = {
 
   getAccountCapabilities: { auth: true },
   getCurrentUserProfile: { auth: true },
+  getPersonalProfile: { auth: true },
+  savePersonalProfile: { auth: true },
+  sendPersonalMobileCode: { auth: true },
+  listPersonalLogs: { auth: true },
   listCustomers: { auth: true }, getCustomerOptions: { auth: true }, getCustomerDetail: { auth: true },
   updateCustomer: { auth: true }, setCustomerStatus: { auth: true },
   setUserStatus: { auth: true },

@@ -20,3 +20,5 @@ export function currentDelegationId() {
 }
 
 export default store;
+
+export const PROFILE_ROUTE = '/uni_modules/ucs-design-admin/pages/profile/profile';

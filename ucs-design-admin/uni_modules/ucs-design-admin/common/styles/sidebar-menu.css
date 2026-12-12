@@ -1,0 +1,60 @@
+.el-menu.admin-sidebar-menu {
+	border-right: 0;
+	padding: 16px 8px;
+}
+/* 折叠后子菜单挂载到侧栏之外，悬浮层需应用同一套菜单样式。 */
+.el-menu.admin-sidebar-menu,
+.admin-sidebar-menu-popup.el-menu--popup-container {
+	--el-menu-item-height: 44px;
+	--el-menu-sub-item-height: 40px;
+	--el-menu-base-level-padding: 14px;
+	--el-menu-level-padding: 20px;
+	--el-menu-hover-bg-color: var(--el-fill-color-light);
+	--el-menu-text-color: var(--el-text-color-regular);
+}
+.admin-sidebar-menu-popup.el-menu--popup-container > .el-menu--popup {
+	padding: 8px;
+}
+.admin-sidebar-menu-popup.el-menu--popup-container .el-menu-item {
+	height: var(--el-menu-sub-item-height);
+	line-height: var(--el-menu-sub-item-height);
+}
+.admin-sidebar-menu-popup.el-menu--popup-container > .el-menu--popup > :last-child,
+.admin-sidebar-menu-popup.el-menu--popup-container > .el-menu--popup > :last-child > .el-sub-menu__title {
+	margin-bottom: 0;
+}
+.el-menu.admin-sidebar-menu .el-menu-item,
+.el-menu.admin-sidebar-menu .el-sub-menu__title,
+.admin-sidebar-menu-popup.el-menu--popup-container .el-menu-item,
+.admin-sidebar-menu-popup.el-menu--popup-container .el-sub-menu__title {
+	margin-bottom: 4px;
+	border-radius: 6px;
+}
+.el-menu.admin-sidebar-menu .el-icon,
+.admin-sidebar-menu-popup.el-menu--popup-container .el-icon {
+	font-size: 19px;
+	margin-right: 10px;
+	flex-shrink: 0;
+}
+.el-menu.admin-sidebar-menu .el-sub-menu__icon-arrow,
+.admin-sidebar-menu-popup.el-menu--popup-container .el-sub-menu__icon-arrow {
+	font-size: 12px;
+	margin-right: 0;
+}
+.el-menu.admin-sidebar-menu .el-menu-item.is-active,
+.admin-sidebar-menu-popup.el-menu--popup-container .el-menu-item.is-active {
+	background: var(--el-color-primary-light-9);
+	color: var(--el-color-primary);
+	font-weight: 500;
+}
+.el-menu.admin-sidebar-menu .el-sub-menu.is-active > .el-sub-menu__title,
+.admin-sidebar-menu-popup.el-menu--popup-container .el-sub-menu.is-active > .el-sub-menu__title {
+	color: var(--el-color-primary);
+}
+.el-menu.admin-sidebar-menu .el-menu-item:focus-visible,
+.el-menu.admin-sidebar-menu .el-sub-menu__title:focus-visible,
+.admin-sidebar-menu-popup.el-menu--popup-container .el-menu-item:focus-visible,
+.admin-sidebar-menu-popup.el-menu--popup-container .el-sub-menu__title:focus-visible {
+	outline: 2px solid var(--el-color-primary);
+	outline-offset: -2px;
+}

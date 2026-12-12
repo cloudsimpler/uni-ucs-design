@@ -9,6 +9,28 @@ const validatePagination = (current, size) => {
   if (!Number.isInteger(current) || current < 1 || current > 100000 ||
       !Number.isInteger(size) || size < 1 || size > 100) fail('分页参数不正确')
 }
+async function queryLoginLogs(db, targetId, paginated, pagination) {
+  const { current, size } = pagination
+  const cmd = db.command
+  const query = db.collection('uni-id-log').where({ user_id: targetId, type: cmd.neq('user-delegation') })
+  if (paginated) {
+    pagination.count = (await query.count()).total
+    pagination.current = Math.min(current, Math.max(1, Math.ceil(pagination.count / size)))
+  }
+  const result = await query
+    .field({ _id: true, create_date: true, type: true, ip: true, state: true, appid: true })
+    .orderBy('create_date', 'desc').orderBy('_id', 'desc')
+    .skip(paginated ? (pagination.current - 1) * size : 0).limit(paginated ? size : 20).get()
+  const ids = [...new Set(result.data.map(log => log.appid).filter(Boolean))]
+  if (ids.length) {
+    const where = { appid: cmd.in(ids) }
+    const apps = db.appCatalog ? db.appCatalog(where) : db.collection('ucsdb-app-list').where(where)
+    const { data } = await apps.field({ appid: true, name: true }).limit(ids.length).get()
+    const names = new Map(data.map(app => [app.appid, app.name]))
+    for (const log of result.data) log.app_name = names.get(log.appid) || ''
+  }
+  return result
+}
 const equalSet = (a = [], b = []) => JSON.stringify([...a].sort()) === JSON.stringify([...b].sort())
 // 未限制应用与禁止全部应用（空数组）含义不同。
 const equalApps = (a, b) => (Array.isArray(a) && Array.isArray(b) ? equalSet(a, b) : a === b)
@@ -214,15 +236,7 @@ function createUserAdmin({ db, uid, appId, accountType = ACCOUNT_TYPE.SYSTEM }) 
         const pagination = { current, size, count: 0 }
         if (logsAllowed) {
           try {
-            const query = db.collection('uni-id-log').where({ user_id: targetId, type: cmd.neq('user-delegation') })
-            if (paginated) {
-              pagination.count = (await query.count()).total
-              pagination.current = Math.min(current, Math.max(1, Math.ceil(pagination.count / size)))
-            }
-            const result = await query
-              .field({ _id: true, create_date: true, type: true, ip: true, state: true, appid: true })
-              .orderBy('create_date', 'desc').orderBy('_id', 'desc')
-              .skip(paginated ? (pagination.current - 1) * size : 0).limit(paginated ? size : 20).get()
+            const result = await queryLoginLogs(db, targetId, paginated, pagination)
             logs = result.data
           } catch { logsError = '登录日志加载失败，请重试' }
         }
@@ -316,4 +330,4 @@ function createUserAdmin({ db, uid, appId, accountType = ACCOUNT_TYPE.SYSTEM }) 
     }
   }
 }
-module.exports = { createUserAdmin }
+module.exports = { createUserAdmin, queryLoginLogs, validatePagination }

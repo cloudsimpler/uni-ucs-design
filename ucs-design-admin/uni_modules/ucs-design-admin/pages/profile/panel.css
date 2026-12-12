@@ -1,0 +1,37 @@
+.profile-panel {
+	display: flex;
+	flex-direction: column;
+	height: 100%;
+	min-height: 0;
+}
+.profile-scroll {
+	flex: 1;
+	min-height: 0;
+	overflow: hidden;
+}
+.profile-fields {
+	width: 100%;
+	max-width: 560px;
+	box-sizing: border-box;
+	margin-inline: auto;
+	padding: 20px;
+}
+.profile-footer {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	flex: none;
+	min-height: 56px;
+	padding: 11px 16px;
+	box-sizing: border-box;
+	border-top: 1px solid var(--el-border-color-light);
+	overflow-x: auto;
+}
+@media (max-width: 760px) {
+	.profile-fields {
+		padding: 16px 8px;
+	}
+	.profile-footer {
+		padding-inline: 8px;
+	}
+}

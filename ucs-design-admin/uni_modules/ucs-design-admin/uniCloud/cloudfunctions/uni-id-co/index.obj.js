@@ -142,6 +142,7 @@ module.exports = {
   async getLoginTenant({ tenant_no } = {}) {
     return { errCode: 0, ...await getLoginTenantInfo(uniCloud.database(), tenant_no) }
   },
+  ...require('./module/admin/personal-methods'),
   getCurrentUserProfile: require('./module/account/get-current-user-profile'),
   ...require('./module/admin/customer-methods'),
   setUserStatus: adminMethods.setUserStatus,

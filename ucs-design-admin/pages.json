@@ -43,6 +43,7 @@
 		{ "path": "uni_modules/ucs-design-admin/pages/platform/package/package", "style": { "navigationBarTitleText": "产品包管理" } },
 		{ "path": "uni_modules/ucs-design-admin/pages/platform/menu/menu", "style": { "navigationBarTitleText": "菜单管理" } },
 		{ "path": "uni_modules/ucs-design-admin/pages/platform/dictionary/dictionary", "style": { "navigationBarTitleText": "系统字典" } },
+		{ "path": "uni_modules/ucs-design-admin/pages/profile/profile", "style": { "navigationBarTitleText": "个人中心" } },
 		{
 			"path": "uni_modules/ucs-design-admin/pages/login/login",
 			"style": {
@@ -74,7 +75,7 @@
 	},
 	"uniIdRouter": {
 		"loginPage": "uni_modules/ucs-design-admin/pages/login/login",
-		"needLogin": ["pages/needLogin/.*", "uni_modules/ucs-design-admin/pages/system/developer/.*", "uni_modules/ucs-design-admin/pages/system/customer/.*", "uni_modules/ucs-design-admin/pages/platform/.*"],
+		"needLogin": ["pages/needLogin/.*", "uni_modules/ucs-design-admin/pages/profile/.*", "uni_modules/ucs-design-admin/pages/system/customer/.*", "uni_modules/ucs-design-admin/pages/platform/.*"],
 		"resToLogin": true
 	}
 }
