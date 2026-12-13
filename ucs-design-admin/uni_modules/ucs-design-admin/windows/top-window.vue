@@ -57,6 +57,7 @@
 						<el-dropdown-item v-if="accountError" command="reload-profile">重新加载用户资料</el-dropdown-item>
 						<template v-if="!store.delegation">
 							<el-dropdown-item command="profile" :icon="User">个人中心</el-dropdown-item>
+							<el-dropdown-item v-if="showInstall" command="install" :icon="Download">安装桌面应用</el-dropdown-item>
 						</template>
 						<el-dropdown-item v-if="!store.delegation" divided command="logout" :icon="SwitchButton" :disabled="isLoggingOut">退出登录</el-dropdown-item>
 					</el-dropdown-menu>
@@ -67,7 +68,9 @@
 </template>
 
 <script setup>
-import { ElAvatar, ElBreadcrumb, ElBreadcrumbItem, ElButton, ElDropdown, ElDropdownItem, ElDropdownMenu, ElIcon, ElMessage, ElSkeleton, ElSkeletonItem, ElTooltip } from 'element-plus';
+import { ElAvatar, ElBreadcrumb, ElBreadcrumbItem, ElButton, ElDropdown, ElDropdownItem, ElDropdownMenu, ElIcon, ElMessage, ElMessageBox, ElSkeleton, ElSkeletonItem, ElTooltip } from 'element-plus';
+import { useDesktopApp } from '../common/pwa.js';
+import 'element-plus/es/components/message-box/style/css.mjs';
 import UcsAdminDelegation from '../components/ucs-admin-delegation/ucs-admin-delegation.vue';
 import 'element-plus/es/components/avatar/style/css.mjs';
 import 'element-plus/es/components/breadcrumb/style/css.mjs';
@@ -80,8 +83,8 @@ import 'element-plus/es/components/icon/style/css.mjs';
 import 'element-plus/es/components/skeleton/style/css.mjs';
 import 'element-plus/es/components/tooltip/style/css.mjs';
 
-	import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue';
-	import { ArrowDown, ArrowRight, Expand, Fold, User, SwitchButton, FullScreen, ScaleToOriginal, Moon, Sunny } from '@element-plus/icons-vue';
+	import { h, computed, onMounted, onBeforeUnmount, ref, watch } from 'vue';
+	import { ArrowDown, ArrowRight, Expand, Fold, Download, User, SwitchButton, FullScreen, ScaleToOriginal, Moon, Sunny } from '@element-plus/icons-vue';
 	import store, { currentDelegationId, PROFILE_ROUTE } from '../common/store.js';
 	import { importTenantAdmin, setDelegation } from '../common/tenant-session.js';
 	import { useTenantBrand } from '../common/tenant-brand.js';
@@ -93,6 +96,10 @@ import 'element-plus/es/components/tooltip/style/css.mjs';
 
 	const brandTenant = ref(null);
 	const { name: brandName, logo: brandLogo, logoLoading: brandLogoLoading, resetLogo } = useTenantBrand(() => brandTenant.value);
+	const { visible: showInstall, install } = useDesktopApp(
+		() => store.isLogin && !store.delegation ? brandTenant.value : null,
+		brandName, brandLogo, brandLogoLoading
+	);
 	useTenantTheme(() => store.isLogin && brandTenant.value ? (brandTenant.value.theme_color || '') : undefined);
 	watch([() => store.isLogin, currentDelegationId, () => store.tenantBrandVersion], async ([isLogin, delegationId], previous, onCleanup) => {
 		if (!isLogin || !previous?.[0] || delegationId !== previous[1]) brandTenant.value = null;
@@ -183,8 +190,36 @@ import 'element-plus/es/components/tooltip/style/css.mjs';
 		document.removeEventListener('webkitfullscreenchange', syncFullscreen);
 	});
 	const isLoggingOut = ref(false);
+	function shortcutGuide(address) {
+		async function copyAddress() {
+			try {
+				await navigator.clipboard.writeText(address);
+				ElMessage.success('应用管理地址已复制');
+			} catch {
+				ElMessage.warning('自动复制失败，请选中地址手动复制');
+			}
+		}
+		return h('div', { class: 'shortcut-guide' }, [
+			h('p', '当前无法直接安装。若已删除桌面图标，可按以下步骤恢复快捷方式。'),
+			h('p', '1. 复制下方地址，粘贴到当前浏览器地址栏并打开。'),
+			h('div', { class: 'shortcut-address' }, [
+				h('code', address),
+				h(ElButton, { type: 'primary', plain: true, size: 'small', onClick: copyAddress }, () => '复制')
+			]),
+			h('p', '2. 找到对应应用，右键点击或打开应用详情，选择“创建快捷方式”。'),
+			h('small', '若地址无法打开，请从浏览器菜单进入应用管理。')
+		]);
+	}
+
 	const onUserSelect = async (command) => {
 		if (command === 'reload-profile' && !accountLoading.value) return loadAccount();
+		if (command === 'install' && !store.delegation && !isLoggingOut.value) {
+			const guide = await install();
+			if (!guide) return;
+			const message = guide.address ? shortcutGuide(guide.address) : guide;
+			await ElMessageBox.alert(message, '桌面应用', { confirmButtonText: '知道了' }).catch(() => {});
+			return;
+		}
 		if (command === 'profile' && !store.delegation && !isLoggingOut.value) {
 			if ('/' + getCurrentPages().at(-1)?.route !== PROFILE_ROUTE) uni.redirectTo({ url: PROFILE_ROUTE });
 			return;
@@ -219,6 +254,17 @@ import 'element-plus/es/components/tooltip/style/css.mjs';
 </script>
 
 <style scoped>
+	.shortcut-guide { display: grid; gap: 12px; line-height: 1.6; }
+	.shortcut-guide small { color: var(--el-text-color-secondary); }
+	.shortcut-address {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		padding: 8px 12px;
+		background: var(--el-fill-color-light);
+		border-radius: var(--el-border-radius-base);
+	}
+	.shortcut-address code { user-select: all; }
 	.admin-header { display: flex; align-items: center; height: 100%; box-sizing: border-box; background: var(--el-bg-color); border-bottom: 1px solid var(--el-border-color-light); color: var(--el-text-color-primary); }
 	.header-brand { height: 100%; flex-shrink: 0; display: flex; align-items: center; gap: 10px; padding: 0 16px; box-sizing: border-box; overflow: hidden; }
 	.header-brand.is-collapsed { padding: 0 16px; }

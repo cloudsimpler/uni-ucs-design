@@ -31,6 +31,7 @@
 </template>
 
 <script setup>
+import pagesJson from '/pages.json';
 import store from '../../common/store.js';
 import AccountLogin from './account-login.vue';
 import { computed, ref } from 'vue';
@@ -50,6 +51,12 @@ onLoad((options = {}) => {
   const expires = Number(uni.getStorageSync('uni_id_token_expired'));
   const fromExpiredSession = options.uniIdRedirectUrl && expires > 0 && expires <= Date.now();
   const tenantNo = options.tenant_no === undefined && fromExpiredSession ? getLoginTenantNo() : options.tenant_no;
+  if (options.desktop === '1' && tenantNo && tenantNo === getLoginTenantNo() &&
+      expires > Date.now() && uni.getStorageSync('uni_id_token') && !options.uniIdRedirectUrl) {
+    store.isLogin = true;
+    uni.redirectTo({ url: '/' + pagesJson.pages[0].path });
+    return;
+  }
   store.isLogin = false;
   uni.removeStorageSync('uni_id_token');
   uni.removeStorageSync('uni_id_token_expired');

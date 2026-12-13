@@ -31,7 +31,7 @@
 						<el-tag v-else type="success">启用</el-tag>
 					</template>
 				</el-table-column>
-				<el-table-column label="操作" :width="auth.update ? 320 : 260" align="center">
+				<el-table-column label="操作" :width="auth.update ? 420 : 350" align="center">
 					<template #default="{ row }">
 						<template v-if="row.type === 'platform'">
 							<el-tag class="platform-tag" size="small" type="info">系统平台</el-tag>
@@ -45,6 +45,7 @@
 							<el-button v-if="auth.enter" size="small" plain type="primary" :disabled="busy || !row.enabled || isExpired(row) || !packageIds(row).length" @click="enter(row)">进入代管</el-button>
 						</template>
 						<span v-else>—</span>
+						<el-button v-if="row.tenant_no" size="small" plain @click="copyLoginUrl(row)">复制登录地址</el-button>
 					</template>
 				</el-table-column>
 			</el-table>
@@ -128,6 +129,19 @@ import { allowedMenuRoutes, loadNavigation } from '../../../common/navigation.js
 import { exitDelegation, importTenantAdmin, setDelegation } from '../../../common/tenant-session.js';
 import { defaultTenantThemeColor, normalizeTenantThemeColor, tenantThemeOptions } from '../../../common/tenant-theme.js';
 import store from '../../../common/store.js';
+import { tenantLoginUrl } from '../../../common/pwa.js';
+
+async function copyLoginUrl(row) {
+	const url = tenantLoginUrl(row.tenant_no);
+	try {
+		await navigator.clipboard.writeText(url);
+		ElMessage.success('登录地址已复制');
+	} catch {
+		await ElMessageBox.prompt('浏览器无法自动复制，请手动复制登录地址', '复制登录地址', {
+			inputValue: url, showCancelButton: false, confirmButtonText: '关闭'
+		}).catch(() => {});
+	}
+}
 
 const api = importTenantAdmin();
 const rows = ref([]), packages = ref([]), auth = ref({});
