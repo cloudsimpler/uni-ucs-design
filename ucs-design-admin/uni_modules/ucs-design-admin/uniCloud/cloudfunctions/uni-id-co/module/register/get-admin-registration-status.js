@@ -1,6 +1,6 @@
 const { dbCmd, userCollection } = require('../../common/constants')
-const { PLATFORM_TENANT_ID } = require('../../lib/utils/platform-tenant')
-const { ACCOUNT_TYPE } = require('../admin/account-types')
+const { PLATFORM_TENANT_ID } = require('ucs-admin-common').platformTenant
+const { ACCOUNT_TYPE } = require('ucs-admin-common').accountTypes
 
 // 登录前可调用，仅返回注册入口状态；实际注册仍由 registerAdmin 再次校验。
 module.exports = async function () {

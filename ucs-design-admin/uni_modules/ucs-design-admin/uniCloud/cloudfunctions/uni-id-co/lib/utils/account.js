@@ -5,8 +5,8 @@ const {
 const {
   USER_IDENTIFIER
 } = require('../../common/constants')
-const { PLATFORM_TENANT_ID } = require('./platform-tenant')
-const { tenantWhere } = require('../../module/admin/tenant-scope')
+const { PLATFORM_TENANT_ID } = require('ucs-admin-common').platformTenant
+const { tenantWhere } = require('ucs-admin-common').tenantScope
 const {
   batchFindObjctValue,
   getType,

@@ -6,7 +6,7 @@ const {
 } = require('../../common/error')
 const PasswordUtils = require('../../lib/utils/password')
 const { createUserAdmin } = require('./user-admin')
-const { ACCOUNT_TYPE } = require('./account-types')
+const { ACCOUNT_TYPE } = require('ucs-admin-common').accountTypes
 const { normalizeIdentifiers } = require('../../lib/utils/account-policy')
 const { writeSystemMobile } = require('../../lib/utils/system-mobile')
 
@@ -24,7 +24,7 @@ const { writeSystemMobile } = require('../../lib/utils/system-mobile')
  * @param {Number}  params.status         用户状态
  * @returns
  */
-const { createFields } = require('../../lib/utils/record-metadata')
+const { createFields } = require('ucs-admin-common').recordMetadata
 
 module.exports = async function (params = {}) {
   params = normalizeIdentifiers(params)

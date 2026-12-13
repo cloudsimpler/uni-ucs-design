@@ -17,8 +17,8 @@ const {
 const {
   merge
 } = require('../npm/index')
-const { accountTypeOf, hasManagementIdentity } = require('../../module/admin/account-types')
-const { ownerOf } = require('../../module/admin/tenant-scope')
+const { accountTypeOf, hasManagementIdentity } = require('ucs-admin-common').accountTypes
+const { ownerOf } = require('ucs-admin-common').tenantScope
 const { writeSystemMobile } = require('./system-mobile')
 const { normalizeIdentifiers } = require('./account-policy')
 

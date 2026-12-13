@@ -1,12 +1,12 @@
-const { actorName, createFields, updateFields } = require('../../lib/utils/record-metadata');
-const { PLATFORM_TENANT_ID } = require('../../lib/utils/platform-tenant');
-const { classifyPages, isPageScope } = require('./menu-scope');
+const { actorName, createFields, updateFields } = require('ucs-admin-common').recordMetadata;
+const { PLATFORM_TENANT_ID } = require('ucs-admin-common').platformTenant;
+const { classifyPages, isPageScope } = require('ucs-admin-common').menuScope;
 const fail = (errMsg, errCode = 'MENU_ADMIN_INVALID') => {
 	throw { errCode, errMsg };
 };
 const table = 'ucsdb-admin-menus';
 const MENU_TYPE = require('./menu-types');
-const { accountTypeOf, hasManagementIdentity, hasAccountType } = require('./account-types');
+const { accountTypeOf, hasManagementIdentity, hasAccountType } = require('ucs-admin-common').accountTypes;
 const actions = ['read', 'create', 'update', 'delete'];
 const permissionFor = (action) => `${action.toUpperCase()}_UCSDB_ADMIN_MENUS`;
 const sortMenus = (rows) => rows.sort((a, b) => (a.sort || 0) - (b.sort || 0) || a.menu_id.localeCompare(b.menu_id));

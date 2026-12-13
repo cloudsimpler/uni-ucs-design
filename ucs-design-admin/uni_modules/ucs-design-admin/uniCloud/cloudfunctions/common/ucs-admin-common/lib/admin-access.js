@@ -1,5 +1,5 @@
-const { actorName } = require('../../lib/utils/record-metadata');
-const { PLATFORM_TENANT_ID } = require('../../lib/utils/platform-tenant');
+const { actorName } = require('./record-metadata');
+const { PLATFORM_TENANT_ID } = require('./platform-tenant');
 const fail = (errMsg, errCode = 'ADMIN_ACCESS_INVALID') => {
 	throw { errCode, errMsg };
 };

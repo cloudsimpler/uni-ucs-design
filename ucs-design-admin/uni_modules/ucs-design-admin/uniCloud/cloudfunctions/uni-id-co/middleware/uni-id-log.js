@@ -1,5 +1,5 @@
 const db = uniCloud.database()
-const { createFields } = require('../lib/utils/record-metadata')
+const { createFields } = require('ucs-admin-common').recordMetadata
 module.exports = async function ({
   data = {},
   success = true,

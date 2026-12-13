@@ -1,7 +1,7 @@
-const { readDoc, ownerOf, fail, assertTenantUnexpired } = require('../module/admin/tenant-scope')
-const { adminScopeFromToken } = require('../module/admin/admin-token')
-const { TENANTS, PLATFORM_TENANT_ID } = require('../lib/utils/platform-tenant')
-const { checkLoginToken } = require('../lib/utils/login-token')
+const { readDoc, ownerOf, fail, assertTenantUnexpired } = require('ucs-admin-common').tenantScope
+const { adminScopeFromToken } = require('ucs-admin-common').adminToken
+const { TENANTS, PLATFORM_TENANT_ID } = require('ucs-admin-common').platformTenant
+const { checkLoginToken } = require('ucs-admin-common').loginToken
 
 module.exports = async function () {
   if (this.authInfo) { // 多次执行auth时如果第一次成功后续不再执行

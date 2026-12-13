@@ -1,7 +1,7 @@
-const { ACCOUNT_TYPE, accountTypeOf, hasManagementIdentity, hasAccountType } = require('./account-types')
+const { ACCOUNT_TYPE, accountTypeOf, hasManagementIdentity, hasAccountType } = require('ucs-admin-common').accountTypes
 const { rejectRootInput, assertRootChange, initializeLegacyRoot } = require('./root-admin')
-const { canEnter } = require('./user-delegation')
-const { PLATFORM_TENANT_ID } = require('../../lib/utils/platform-tenant')
+const { canEnter } = require('ucs-admin-common').userDelegation
+const { PLATFORM_TENANT_ID } = require('ucs-admin-common').platformTenant
 const fail = (errMsg, errCode = 'USER_ADMIN_INVALID') => {
   throw { errCode, errMsg }
 }
@@ -35,7 +35,7 @@ const equalSet = (a = [], b = []) => JSON.stringify([...a].sort()) === JSON.stri
 // 未限制应用与禁止全部应用（空数组）含义不同。
 const equalApps = (a, b) => (Array.isArray(a) && Array.isArray(b) ? equalSet(a, b) : a === b)
 const allowsApp = (apps, appId) => apps == null || (Array.isArray(apps) && (apps.includes('*') || apps.includes(appId)))
-const { actorName, updateFields } = require('../../lib/utils/record-metadata')
+const { actorName, updateFields } = require('ucs-admin-common').recordMetadata
 
 const fields = Object.fromEntries(
   [

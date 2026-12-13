@@ -1,5 +1,5 @@
 const { userCollection } = require('../../common/constants')
-const { accountTypeOf, hasManagementIdentity, hasAccountType } = require('../admin/account-types')
+const { accountTypeOf, hasManagementIdentity, hasAccountType } = require('ucs-admin-common').accountTypes
 const { isMatchUserApp } = require('../../common/utils')
 
 // Business entry capabilities for a shared client, without changing token verification.

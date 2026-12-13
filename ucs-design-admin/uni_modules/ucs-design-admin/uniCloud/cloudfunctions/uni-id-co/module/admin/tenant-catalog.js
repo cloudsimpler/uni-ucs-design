@@ -12,12 +12,7 @@ const menus = [
   { menu_id: MENU_MANAGEMENT, name: '菜单管理', menu_type: 1, feature_scope: 'platform', parent_id: DIRECTORY, url: pageRoot + '/menu/menu', icon: 'Menu', sort: 3 }
 ].map(row => ({ ...row, ...(row.menu_type === 1 ? { client_type: ['pc'] } : {}), enable: true }))
 
-const tenantRights = {
-  read: 'READ_UCSDB_TENANTS',
-  create: 'CREATE_UCSDB_TENANTS',
-  update: 'UPDATE_UCSDB_TENANTS',
-  enter: 'ENTER_UCSDB_TENANT_MANAGEMENT'
-}
+const { tenantRights } = require('ucs-admin-common').tenantRights
 const packageRights = {
   read: 'READ_UCSDB_PRODUCT_PACKAGES',
   create: 'CREATE_UCSDB_PRODUCT_PACKAGES',

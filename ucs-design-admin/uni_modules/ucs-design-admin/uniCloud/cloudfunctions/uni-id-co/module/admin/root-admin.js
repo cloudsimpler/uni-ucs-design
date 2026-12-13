@@ -1,6 +1,6 @@
-const { hasAccountType } = require('./account-types')
+const { hasAccountType } = require('ucs-admin-common').accountTypes
 const { writeSystemMobile } = require('../../lib/utils/system-mobile')
-const { ownerOf } = require('./tenant-scope')
+const { ownerOf } = require('ucs-admin-common').tenantScope
 const fail = (errMsg) => { throw { errCode: 'USER_ADMIN_FORBIDDEN', errMsg } }
 function rejectRootInput(params) {
   if (Object.hasOwn(params, 'is_root')) fail('初始管理员标记只能由系统设置')

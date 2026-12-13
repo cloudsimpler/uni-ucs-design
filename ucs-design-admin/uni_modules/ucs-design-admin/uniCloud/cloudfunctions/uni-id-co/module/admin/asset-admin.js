@@ -1,6 +1,6 @@
 const crypto = require('crypto');
-const { accessContext, fail } = require('./admin-access');
-const { actorName, createFields, updateFields } = require('../../lib/utils/record-metadata');
+const { accessContext, fail } = require('ucs-admin-common').adminAccess;
+const { actorName, createFields, updateFields } = require('ucs-admin-common').recordMetadata;
 const ASSETS = 'ucsdb-assets', GROUPS = 'ucsdb-asset-groups', REFERENCES = 'ucsdb-asset-references';
 const formats = {
  jpg: ['image', 'image/jpeg'], jpeg: ['image', 'image/jpeg'], png: ['image', 'image/png'], webp: ['image', 'image/webp'], gif: ['image', 'image/gif'],

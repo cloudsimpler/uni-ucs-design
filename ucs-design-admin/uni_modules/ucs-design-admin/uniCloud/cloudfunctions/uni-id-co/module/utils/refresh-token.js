@@ -1,6 +1,6 @@
-const { checkLoginToken } = require('../../lib/utils/login-token')
-const { TENANTS, PLATFORM_TENANT_ID } = require('../../lib/utils/platform-tenant')
-const { ownerOf, readDoc, assertTenantUnexpired } = require('../admin/tenant-scope')
+const { checkLoginToken } = require('ucs-admin-common').loginToken
+const { TENANTS, PLATFORM_TENANT_ID } = require('ucs-admin-common').platformTenant
+const { ownerOf, readDoc, assertTenantUnexpired } = require('ucs-admin-common').tenantScope
 
 /**
  * 刷新token

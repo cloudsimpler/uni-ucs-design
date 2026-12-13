@@ -4,7 +4,7 @@ const { ERROR } = require('../../common/error')
 const { findUser } = require('../../lib/utils/account')
 const PasswordUtils = require('../../lib/utils/password')
 const { normalizeIdentifiers } = require('../../lib/utils/account-policy')
-const { ACCOUNT_TYPE, accountTypeOf } = require('../admin/account-types')
+const { ACCOUNT_TYPE, accountTypeOf } = require('ucs-admin-common').accountTypes
 
 /**
  * 使用 uid 或 externalUid 获取用户信息

@@ -8,9 +8,9 @@ const {
 const {
   getVerifyCode
 } = require('../../common/utils')
-const { tenantWhere } = require('../../module/admin/tenant-scope')
-const { PLATFORM_TENANT_ID } = require('./platform-tenant')
-const { createFields, updateFields } = require('./record-metadata')
+const { tenantWhere } = require('ucs-admin-common').tenantScope
+const { PLATFORM_TENANT_ID } = require('ucs-admin-common').platformTenant
+const { createFields, updateFields } = require('ucs-admin-common').recordMetadata
 const scopedCode = (context, filter) => dbCmd.and([filter, tenantWhere({ command: dbCmd }, context?.entryTenantId || PLATFORM_TENANT_ID)])
 
 async function setVerifyCode ({

@@ -6,6 +6,7 @@
     "keywords": [],
     "author": "DCloud",
     "dependencies": {
+        "ucs-admin-common": "file:../common/ucs-admin-common",
         "uni-captcha": "file:../common/uni-captcha",
         "uni-cloud-s2s": "file:../common/uni-cloud-s2s",
         "uni-open-bridge-common": "file:../common/uni-open-bridge-common",

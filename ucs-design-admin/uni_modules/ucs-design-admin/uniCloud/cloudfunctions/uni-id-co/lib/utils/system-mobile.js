@@ -1,6 +1,6 @@
-const { ACCOUNT_TYPE } = require('../../module/admin/account-types')
-const { tenantWhere } = require('../../module/admin/tenant-scope')
-const { TENANTS } = require('./platform-tenant')
+const { ACCOUNT_TYPE } = require('ucs-admin-common').accountTypes
+const { tenantWhere } = require('ucs-admin-common').tenantScope
+const { TENANTS } = require('ucs-admin-common').platformTenant
 const { setTimeout: delay } = require('node:timers/promises')
 
 async function lockTenant(db, tenantId) {

@@ -1,10 +1,11 @@
+const { tenantBrand, readPlatformTenant } = require('./tenant-entry')
 const { randomBytes } = require('crypto')
-const { createFields, updateFields } = require('../../lib/utils/record-metadata')
-const { PLATFORM_TENANT_ID, TENANTS, PACKAGES, platformTenant } = require('../../lib/utils/platform-tenant')
-const { fail, readDoc, readByIds, enterpriseScope, tenantPackageIds, tenantBrand, readPlatformTenant } = require('./tenant-scope')
-const { signDelegation, verifyDelegation } = require('./admin-token')
+const { createFields, updateFields } = require('ucs-admin-common').recordMetadata
+const { PLATFORM_TENANT_ID, TENANTS, PACKAGES, platformTenant } = require('ucs-admin-common').platformTenant
+const { fail, readDoc, readByIds, enterpriseScope, tenantPackageIds } = require('ucs-admin-common').tenantScope
+const { signDelegation, verifyDelegation } = require('ucs-admin-common').adminToken
 const { menus, permissions, tenantRights, packageRights } = require('./tenant-catalog')
-const { classifyPages } = require('./menu-scope')
+const { classifyPages } = require('ucs-admin-common').menuScope
 
 const allow = (actor, right) => actor.isAdmin || actor.permissions.includes(right)
 const required = (actor, right) => { if (!allow(actor, right)) fail('没有此项平台操作权限') }

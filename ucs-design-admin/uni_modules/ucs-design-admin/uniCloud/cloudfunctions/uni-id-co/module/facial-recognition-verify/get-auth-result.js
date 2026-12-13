@@ -2,7 +2,7 @@ const { userCollection, REAL_NAME_STATUS, frvLogsCollection } = require('../../c
 const { dataDesensitization, catchAwait } = require('../../common/utils')
 const { encryptData, decryptData } = require('../../common/sensitive-aes-cipher')
 const { ERROR } = require('../../common/error')
-const { actorName, updateFields } = require('../../lib/utils/record-metadata')
+const { actorName, updateFields } = require('ucs-admin-common').recordMetadata
 
 /**
  * 查询认证结果

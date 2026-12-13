@@ -4,8 +4,8 @@ const {
   deviceCollection,
   userCollection
 } = require('../../common/constants')
-const { updateFields } = require('./record-metadata')
-const { checkLoginToken } = require('./login-token')
+const { updateFields } = require('ucs-admin-common').recordMetadata
+const { checkLoginToken } = require('ucs-admin-common').loginToken
 
 async function logout () {
   const {

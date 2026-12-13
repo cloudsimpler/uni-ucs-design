@@ -1,4 +1,4 @@
-const { accessContext, fail } = require('./admin-access');
+const { accessContext, fail } = require('ucs-admin-common').adminAccess;
 const { createHash } = require('crypto');
 const { withAppTransaction } = require('./app-admin');
 const table = 'ucsdb-app-versions';
@@ -19,7 +19,7 @@ const compareVersion = (a, b) => {
 		if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0);
 	return 0;
 };
-const { createFields, updateFields } = require('../../lib/utils/record-metadata');
+const { createFields, updateFields } = require('ucs-admin-common').recordMetadata;
 
 function createVersionAdmin({ db, versionDb = db, uid, appId }) {
 	const ctx = accessContext({ db, uid, appId });

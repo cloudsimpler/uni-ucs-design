@@ -1,9 +1,9 @@
-const { accessContext, fail } = require('./admin-access');
-const { PLATFORM_TENANT_ID } = require('../../lib/utils/platform-tenant');
-const { readByIds, readDoc } = require('./tenant-scope');
+const { accessContext, fail } = require('ucs-admin-common').adminAccess;
+const { PLATFORM_TENANT_ID } = require('ucs-admin-common').platformTenant;
+const { readByIds, readDoc } = require('ucs-admin-common').tenantScope;
 const catalog = require('./permission-catalog');
 const MENU_TYPE = require('./menu-types');
-const { isPageScope } = require('./menu-scope');
+const { isPageScope } = require('ucs-admin-common').menuScope;
 const isAssignablePage = menu => menu.menu_type === MENU_TYPE.PAGE &&
 	isPageScope(menu.feature_scope) && menu.feature_scope !== 'builtin';
 const tables = { permission: 'uni-id-permissions', role: 'uni-id-roles' };
@@ -12,7 +12,7 @@ const text = (value, label, max, required = false) => {
 	if (typeof value !== 'string' || value.length > max || (required && !value.trim())) fail(`${label}格式不正确`);
 	return value.trim();
 };
-const { createFields, updateFields } = require('../../lib/utils/record-metadata');
+const { createFields, updateFields } = require('ucs-admin-common').recordMetadata;
 
 function createAccessAdmin(context) {
 	const { db, uid } = context;

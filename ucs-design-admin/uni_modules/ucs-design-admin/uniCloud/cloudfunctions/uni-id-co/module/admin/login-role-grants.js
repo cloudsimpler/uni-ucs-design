@@ -1,5 +1,5 @@
-const { actorName, updateFields } = require('../../lib/utils/record-metadata')
-const { ownerOf, readDoc } = require('./tenant-scope')
+const { actorName, updateFields } = require('ucs-admin-common').recordMetadata
+const { ownerOf, readDoc } = require('ucs-admin-common').tenantScope
 
 async function cleanLoginRoleGrants(db, user, roles, { permissions, menuIds }) {
   const tenantId = ownerOf(user)

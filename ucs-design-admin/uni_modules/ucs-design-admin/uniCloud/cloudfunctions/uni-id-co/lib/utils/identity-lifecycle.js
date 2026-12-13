@@ -1,4 +1,4 @@
-const { ACCOUNT_TYPE, hasAccountType } = require('../../module/admin/account-types')
+const { ACCOUNT_TYPE, hasAccountType } = require('ucs-admin-common').accountTypes
 const { assertRootChange } = require('../../module/admin/root-admin')
 const fail = (errMsg, errCode = 'ACCOUNT_IDENTITY_INVALID') => { throw { errCode, errMsg } }
 

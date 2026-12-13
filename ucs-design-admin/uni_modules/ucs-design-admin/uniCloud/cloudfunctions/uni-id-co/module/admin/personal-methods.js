@@ -1,9 +1,9 @@
-const { fail, readByIds } = require('./tenant-scope')
-const { hasManagementIdentity } = require('./account-types')
+const { fail, readByIds } = require('ucs-admin-common').tenantScope
+const { hasManagementIdentity } = require('ucs-admin-common').accountTypes
 const { updateRootAware, assertRootChange } = require('./root-admin')
 const { queryLoginLogs, validatePagination } = require('./user-admin')
-const { actorName, updateFields } = require('../../lib/utils/record-metadata')
-const { PLATFORM_TENANT_ID } = require('../../lib/utils/platform-tenant')
+const { actorName, updateFields } = require('ucs-admin-common').recordMetadata
+const { PLATFORM_TENANT_ID } = require('ucs-admin-common').platformTenant
 
 async function self(context) {
   const { adminDb: db, adminScope: scope, authInfo } = context

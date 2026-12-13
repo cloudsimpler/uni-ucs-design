@@ -2,7 +2,7 @@ const { userCollection, REAL_NAME_STATUS, frvLogsCollection, dbCmd } = require('
 const { ERROR } = require('../../common/error')
 const { encryptData } = require('../../common/sensitive-aes-cipher')
 const { getCurrentDateTimestamp } = require('../../common/utils')
-const { actorName, createFields } = require('../../lib/utils/record-metadata')
+const { actorName, createFields } = require('ucs-admin-common').recordMetadata
 
 // const CertifyIdExpired = 25 * 60 * 1000 // certifyId 过期时间为30分钟，在25分时置为过期
 

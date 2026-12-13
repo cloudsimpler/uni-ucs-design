@@ -1,11 +1,11 @@
 const { randomBytes, createHash } = require('crypto')
 const { userCollection, verifyCollection, dbCmd, LOG_TYPE } = require('../../common/constants')
 const { canEnter, accountEntry } = require('./account-policy')
-const { accountTypeOf } = require('../../module/admin/account-types')
+const { accountTypeOf } = require('ucs-admin-common').accountTypes
 const PasswordUtils = require('./password')
-const { PLATFORM_TENANT_ID } = require('./platform-tenant')
-const { ownerOf } = require('../../module/admin/tenant-scope')
-const { createFields, updateFields } = require('./record-metadata')
+const { PLATFORM_TENANT_ID } = require('ucs-admin-common').platformTenant
+const { ownerOf } = require('ucs-admin-common').tenantScope
+const { createFields, updateFields } = require('ucs-admin-common').recordMetadata
 const digest = value => createHash('sha256').update(String(value || '')).digest('hex')
 const fail = () => { throw { errCode: 'ACCOUNT_SELECTION_EXPIRED', errMsg: '验证已失效，请重新验证后选择账号' } }
 

@@ -5,9 +5,14 @@ const fs = require('node:fs')
 const vm = require('node:vm')
 const { createRequire } = require('node:module')
 const root = path.resolve(__dirname, '../uni_modules/ucs-design-admin/uniCloud/cloudfunctions/uni-id-co')
-const { resolveTenantScope, resolveEntryTenant, resolveEntryTenantInfo, scopedDatabase, enterpriseScope, getLoginTenantInfo } = require(path.join(root, 'module/admin/tenant-scope'))
+process.env.NODE_PATH = path.join(root, '../common')
+require('node:module').Module._initPaths()
+const { resolveTenantScope, enterpriseScope } = require('ucs-admin-common').tenantScope
+const { resolveEntryTenant, resolveEntryTenantInfo, getLoginTenantInfo } = require(path.join(root, 'module/admin/tenant-entry'))
+const { scopedDatabase } = require(path.join(root, 'module/admin/admin-database'))
 const { tenantRights } = require(path.join(root, 'module/admin/tenant-catalog'))
-const { authenticateAdmin, signDelegation, verifyDelegation, installAdminTokenIssuer } = require(path.join(root, 'module/admin/admin-token'))
+const { authenticateAdmin, signDelegation, verifyDelegation } = require('ucs-admin-common').adminToken
+const { installAdminTokenIssuer } = require(path.join(root, 'module/admin/admin-token'))
 const methods = require(path.join(root, 'module/admin/tenant-methods'))
 const { registerRootWithApp } = require(path.join(root, 'lib/utils/register-root'))
 const { migrateTenantRecords } = require(path.join(root, 'lib/utils/tenant-migration'))
@@ -1044,9 +1049,8 @@ test('签名权限按租户隔离，新的签发读取最新的产品包', async
 test('签名用户代管限制租户和权限，绑定操作者与父会话并按时到期', async t => {
   const db = memoryDatabase()
   global.uniCloud = { database: () => db }
-  const {
-    USER_DELEGATION_PERMISSION, enterUserManagement, exitUserManagement, resolveUserDelegation, recordUserDelegation
-  } = require(path.join(root, 'module/admin/user-delegation'))
+  const { USER_DELEGATION_PERMISSION, resolveUserDelegation, recordUserDelegation } = require('ucs-admin-common').userDelegation
+  const { enterUserManagement, exitUserManagement } = require(path.join(root, 'module/admin/user-delegation'))
   const tokenLibrary = { exports: {} }
   const tokenSource = fs.readFileSync(path.resolve(__dirname,
     '../uni_modules/uni-id-common/uniCloud/cloudfunctions/common/uni-id-common/index.js'), 'utf8')
@@ -1122,6 +1126,49 @@ test('签名用户代管限制租户和权限，绑定操作者与父会话并�
   await assert.rejects(authenticateAdmin({
     ...login, getUniversalClientInfo: () => ({ appId: 'other-app' })
   }), { errCode: 'uni-id-check-token-failed' })
+
+  await t.test('业务云对象复用身份、权限、租户隔离与代管审计', async child => {
+    const { createContext } = require('ucs-admin-common')
+    const Module = require('node:module')
+    const load = Module._load
+    child.mock.method(Module, '_load', function (id, ...args) {
+      if (id === 'uni-id-common') return { createInstance: () => uniIdCommon }
+      if (id === 'uni-config-center/uni-id/config.json') return [{ ...config, dcloudAppid: 'test' }]
+      return load.call(this, id, ...args)
+    })
+    const object = {
+      getClientInfo: () => ({ appId: 'test', uniPlatform: 'web' }),
+      getUniIdToken: () => loginToken.token,
+      getMethodName: () => 'getOrders',
+      getParams: () => [{ tenant_id: 'tenant-b' }]
+    }
+    await assert.rejects(createContext({ ...object, getUniIdToken: () => '' }), { errCode: 'uni-id-check-token-failed' })
+    const ctx = await createContext(object, { collections: ['orders'] })
+    assert.equal(ctx.tenantId, 'tenant-a')
+    assert.equal(ctx.tenantNo, '00001')
+    assert.equal(ctx.hasPermission(read), true)
+    assert.throws(() => ctx.checkPermission(update), { errCode: 'ADMIN_ACCESS_FORBIDDEN' })
+    assert.throws(() => ctx.checkPlatform(), { errCode: 'TENANT_ACCESS_FORBIDDEN' })
+    assert.throws(() => ctx.db.collection('uni-id-users'), { errCode: 'TENANT_ACCESS_FORBIDDEN' })
+    const orders = ctx.db.collection('orders')
+    await db.collection('orders').add({ _id: 'foreign', tenant_id: 'tenant-b' })
+    await orders.add({ _id: 'local' })
+    const rows = (await orders.where({}).get()).data
+    assert.equal(rows.length, 1)
+    assert.equal(rows[0].create_id, 'operator')
+    assert.equal(rows[0].tenant_id, 'tenant-a')
+    assert.throws(() => orders.add({ tenant_id: 'tenant-b' }), { errCode: 'TENANT_ACCESS_FORBIDDEN' })
+    assert.throws(() => orders.doc('local').update({ update_id: 'other' }), { errCode: 'TENANT_ACCESS_FORBIDDEN' })
+    await orders.doc('foreign').remove()
+    assert.equal((await db.collection('orders').where({}).get()).data.length, 2)
+    const entry = await enterUserManagement.call(operator, { uid: 'target' })
+    const delegated = await createContext({ ...object, getParams: () => [{}, { userDelegationToken: entry.userDelegationToken }] })
+    assert.equal(delegated.uid, 'target')
+    assert.equal(delegated.actor.uid, 'operator')
+    assert.equal(delegated.isDelegated, true)
+    assert.equal(delegated.hasPermission(update), false)
+    assert.equal((await db.collection('uni-id-log').where({ operation: 'getOrders' }).get()).data.length, 1)
+  })
 
   const loginClock = t.mock.method(Date, 'now', () => (loginPayload.exp - 60) * 1000)
   try {

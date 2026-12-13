@@ -10,7 +10,7 @@ const {
 const PasswordUtils = require('../../lib/utils/password')
 const { randomInt } = require('crypto')
 const { createUserAdmin } = require('./user-admin')
-const { ACCOUNT_TYPE, managementType, accountTypeOf } = require('./account-types')
+const { ACCOUNT_TYPE, managementType, accountTypeOf } = require('ucs-admin-common').accountTypes
 const { normalizeIdentifiers } = require('../../lib/utils/account-policy')
 
 /**
@@ -28,7 +28,7 @@ const { normalizeIdentifiers } = require('../../lib/utils/account-policy')
  * @param {Number}  params.status         用户状态
  * @returns
  */
-const { updateFields } = require('../../lib/utils/record-metadata')
+const { updateFields } = require('ucs-admin-common').recordMetadata
 
 module.exports = async function (params = {}) {
   params = normalizeIdentifiers(params)

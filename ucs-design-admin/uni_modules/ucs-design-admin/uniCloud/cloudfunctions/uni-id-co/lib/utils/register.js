@@ -17,8 +17,8 @@ const {
 } = require('./logout')
 const PasswordUtils = require('./password')
 const { registerRootWithApp } = require('./register-root')
-const { PLATFORM_TENANT_ID } = require('./platform-tenant')
-const { createFields } = require('./record-metadata')
+const { PLATFORM_TENANT_ID } = require('ucs-admin-common').platformTenant
+const { createFields } = require('ucs-admin-common').recordMetadata
 const { assertRegistration, registrationType, normalizeIdentifiers } = require('./account-policy')
 const { 
   merge

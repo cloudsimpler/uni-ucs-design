@@ -1,7 +1,7 @@
-const { updateFields } = require('../../lib/utils/record-metadata')
+const { updateFields } = require('ucs-admin-common').recordMetadata
 const { mutateIdentity } = require('../../lib/utils/identity-lifecycle')
 const { createUserAdmin } = require('./user-admin')
-const { ACCOUNT_TYPE, managementType } = require('./account-types')
+const { ACCOUNT_TYPE, managementType } = require('ucs-admin-common').accountTypes
 
 module.exports = async function (params = {}) {
   if (!params || typeof params !== 'object' || Array.isArray(params) ||

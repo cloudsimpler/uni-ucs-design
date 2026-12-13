@@ -1,7 +1,7 @@
-const { actorName, createFields } = require('./record-metadata')
+const { actorName, createFields } = require('ucs-admin-common').recordMetadata
 const { ERROR } = require('../../common/error')
-const { PLATFORM_TENANT_ID, TENANTS, platformTenant } = require('./platform-tenant')
-const { readDoc } = require('../../module/admin/tenant-scope')
+const { PLATFORM_TENANT_ID, TENANTS, platformTenant } = require('ucs-admin-common').platformTenant
+const { readDoc } = require('ucs-admin-common').tenantScope
 
 const initialRootId = '000000000000000000000001'
 

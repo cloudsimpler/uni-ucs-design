@@ -8,8 +8,8 @@ const {
   preRegisterWithPassword,
   postRegister
 } = require('../../lib/utils/register')
-const { PLATFORM_TENANT_ID } = require('../../lib/utils/platform-tenant')
-const { ACCOUNT_TYPE } = require('../admin/account-types')
+const { PLATFORM_TENANT_ID } = require('ucs-admin-common').platformTenant
+const { ACCOUNT_TYPE } = require('ucs-admin-common').accountTypes
 
 /**
  * 注册管理员

@@ -1,6 +1,6 @@
-const { accessContext, fail } = require('./admin-access');
-const { createFields, updateFields } = require('../../lib/utils/record-metadata');
-const { PLATFORM_TENANT_ID } = require('../../lib/utils/platform-tenant');
+const { accessContext, fail } = require('ucs-admin-common').adminAccess;
+const { createFields, updateFields } = require('ucs-admin-common').recordMetadata;
+const { PLATFORM_TENANT_ID } = require('ucs-admin-common').platformTenant;
 const table = 'ucsdb-app-list';
 const suffix = 'UCSDB_APP_LIST';
 const fields = ['appid', 'name', 'app_type', 'icon_url', 'description'];

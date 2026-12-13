@@ -1,5 +1,5 @@
-const { accessContext, fail } = require('./admin-access');
-const { createFields, updateFields } = require('../../lib/utils/record-metadata');
+const { accessContext, fail } = require('ucs-admin-common').adminAccess;
+const { createFields, updateFields } = require('ucs-admin-common').recordMetadata;
 const { DIRECTORY, DICTIONARY } = require('./tenant-catalog');
 const TYPES = 'ucsdb-dict-types', ITEMS = 'ucsdb-dict-items', SUFFIX = 'UCSDB_DICT';
 const one = result => Array.isArray(result.data) ? result.data[0] : result.data;

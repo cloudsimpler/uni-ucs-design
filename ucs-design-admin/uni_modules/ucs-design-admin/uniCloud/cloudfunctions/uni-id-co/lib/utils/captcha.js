@@ -1,8 +1,8 @@
 const {
   ERROR
 } = require('../../common/error')
-const { tenantWhere } = require('../../module/admin/tenant-scope')
-const { PLATFORM_TENANT_ID } = require('./platform-tenant')
+const { tenantWhere } = require('ucs-admin-common').tenantScope
+const { PLATFORM_TENANT_ID } = require('ucs-admin-common').platformTenant
 
 async function getNeedCaptcha ({
   uid,

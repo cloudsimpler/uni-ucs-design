@@ -1,6 +1,6 @@
-const { accessContext, fail } = require('./admin-access');
-const { hasManagementIdentity } = require('./account-types');
-const { createFields, updateFields } = require('../../lib/utils/record-metadata');
+const { accessContext, fail } = require('ucs-admin-common').adminAccess;
+const { hasManagementIdentity } = require('ucs-admin-common').accountTypes;
+const { createFields, updateFields } = require('ucs-admin-common').recordMetadata;
 const TABLE = 'ucsdb-department', SUFFIX = 'UCSDB_DEPARTMENT';
 const one = result => Array.isArray(result.data) ? result.data[0] : result.data;
 function effectiveEnabled(rows, id) {

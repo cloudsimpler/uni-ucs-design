@@ -2,7 +2,7 @@ const crypto = require('crypto')
 const {
   userCollection
 } = require('../../common/constants')
-const { createFields } = require('./record-metadata')
+const { createFields } = require('ucs-admin-common').recordMetadata
 const {
   ERROR
 } = require('../../common/error')

@@ -4,7 +4,7 @@ const {
 const {
   ERROR
 } = require('../../common/error')
-const { createFields, updateFields } = require('../../lib/utils/record-metadata')
+const { createFields, updateFields } = require('ucs-admin-common').recordMetadata
 
 async function setOpendbDevice ({
   pushClientId

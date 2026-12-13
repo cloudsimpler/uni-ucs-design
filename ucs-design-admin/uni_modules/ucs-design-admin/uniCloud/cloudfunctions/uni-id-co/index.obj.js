@@ -15,13 +15,17 @@ const {
 } = require('./common/error')
 const middleware = require('./middleware/index')
 const universal = require('./common/universal')
-const { getLoginTenantInfo, resolveEntryTenantInfo, scopedDatabase, fail } = require('./module/admin/tenant-scope')
-const { installAdminTokenIssuer, authenticateAdmin } = require('./module/admin/admin-token')
-const { PLATFORM_TENANT_ID } = require('./lib/utils/platform-tenant')
+const { getLoginTenantInfo, resolveEntryTenantInfo } = require('./module/admin/tenant-entry')
+const { scopedDatabase } = require('./module/admin/admin-database')
+const { fail } = require('ucs-admin-common').tenantScope
+const { installAdminTokenIssuer } = require('./module/admin/admin-token')
+const { authenticateRequest } = require('ucs-admin-common').request
+const { PLATFORM_TENANT_ID } = require('ucs-admin-common').platformTenant
 const adminMethods = require('./module/admin/index')
 const scopedMethods = new Set(Object.keys(adminMethods))
 const tenantMethods = require('./module/admin/tenant-methods')
-const { enterUserManagement, exitUserManagement, resolveUserDelegation, recordUserDelegation } = require('./module/admin/user-delegation')
+const { enterUserManagement, exitUserManagement } = require('./module/admin/user-delegation')
+const { recordUserDelegation } = require('ucs-admin-common').userDelegation
 const dictionaryMethods = require('./module/admin/dictionary-methods')
 const dictionaryManagementMethods = Object.keys(dictionaryMethods).filter(method => method !== 'getDictionaryOptions')
 const managementLogin = new Set(['adminLogin', 'adminLoginBySms', 'adminCompleteAccountLogin', 'registerAdmin'])
@@ -320,15 +324,7 @@ module.exports = {
     let userSession
     if (scopedMethods.has(method) || platformOnlyMethods.has(method) || Object.hasOwn(tenantMethods, method) ||
       method === 'enterUserManagement' || method === 'exitUserManagement') {
-      await authenticateAdmin(this, userCredential ? credential.tenantDelegationToken : credential)
-      if (userCredential) {
-        const { session, scope, renewal } = await resolveUserDelegation(this, credential.userDelegationToken)
-        if (renewal) this.response.newUserDelegation = renewal
-        userSession = session
-        this.adminScope = scope
-        this.entryTenantId = scope.tenantId
-        this.authInfo = { ...this.authInfo, uid: scope.uid, role: [], permission: scope.permissions }
-      }
+      userSession = await authenticateRequest(this, credential)
     }
     // 通用权限校验模块
     await this.middleware.accessControl()

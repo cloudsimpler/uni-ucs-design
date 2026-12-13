@@ -1,6 +1,6 @@
-const { PLATFORM_TENANT_ID, TENANTS, platformTenant } = require('./platform-tenant')
-const { updateFields, createFields } = require('./record-metadata')
-const { readDoc } = require('../../module/admin/tenant-scope')
+const { PLATFORM_TENANT_ID, TENANTS, platformTenant } = require('ucs-admin-common').platformTenant
+const { updateFields, createFields } = require('ucs-admin-common').recordMetadata
+const { readDoc } = require('ucs-admin-common').tenantScope
 
 const collections = [
   'uni-id-users', 'uni-id-roles', 'uni-id-tag', 'uni-id-log',

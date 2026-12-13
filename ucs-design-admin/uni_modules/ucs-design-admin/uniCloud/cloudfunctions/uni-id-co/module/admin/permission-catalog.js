@@ -1,5 +1,5 @@
 const { DICTIONARY, MENU_MANAGEMENT, permissions: tenantPermissions } = require('./tenant-catalog');
-const { USER_DELEGATION_PERMISSION } = require('./user-delegation');
+const { USER_DELEGATION_PERMISSION } = require('ucs-admin-common').userDelegation;
 const groups = [
  ['system_departments', 'UCSDB_DEPARTMENT', '部门', ['READ', 'CREATE', 'UPDATE', 'DELETE']],
  [DICTIONARY, 'UCSDB_DICT', '系统字典', ['READ', 'CREATE', 'UPDATE', 'DELETE']],

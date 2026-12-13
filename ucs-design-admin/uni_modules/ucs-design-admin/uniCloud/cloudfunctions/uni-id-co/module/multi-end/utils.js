@@ -23,7 +23,7 @@ async function isAuthorizeApproved ({
     userMatched
   } = await findUser({
     userQuery: userRecord,
-    uniqueAccountType: require('../admin/account-types').accountTypeOf(userRecord)
+    uniqueAccountType: require('ucs-admin-common').accountTypes.accountTypeOf(userRecord)
   })
 
   if (userMatched.some(item => item._id !== uid)) {

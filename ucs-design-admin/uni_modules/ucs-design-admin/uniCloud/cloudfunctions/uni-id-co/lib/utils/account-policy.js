@@ -1,4 +1,4 @@
-const { accountTypeOf } = require('../../module/admin/account-types')
+const { accountTypeOf } = require('ucs-admin-common').accountTypes
 const { isMatchUserApp } = require('../../common/utils')
 // The invoked server method fixes the account scope; neither AppID nor request fields choose it.
 const adminMethods = new Set([
