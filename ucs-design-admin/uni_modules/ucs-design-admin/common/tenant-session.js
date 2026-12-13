@@ -33,8 +33,8 @@ try {
 	// Session storage can be unavailable in this runtime.
 }
 
-export function importTenantAdmin() {
-	const api = uniCloud.importObject('uni-id-co', { customUI: true });
+export function importTenantAdmin(objectName = 'uni-id-co') {
+	const api = uniCloud.importObject(objectName, { customUI: true });
 	return new Proxy(api, {
 		get(target, key) {
 			return async (params = {}) => {
