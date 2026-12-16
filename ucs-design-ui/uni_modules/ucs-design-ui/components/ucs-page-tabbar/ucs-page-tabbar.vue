@@ -12,7 +12,7 @@
       <view class="ucs-page-tabbar__bar" :style="{ minHeight: height + 'px' }">
         <view v-for="(item, index) in items" :key="item.value" class="ucs-page-tabbar__item" @tap="select(item)">
           <slot name="item" :item="item" :index="index" :active="item.value === current" :color="colorOf(item)">
-            <view class="ucs-page-tabbar__symbol">
+            <view class="ucs-page-tabbar__symbol" :flatten="false">
               <ucs-icon v-if="iconOf(item)" :name="iconOf(item)" :size="iconSize" :base-font-size="iconSize" :color="colorOf(item)" />
               <view v-if="item.label" :style="{ marginTop: iconOf(item) ? '4px' : '0px' }">
                 <ucs-text :text="item.label" :size="fontSize" :line-height="fontSize * 1.25" :color="colorOf(item)" :wrap="false" />
@@ -32,7 +32,7 @@
 </template>
 
 <script setup>
-  import { computed, ref, watch, onBeforeUnmount } from 'vue'
+  import { computed, reactive, shallowRef, watch, watchEffect, onBeforeUnmount } from 'vue'
   import { getThemeColor } from '../../core/config.js'
 
   /**
@@ -80,25 +80,49 @@
     })
   })
   const current = computed(() => {
-    const enabled = items.value.filter(item => !item.disabled)
-    return enabled.find(item => item.value === props.modelValue)?.value ?? enabled[0]?.value ?? ''
+    let first = ''
+    for (const item of items.value) {
+      if (item.disabled) continue
+      if (item.value === props.modelValue) return item.value
+      if (!first) first = item.value
+    }
+    return first
   })
-  const visited = ref([])
-  const panels = computed(() => items.value.map((item, index) => ({ item, index })).filter(panel => visited.value.includes(panel.item.value)))
-  let pending = null
-  // 只在提交后的列表上清理，防止排序时中间状态误删面板。
-  watch([items, current, () => props.modelValue, () => props.beforeChange,
-    () => items.value.map(item => item.disabled)], () => {
-    pending = null
-    const keys = new Set(items.value.map(item => item.value))
-    visited.value = visited.value.filter(key => keys.has(key))
-    if (current.value && !visited.value.includes(current.value)) visited.value.push(current.value)
-    if (props.modelValue !== current.value) emit('update:modelValue', current.value)
+
+  // 访问记录只在首次进入或选项移除时变化。反复切换复用同一个面板数组。
+  const visited = reactive(new Set())
+  const panels = computed(() => {
+    const result = []
+    items.value.forEach((item, index) => {
+      if (visited.has(item.value)) result.push({ item, index })
+    })
+    return result
+  })
+  const pending = shallowRef(null)
+  // 批量排序结束后再清理，避免中间状态导致面板被卸载。
+  watch(items, list => {
+    const keys = new Set(list.map(item => item.value))
+    for (const key of visited) {
+      if (!keys.has(key)) visited.delete(key)
+    }
+  })
+  watch([current, () => props.modelValue], ([value, model]) => {
+    pending.value = null
+    if (value && !visited.has(value)) visited.add(value)
+    if (model !== value) emit('update:modelValue', value)
   }, { immediate: true })
-  onBeforeUnmount(() => { pending = null })
+
+  // 角标、文案或其他选项变化不撤销切换，按唯一值确认目标仍可用。
+  watchEffect(() => {
+    const request = pending.value
+    if (!request) return
+    const target = items.value.find(item => item.value === request.value)
+    if (!target || target.disabled || props.beforeChange !== request.guard) pending.value = null
+  })
+  onBeforeUnmount(() => { pending.value = null })
 
   async function select(item) {
-    if (pending || item.disabled) return
+    if (pending.value || item.disabled) return
     const index = items.value.indexOf(item)
     if (index < 0) return
     const value = item.value
@@ -108,21 +132,24 @@
     }
     const change = { value, previousValue: current.value, index, item }
     if (props.beforeChange) {
-      pending = change
+      const request = { guard: props.beforeChange, value }
+      pending.value = request
       try {
         const result = props.beforeChange(change)
         const allowed = typeof result?.then === 'function' ? await result : result
-        if (pending !== change || allowed === false) return
+        if (pending.value !== request || allowed === false) return
       } catch (error) {
-        if (pending === change) console.error('[ucs-page-tabbar] beforeChange', error)
+        if (pending.value === request) console.error('[ucs-page-tabbar] beforeChange', error)
         return
       } finally {
-        if (pending === change) pending = null
+        if (pending.value === request) pending.value = null
       }
     }
-    if (item.disabled || item.value !== value || current.value !== change.previousValue || items.value[index] !== item) return
+    if (current.value !== change.previousValue) return
+    const target = items.value.findIndex(entry => entry.value === value && !entry.disabled)
+    if (target < 0) return
     emit('update:modelValue', value)
-    emit('change', change)
+    emit('change', { ...change, index: target, item: items.value[target] })
   }
   const positive = (n, fallback) => Number.isFinite(n) && n > 0 ? n : fallback
   const iconSize = computed(() => positive(props.iconSize, 24))
@@ -147,7 +174,7 @@
   .ucs-page-tabbar__footer { display: flex; flex-direction: column; flex-shrink: 0; border-top-style: solid; }
   .ucs-page-tabbar__bar { display: flex; flex-direction: row; }
   .ucs-page-tabbar__item { display: flex; flex: 1; min-width: 0; flex-direction: column; align-items: center; justify-content: center; padding: 4px 0; }
-  .ucs-page-tabbar__symbol { display: flex; position: relative; flex-direction: column; align-items: center; min-width: 0; flex-shrink: 1; }
-  .ucs-page-tabbar__badge { position: absolute; top: -3px; left: 80%; min-width: 14px; box-sizing: border-box; padding: 0 4px; border-radius: 20px; display: flex; align-items: center; justify-content: center; }
+  .ucs-page-tabbar__symbol { display: flex; position: relative; flex-direction: column; align-items: center; min-width: 0; flex-shrink: 1; overflow: visible; }
+  .ucs-page-tabbar__badge { position: absolute; top: 0; left: 75%; min-width: 14px; box-sizing: border-box; padding: 0 4px; border-radius: 20px; display: flex; align-items: center; justify-content: center; }
   .ucs-page-tabbar__dot { position: absolute; top: 0; right: -5px; width: 7px; height: 7px; border-radius: 4px; }
 </style>

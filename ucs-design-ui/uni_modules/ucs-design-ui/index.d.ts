@@ -263,6 +263,7 @@ export function setFallbackLanguage(language: string): UcsConfig
 export function getUcsDesignText(path: string, options?: TextOptions): string
 export function getI18nText(path: string, options?: TextOptions): string
 export type {
+  UcsPageTabbarItem, UcsPageTabbarSelection, UcsPageTabbarChange, UcsPageTabbarPanel,
   UcsActionItem, UcsPickerOption, UcsCascaderOption, UcsValidationResult,
   UcsComponents, UcsComponentName, UcsProps, UcsEvents, UcsSlots, UcsInstance
 } from './component-types.js'

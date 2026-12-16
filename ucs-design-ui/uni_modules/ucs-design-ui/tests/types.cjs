@@ -9,6 +9,9 @@ import { getThemeColor, useThemeColorCssVars, type ThemeColorValue } from '../in
 import { useInputStyle, useSelection, useUpload, useCountdown, type InputStyleOptions } from '../index.js';
 import { http } from '../index.js';
 import type { UcsProps, UcsEvents, UcsSlots, UcsInstance } from '../index.js';
+declare const panel: UcsSlots<'ucs-page-tabbar'>['home'];
+const active: boolean = panel.active;
+const tabbar: UcsProps<'ucs-page-tabbar'> = { list: [{ value: 'home', badge: 0 }], beforeChange: async e => e.value !== e.previousValue };
 const button: UcsProps<'ucs-button'> = { color: ['primary', null], size: 'mini' };
 const picker: UcsProps<'ucs-picker'> = { options: [{ label: 'Zero', value: 0 }] };
 declare const confirm: UcsEvents<'ucs-picker'>['confirm'];
@@ -134,7 +137,11 @@ for (const name of names) {
     if (call.callee.name === 'defineExpose') actual.instance = arg.properties.map(p => p.key.name);
   }
   function collectSlots(node) {
-    if (node.tag === 'slot') actual.slots.push(node.props.find(p => p.name === 'name')?.value.content ?? 'default');
+    if (node.tag === 'slot') {
+      if (node.props.some(p => p.arg?.content === 'name')) {
+        assert(checker.getTypeOfPropertyOfType(checker.getTypeOfPropertyOfType(contracts, name), 'slots').getStringIndexType());
+      } else actual.slots.push(node.props.find(p => p.name === 'name')?.value.content ?? 'default');
+    }
     for (const child of node.children ?? []) collectSlots(child);
   }
   collectSlots(descriptor.template.ast);

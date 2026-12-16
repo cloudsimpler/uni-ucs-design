@@ -63,7 +63,32 @@ type Page = {
 }
 
 /** 事件映射为单次派发的参数，void 表示无参数。插槽映射为作用域参数。 */
+export interface UcsPageTabbarItem {
+  value: string
+  label?: string
+  icon?: string
+  activeIcon?: string
+  disabled?: boolean
+  badge?: string | number
+  dot?: boolean
+  data?: unknown
+}
+export interface UcsPageTabbarSelection { value: string; index: number; item: UcsPageTabbarItem }
+export interface UcsPageTabbarChange extends UcsPageTabbarSelection { previousValue: string }
+export interface UcsPageTabbarPanel { item: UcsPageTabbarItem; index: number; active: boolean }
+type TabbarSlots = {
+  panel: UcsPageTabbarPanel
+  item: UcsPageTabbarPanel & { color: string }
+  overlay: Empty
+}
 export interface UcsComponents {
+  'ucs-page-tabbar': Contract<Background & {
+    modelValue?: string; list?: readonly UcsPageTabbarItem[]
+    activeColor?: ThemeColorValue; inactiveColor?: ThemeColorValue
+    iconSize?: number; fontSize?: number; barHeight?: number; border?: boolean; safeAreaInsetBottom?: boolean
+    beforeChange?: (change: UcsPageTabbarChange) => boolean | void | Promise<boolean | void>
+  }, { 'update:modelValue': string; change: UcsPageTabbarChange; reselect: UcsPageTabbarSelection },
+    TabbarSlots & Record<string, UcsPageTabbarPanel>>
   'ucs-action-sheet': Contract<Mask & {
     title?: string; actions?: readonly UcsActionItem[]; showCancel?: boolean; cancelText?: string
   }, {

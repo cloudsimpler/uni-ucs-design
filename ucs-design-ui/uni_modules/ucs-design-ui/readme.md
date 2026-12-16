@@ -1006,3 +1006,32 @@ node --experimental-vm-modules uni_modules/ucs-design-ui/tests/spinner.cjs
 ```
 
 测试覆盖 SFC 编译、真实 Vue 响应式字号与主题、颜色解析、尺寸、截断、事件以及条件编译分支，并检查图片备用图、迟到事件、父级同步切换地址、图标映射与固定/比例尺寸；不代替 HBuilderX 原生构建和真机验证。
+
+## ucs-page-tabbar
+
+在有明确尺寸的定位父容器内使用，页面根节点可直接使用。主体占满导航和安全区以外的空间，滚动交给各插槽内的 ucs-page 或 scroll-view。
+
+```vue
+<template>
+  <ucs-page-tabbar v-model="current" :list="tabs">
+    <template #panel="{ item, active }">
+      <ucs-page v-if="item.value === 'home'"><ucs-text text="首页" /></ucs-page>
+      <ucs-page v-else-if="item.value === 'news'"><ucs-text :text="active ? '消息' : ''" /></ucs-page>
+    </template>
+  </ucs-page-tabbar>
+</template>
+<script setup>
+import { ref } from 'vue'
+const current = ref('home')
+const tabs = [
+  { value: 'home', label: '首页' },
+  { value: 'news', label: '消息', badge: 3 }
+]
+</script>
+```
+
+- value 为唯一非空插槽名，推荐小写短横线。重复值仅保留第一项，跳过 panel、item、overlay 及 Vue 内部保留名称。icon 和 activeIcon 支持 ucs-icon 图标名或图片路径，图片需自行提供选中色。badge（含数字 0）优先于 dot。
+- 请绑定 v-model。选项不存在或 disabled 时同步到首个可用项，全禁用时同步为空字符串。无选项时隐藏导航。选项首次访问挂载，按 value 保留至移除或父组件卸载。隐藏不会暂停任务，请使用作用域参数 active 管理任务和局部浮层。
+- 跨端推荐使用 #panel，按 item.value 分支，提供 item、index、active。未提供 #panel 时回退到与 value 同名的动态插槽。HBuilderX 5.38 Alpha 的 Android Vapor 字节码模式下实测动态名称可能导致空白，请使用 #panel。#item 额外提供 color，完全替换默认图文和角标。#overlay 位于面板之外，适合共享提示和对话框。
+- 点击其他可用项时先执行 beforeChange，可返回 Promise。等待期间忽略重复点击，返回 false 或抛错取消，异常写入控制台。通过后依次发出 update:modelValue、change。点击当前项发出 reselect。程序修改绑定值不触发拦截和 change。
+- 可通过 activeColor、inactiveColor、backgroundColor、iconSize、fontSize、barHeight、border、safeAreaInsetBottom 调整样式。完整示例见 pages/index/index.uvue。

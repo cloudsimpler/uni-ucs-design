@@ -18,12 +18,12 @@ exports.runtime = function () {
   function load(file) {
     if (cache.has(file)) return cache.get(file);
     let source = fs.readFileSync(file, 'utf8');
-    if (file.endsWith('.vue')) {
+    if (/\.u?vue$/.test(file)) {
       const { descriptor, errors } = parse(source, { filename: file });
       assert.deepEqual(errors, []);
       const script = compileScript(descriptor, { id: 'integration-test' });
       const template = compileTemplate({ source: descriptor.template.content, filename: file, id: 'integration-test', compilerOptions: {
-        bindingMetadata: script.bindings, isCustomElement: tag => ['view', 'text', 'scroll-view', 'image', 'picker-view', 'picker-view-column'].includes(tag)
+        bindingMetadata: script.bindings, isCustomElement: tag => ['view', 'text', 'scroll-view', 'image', 'picker-view', 'picker-view-column', 'input'].includes(tag)
       } });
       assert.deepEqual(template.errors, []);
       for (const style of descriptor.styles) assert.deepEqual(compileStyle({ source: style.content, filename: file, id: 'integration-test' }).errors, []);
@@ -34,9 +34,9 @@ exports.runtime = function () {
   }
   async function importFile(file) {
     const module = load(path.resolve(file));
-    if (module.status === 'unlinked') await module.link((specifier, parent) => specifier === 'vue' ? vueModule : load(path.resolve(path.dirname(parent.identifier), specifier)));
+    if (module.status === 'unlinked') await module.link((specifier, parent) => specifier === 'vue' ? vueModule : load(specifier.startsWith('@/') ? path.resolve(__dirname, '../../../..', specifier.slice(2)) : path.resolve(path.dirname(parent.identifier), specifier)));
     if (module.status === 'linked') await module.evaluate();
-    if (file.endsWith('.vue')) module.namespace.default.render = module.namespace.render;
+    if (/\.u?vue$/.test(file)) module.namespace.default.render = module.namespace.render;
     return module.namespace;
   }
   function advance(ms) {
