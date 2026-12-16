@@ -22,6 +22,24 @@ TypeScript 颜色声明统一使用公开入口导出的 `ThemeColorValue`，组
 
 正文与输入默认 14px，普通按钮正文 16px；图标、圆环使用 size 和 scaleWithFont 约定。圆角、间距及反馈尺寸按组件角色保留，不强行统一数值。
 
+## 组件类型
+
+组件仍由 uni_modules 自动导入。TypeScript 可以按组件名取得属性、事件参数、作用域插槽参数和公开 ref 方法。事件表以 JS 事件名为键，无参数事件对应 void。实例类型只包含组件主动公开的方法。
+
+```ts
+import { ref } from 'vue'
+import type { UcsProps, UcsEvents, UcsSlots, UcsInstance } from '@/uni_modules/ucs-design-ui/index.js'
+
+const picker = ref<UcsInstance<'ucs-picker'> | null>(null)
+const options: UcsProps<'ucs-picker'>['options'] = [{ label: '全部', value: 0 }]
+function onConfirm(result: UcsEvents<'ucs-picker'>['confirm']) {
+  console.log(result.value, result.option.label)
+}
+type FieldSlot = UcsSlots<'ucs-form-field'>['default']
+```
+
+类型约束不检查选项值是否重复等运行时条件。选择器打开前仍会校验数据，失败时派发 error 并返回 false。
+
 ## useInputStyle
 
 为原生 input、textarea 提供字号、行高、文字颜色与占位样式，不包装原生组件。默认基础字号 **14px**、行高 1.5 倍，响应全局字号偏移和明暗主题；不设置高度、宽度、边框、背景或内边距。

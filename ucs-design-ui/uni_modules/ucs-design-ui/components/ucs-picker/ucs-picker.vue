@@ -18,7 +18,8 @@
 
 <script setup>
 	import { computed, ref, shallowRef } from 'vue'
-	import { getFontSize, getThemeColor, getThemeMode, getUcsDesignText } from '../../core/config.js'
+	import { usePickerLayout } from '../../internal/picker-layout.js'
+	import { getThemeMode, getUcsDesignText } from '../../core/config.js'
 
 	/**
 	 * ucs-picker 单列滚轮选择面板，无内置输入框、展示行或插槽。
@@ -48,9 +49,7 @@
 	const currentOptions = shallowRef([])
 	let reason = 'close'
 	const blocked = computed(() => busy.value || currentOptions.value.length === 0)
-	const rowHeight = computed(() => Math.max(48, getFontSize(16) * 1.5 + 16))
-	const pickerStyle = computed(() => ({ height: `${rowHeight.value * 5}px` }))
-	const indicatorStyle = computed(() => `height:${rowHeight.value}px;border-top-width:0.5px;border-bottom-width:0.5px;border-color:${getThemeColor(['gray-3','gray-4'])};`)
+	const { rowHeight, pickerStyle, indicatorStyle } = usePickerLayout()
 	const confirmLabel = computed(() => props.confirmText.trim() || getUcsDesignText('common.confirm'))
 	const pressClass = computed(() => getThemeMode() === 'dark' ? 'ucs-picker__close--pressed-dark' : 'ucs-picker__close--pressed')
 	function open() {

@@ -95,7 +95,10 @@
 		if (side.value !== target || gesture) settle(target)
 		return true
 	}
-	function close() { if (!mounted || disposed) return false; return settle(null) }
+	function close() {
+		if (!mounted || disposed || (side.value === null && !gesture)) return false
+		return settle(null)
+	}
 	/** 仅接受当前单指的有效视口坐标，避免多指和异常事件污染位移。 */
 	function point(event) {
 		const touches = event.touches

@@ -18,7 +18,8 @@
 
 <script setup>
 	import { computed, ref, shallowRef } from 'vue'
-	import { getFontSize, getThemeColor, getThemeMode, getUcsDesignText } from '../../core/config.js'
+	import { usePickerLayout } from '../../internal/picker-layout.js'
+	import { getThemeMode, getUcsDesignText } from '../../core/config.js'
 	import { snapshotTree, buildPath } from './tree.js'
 	/**
 	 * ucs-cascader 同步树形数据的多列级联选择器，不内置城市数据、搜索、定位或异步加载。
@@ -51,9 +52,7 @@
 	/** 同一层的不同分支使用独立滚轮，根列保持稳定，避免下级继承旧分支的原生索引。 */
 	function columnKey(index) { return JSON.stringify(selection.value.path.slice(0, index).map(option => option.value)) }
 	const blocked = computed(() => busy.value || selection.value.path.length === 0)
-	const rowHeight = computed(() => Math.max(48, getFontSize(16) * 1.5 + 16))
-	const pickerStyle = computed(() => ({ height: `${rowHeight.value * 5}px` }))
-	const indicatorStyle = computed(() => `height:${rowHeight.value}px;border-top-width:0.5px;border-bottom-width:0.5px;border-color:${getThemeColor(['gray-3','gray-4'])};`)
+	const { rowHeight, pickerStyle, indicatorStyle } = usePickerLayout()
 	const confirmLabel = computed(() => props.confirmText.trim() || getUcsDesignText('common.confirm'))
 	const pressClass = computed(() => getThemeMode() === 'dark' ? 'ucs-cascader__close--pressed-dark' : 'ucs-cascader__close--pressed')
 	function open() {

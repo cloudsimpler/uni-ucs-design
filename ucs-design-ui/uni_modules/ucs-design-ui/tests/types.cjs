@@ -8,6 +8,21 @@ const source = `
 import { getThemeColor, useThemeColorCssVars, type ThemeColorValue } from '../index.js';
 import { useInputStyle, useSelection, useUpload, useCountdown, type InputStyleOptions } from '../index.js';
 import { http } from '../index.js';
+import type { UcsProps, UcsEvents, UcsSlots, UcsInstance } from '../index.js';
+const button: UcsProps<'ucs-button'> = { color: ['primary', null], size: 'mini' };
+const picker: UcsProps<'ucs-picker'> = { options: [{ label: 'Zero', value: 0 }] };
+declare const confirm: UcsEvents<'ucs-picker'>['confirm'];
+const selected: string | number = confirm.option.value;
+declare const page: UcsInstance<'ucs-page'>;
+const shown: boolean = page.showToast({ text: 'Saved', type: 'success' });
+declare const field: UcsSlots<'ucs-form-field'>['default'];
+field.onBlur().then(result => result.valid);
+// @ts-expect-error Option values cannot be booleans.
+const invalidPicker: UcsProps<'ucs-picker'> = { options: [{ label: 'No', value: false }] };
+// @ts-expect-error A field must have a path.
+const invalidField: UcsProps<'ucs-form-field'> = {};
+// @ts-expect-error Toast is controlled by show/hide.
+(null as unknown as UcsInstance<'ucs-toast'>).open();
 
 const countdown = useCountdown({ duration: 60000, onFinish() {} });
 const seconds: number = countdown.totalSeconds.value;
@@ -76,7 +91,7 @@ useInputStyle({ placeholderColor: [null, 'red'] });
 getThemeColor(42);
 `;
 const options = {
-  strict: true, noEmit: true, skipLibCheck: true,
+  strict: true, noEmit: true, skipLibCheck: false,
   target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext,
   moduleResolution: ts.ModuleResolutionKind.Bundler,
   baseUrl: path.dirname(require.resolve('vue/package.json')),
@@ -92,4 +107,41 @@ const diagnostics = ts.getPreEmitDiagnostics(program);
 assert.equal(diagnostics.length, 0, ts.formatDiagnosticsWithColorAndContext(diagnostics, {
   getCanonicalFileName: name => name, getCurrentDirectory: () => process.cwd(), getNewLine: () => '\n'
 }));
-console.log('PASS public color types: core/UI share ThemeColorValue, readonly tuples and null dark fallback accepted; invalid colors rejected');
+console.log('PASS component contracts and public color types: core/UI share ThemeColorValue, readonly tuples and null dark fallback accepted; invalid colors rejected');
+
+// Compare the public type map with the actual macros and slot outlets.
+const fs = require('node:fs');
+const { parse, compileScript } = require('@vue/compiler-sfc');
+const checker = program.getTypeChecker();
+const entry = program.getSourceFile(path.resolve(__dirname, '../index.d.ts'));
+const components = checker.getExportsOfModule(checker.getSymbolAtLocation(entry))
+  .find(symbol => symbol.name === 'UcsComponents');
+const contracts = checker.getDeclaredTypeOfSymbol(components);
+const directory = path.resolve(__dirname, '../components');
+const names = fs.readdirSync(directory).filter(name => name.startsWith('ucs-')).sort();
+assert.deepEqual(contracts.getProperties().map(p => p.name).sort(), names);
+for (const name of names) {
+  const filename = path.join(directory, name, name + '.vue');
+  const { descriptor } = parse(fs.readFileSync(filename, 'utf8'), { filename });
+  const { scriptSetupAst } = compileScript(descriptor, { id: name });
+  const actual = { props: [], events: [], slots: [], instance: [] };
+  for (const statement of scriptSetupAst) {
+    const call = statement.type === 'VariableDeclaration' ? statement.declarations[0].init : statement.expression;
+    if (call?.type !== 'CallExpression') continue;
+    const arg = call.arguments[0];
+    if (call.callee.name === 'defineProps') actual.props = arg.properties.map(p => p.key.name);
+    if (call.callee.name === 'defineEmits') actual.events = arg.elements.map(e => e.value);
+    if (call.callee.name === 'defineExpose') actual.instance = arg.properties.map(p => p.key.name);
+  }
+  function collectSlots(node) {
+    if (node.tag === 'slot') actual.slots.push(node.props.find(p => p.name === 'name')?.value.content ?? 'default');
+    for (const child of node.children ?? []) collectSlots(child);
+  }
+  collectSlots(descriptor.template.ast);
+  const contract = checker.getTypeOfPropertyOfType(contracts, name);
+  for (const [key, list] of Object.entries(actual)) {
+    const declared = checker.getTypeOfPropertyOfType(contract, key).getProperties().map(p => p.name);
+    assert.deepEqual(declared.sort(), [...new Set(list)].sort(), name + ' ' + key);
+  }
+}
+console.log('PASS component interface names for ' + names.length + ' components');

@@ -18,7 +18,8 @@
 
 <script setup>
 	import { computed, ref, shallowRef } from 'vue'
-	import { getFontSize, getThemeColor, getThemeMode, getUcsDesignText } from '../../core/config.js'
+	import { usePickerLayout } from '../../internal/picker-layout.js'
+	import { getThemeMode, getUcsDesignText } from '../../core/config.js'
 	import { createSession, clampValue, getColumns, formatValue } from './datetime.js'
 	/**
 	 * ucs-datetime-picker 日期时间选择面板，不内置输入框，通过 ref.open()/close() 控制。
@@ -51,9 +52,7 @@
 	const columns = computed(() => session.value ? getColumns(draft.value, session.value) : [])
 	const indexes = computed(() => columns.value.map((column, i) => column.indexOf(draft.value[i])))
 	const units = computed(() => (session.value?.mode === 'time' ? ['hour', 'minute'] : session.value?.mode === 'date' ? ['year', 'month', 'day'] : ['year', 'month', 'day', 'hour', 'minute']).map(key => getUcsDesignText(`datetime.${key}`)))
-	const rowHeight = computed(() => Math.max(48, getFontSize(16) * 1.5 + 16))
-	const pickerStyle = computed(() => ({ height: `${rowHeight.value * 5}px` }))
-	const indicatorStyle = computed(() => `height:${rowHeight.value}px;border-top-width:0.5px;border-bottom-width:0.5px;border-color:${getThemeColor(['gray-3','gray-4'])};`)
+	const { rowHeight, pickerStyle, indicatorStyle } = usePickerLayout()
 	const confirmLabel = computed(() => props.confirmText.trim() || getUcsDesignText('common.confirm'))
 	const pressClass = computed(() => getThemeMode() === 'dark' ? 'ucs-datetime-picker__close--pressed-dark' : 'ucs-datetime-picker__close--pressed')
 	function open() {

@@ -26,7 +26,8 @@
 	const rootStyle = computed(() => {
 		const style = { backgroundColor: getThemeColor(props.backgroundColor) }
 		// #ifndef UNI-APP-X
-		style.height = `${uni.getWindowInfo().statusBarHeight}px`
+		const height = uni.getWindowInfo()?.statusBarHeight
+		style.height = `${Number.isFinite(height) && height >= 0 ? height : 0}px`
 		// #endif
 		return style
 	})

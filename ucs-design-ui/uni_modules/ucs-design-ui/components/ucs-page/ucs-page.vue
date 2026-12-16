@@ -2,7 +2,7 @@
 	<view class="ucs-page" :style="pageStyle">
 		<view class="ucs-page__header"><slot name="header" /></view>
 		<view class="ucs-page__main">
-			<scroll-view v-if="props.scrollEnabled" class="ucs-page__scroll" direction="vertical"
+			<scroll-view v-if="props.scrollEnabled" class="ucs-page__scroll" direction="vertical" :scroll-y="true"
 				:upper-threshold="props.upperThreshold" :lower-threshold="props.lowerThreshold"
 				:scroll-top="props.scrollTop" :scroll-into-view="props.scrollIntoView"
 				:scroll-with-animation="props.scrollWithAnimation" :enable-back-to-top="props.enableBackToTop"

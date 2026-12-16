@@ -41,6 +41,8 @@ const { baseParse } = require('@vue/compiler-dom');
         assert(source.includes('name="overlay"'));
         const ast = baseParse(descriptor.template.content);
         const scroll = ast.children[0].children.find(node => node.tag === 'view' && node.children.some(child => child.tag === 'scroll-view')).children.find(node => node.tag === 'scroll-view');
+        assert(scroll.props.some(p => p.arg?.content === 'scroll-y' && p.exp.content === 'true'));
+        assert(scroll.props.some(p => p.name === 'direction' && p.value.content === 'vertical'));
         const last = scroll.children.filter(node => node.type === 1).at(-1);
         assert.equal(last.props.find(prop => prop.name === 'slot').value.content, 'refresher');
         assert(source.includes(':animated="phase === \'refreshing\'"'));

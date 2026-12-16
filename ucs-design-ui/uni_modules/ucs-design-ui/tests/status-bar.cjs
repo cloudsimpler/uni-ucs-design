@@ -53,6 +53,11 @@ async function test(macros) {
   if (!macros.UNI_APP_X) {
     assert.equal(state.rootStyle.value.height, '28px');
     assert.equal(reads, 2);
+    for (const invalid of [undefined, -1, NaN, Infinity]) {
+      height = invalid;
+      props.backgroundColor = ['#FFFFFF', '#141414'];
+      assert.equal(state.rootStyle.value.height, '0px');
+    }
   }
   core.setThemeMode('dark');
   assert.equal(state.rootStyle.value.backgroundColor, '#141414');

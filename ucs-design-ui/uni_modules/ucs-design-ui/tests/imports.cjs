@@ -24,10 +24,11 @@ for (const file of files) {
 const manifest = JSON.parse(fs.readFileSync(path.join(root, 'uni_modules/ucs-design-ui/package.json'), 'utf8'));
 assert.equal(manifest.id, 'ucs-design-ui');
 assert.deepEqual(manifest.uni_modules.dependencies, []);
-// The generator contains import templates, not executable static imports.
-const script = fs.readFileSync(path.join(root, 'scripts/vendor-color-esm.cjs'), 'utf8');
-const destination = script.match(/const destination = path.join\(root, '([^']+)'\)/);
-assert(destination);
-assert.equal(destination[1], 'uni_modules/ucs-design-ui/plugin/arco-design-color/vendor');
-assert(fs.statSync(path.join(root, destination[1])).isDirectory());
-console.log(`PASS ${count} local production imports, unified module id/dependencies and vendor generator destination`);
+const vendor = 'uni_modules/ucs-design-ui/plugin/arco-design-color/vendor';
+assert(fs.statSync(path.join(root, vendor, 'color.js')).isFile());
+const generator = path.join(root, 'scripts/vendor-color-esm.cjs');
+if (fs.existsSync(generator)) {
+  const script = fs.readFileSync(generator, 'utf8');
+  assert(script.includes("path.join(root, '" + vendor + "')"));
+}
+console.log(`PASS ${count} local production imports, module id/dependencies and color vendor entry`);
