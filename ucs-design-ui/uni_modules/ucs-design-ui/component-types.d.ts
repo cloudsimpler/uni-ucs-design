@@ -68,7 +68,6 @@ export interface UcsPageTabbarItem {
   label?: string
   icon?: string
   activeIcon?: string
-  disabled?: boolean
   badge?: string | number
   dot?: boolean
   data?: unknown

@@ -1,3 +1,4 @@
+import type { UcsPageTabbarItem } from './component-types.js'
 import type { DeepReadonly, Ref, ComputedRef } from 'vue'
 import type { CancelSignal, ProgressEvent } from './plugin/ucs-request/index.js'
 
@@ -267,3 +268,15 @@ export type {
   UcsActionItem, UcsPickerOption, UcsCascaderOption, UcsValidationResult,
   UcsComponents, UcsComponentName, UcsProps, UcsEvents, UcsSlots, UcsInstance
 } from './component-types.js'
+
+export interface TabbarOptions {
+  current?: string
+  list?: readonly UcsPageTabbarItem[]
+}
+export function useTabbar(options?: TabbarOptions): {
+  current: Ref<string>
+  list: UcsPageTabbarItem[]
+  setBadge(value: string, badge: string | number): boolean
+  clearBadge(value: string): boolean
+  setDot(value: string, visible?: boolean): boolean
+}

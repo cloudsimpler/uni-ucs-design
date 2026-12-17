@@ -7,11 +7,18 @@ const file = path.resolve(__dirname, '__color-contract__.ts');
 const source = `
 import { getThemeColor, useThemeColorCssVars, type ThemeColorValue } from '../index.js';
 import { useInputStyle, useSelection, useUpload, useCountdown, type InputStyleOptions } from '../index.js';
-import { http } from '../index.js';
+import { http, useTabbar } from '../index.js';
 import type { UcsProps, UcsEvents, UcsSlots, UcsInstance } from '../index.js';
 declare const panel: UcsSlots<'ucs-page-tabbar'>['home'];
 const active: boolean = panel.active;
 const tabbar: UcsProps<'ucs-page-tabbar'> = { list: [{ value: 'home', badge: 0 }], beforeChange: async e => e.value !== e.previousValue };
+const nav = useTabbar({ list: [{ value: 'home' }] });
+nav.current.value = 'home';
+nav.setBadge('home', 5);
+nav.clearBadge('home');
+nav.setDot('home', false);
+// @ts-expect-error Invalid badge
+nav.setBadge('home', true);
 const button: UcsProps<'ucs-button'> = { color: ['primary', null], size: 'mini' };
 const picker: UcsProps<'ucs-picker'> = { options: [{ label: 'Zero', value: 0 }] };
 declare const confirm: UcsEvents<'ucs-picker'>['confirm'];

@@ -33,12 +33,13 @@
 
 <script setup>
   import { computed, reactive, shallowRef, watch, watchEffect, onBeforeUnmount } from 'vue'
+  import { isTabValue } from '../../internal/tabbar.js'
   import { getThemeColor } from '../../core/config.js'
 
   /**
    * ucs-page-tabbar 底部导航页面。首次访问挂载，移除选项才释放面板。
-   * @property {string} [modelValue=''] 当前选项，空值回退至首个可用项。
-   * @property {Array<object>} [list=[]] value 唯一，支持 label、icon、activeIcon、badge、dot、disabled、data。
+   * @property {string} [modelValue=''] 当前选项，空值回退至第一项。
+   * @property {Array<object>} [list=[]] value 唯一，支持 label、icon、activeIcon、badge、dot、data。
    * @property {string|string[]} [activeColor='primary-6'] 选中颜色。
    * @property {string|string[]} [inactiveColor] 未选中颜色。
    * @property {string|string[]} [backgroundColor] 导航与安全区域背景。
@@ -71,23 +72,17 @@
   })
   const emit = defineEmits(['update:modelValue', 'change', 'reselect'])
   const items = computed(() => {
-    const seen = new Set(['item', 'overlay', 'panel', '_', '_ctx', '__vInternal', '__proto__', 'constructor', 'prototype'])
+    const seen = new Set()
     return props.list.filter(item => {
       const key = item?.value
-      if (typeof key !== 'string' || !key.trim() || seen.has(key) || key.startsWith('$')) return false
+      if (!isTabValue(key) || seen.has(key)) return false
       seen.add(key)
       return true
     })
   })
-  const current = computed(() => {
-    let first = ''
-    for (const item of items.value) {
-      if (item.disabled) continue
-      if (item.value === props.modelValue) return item.value
-      if (!first) first = item.value
-    }
-    return first
-  })
+  const current = computed(() =>
+    items.value.some(item => item.value === props.modelValue) ? props.modelValue : (items.value[0]?.value ?? '')
+  )
 
   // 访问记录只在首次进入或选项移除时变化。反复切换复用同一个面板数组。
   const visited = reactive(new Set())
@@ -117,12 +112,12 @@
     const request = pending.value
     if (!request) return
     const target = items.value.find(item => item.value === request.value)
-    if (!target || target.disabled || props.beforeChange !== request.guard) pending.value = null
+    if (!target || props.beforeChange !== request.guard) pending.value = null
   })
   onBeforeUnmount(() => { pending.value = null })
 
   async function select(item) {
-    if (pending.value || item.disabled) return
+    if (pending.value) return
     const index = items.value.indexOf(item)
     if (index < 0) return
     const value = item.value
@@ -146,7 +141,7 @@
       }
     }
     if (current.value !== change.previousValue) return
-    const target = items.value.findIndex(entry => entry.value === value && !entry.disabled)
+    const target = items.value.findIndex(entry => entry.value === value)
     if (target < 0) return
     emit('update:modelValue', value)
     emit('change', { ...change, index: target, item: items.value[target] })
@@ -162,10 +157,10 @@
     borderTopColor: getThemeColor(['gray-3', 'gray-4'])
   }))
   function colorOf(item) {
-    return getThemeColor(item.disabled ? ['gray-5', 'gray-6'] : item.value === current.value ? props.activeColor : props.inactiveColor)
+    return getThemeColor(item.value === current.value ? props.activeColor : props.inactiveColor)
   }
   function iconOf(item) { return item.value === current.value && item.activeIcon ? item.activeIcon : item.icon }
-  function hasBadge(item) { return Number.isFinite(item.badge) || (typeof item.badge === 'string' && !!item.badge.trim()) }
+  function hasBadge(item) { return (Number.isFinite(item.badge) && item.badge !== 0) || (typeof item.badge === 'string' && !!item.badge.trim()) }
 </script>
 
 <style>

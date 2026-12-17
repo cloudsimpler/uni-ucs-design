@@ -1030,8 +1030,28 @@ const tabs = [
 </script>
 ```
 
-- value 为唯一非空插槽名，推荐小写短横线。重复值仅保留第一项，跳过 panel、item、overlay 及 Vue 内部保留名称。icon 和 activeIcon 支持 ucs-icon 图标名或图片路径，图片需自行提供选中色。badge（含数字 0）优先于 dot。
-- 请绑定 v-model。选项不存在或 disabled 时同步到首个可用项，全禁用时同步为空字符串。无选项时隐藏导航。选项首次访问挂载，按 value 保留至移除或父组件卸载。隐藏不会暂停任务，请使用作用域参数 active 管理任务和局部浮层。
+- value 为唯一非空插槽名，推荐小写短横线。重复值仅保留第一项，跳过 panel、item、overlay 及 Vue 内部保留名称。icon 和 activeIcon 支持 ucs-icon 图标名或图片路径，图片需自行提供选中色。非空角标优先于 dot。数字 0 隐藏角标，字符串 '0' 仍显示。
+- 请绑定 v-model。选项不存在时回退第一项。列表为空时同步为空字符串并隐藏导航。选项首次访问挂载，按 value 保留至移除或父组件卸载。隐藏不会暂停任务，请使用作用域参数 active 管理任务和局部浮层。
 - 跨端推荐使用 #panel，按 item.value 分支，提供 item、index、active。未提供 #panel 时回退到与 value 同名的动态插槽。HBuilderX 5.38 Alpha 的 Android Vapor 字节码模式下实测动态名称可能导致空白，请使用 #panel。#item 额外提供 color，完全替换默认图文和角标。#overlay 位于面板之外，适合共享提示和对话框。
-- 点击其他可用项时先执行 beforeChange，可返回 Promise。等待期间忽略重复点击，返回 false 或抛错取消，异常写入控制台。通过后依次发出 update:modelValue、change。点击当前项发出 reselect。程序修改绑定值不触发拦截和 change。
+- 点击其他选项时先执行 beforeChange，可返回 Promise。等待期间忽略重复点击，返回 false 或抛错取消，异常写入控制台。通过后依次发出 update:modelValue、change。点击当前项发出 reselect。程序修改绑定值不触发拦截和 change。
 - 可通过 activeColor、inactiveColor、backgroundColor、iconSize、fontSize、barHeight、border、safeAreaInsetBottom 调整样式。完整示例见 pages/index/index.uvue。
+
+### useTabbar
+
+可选组合函数，按 value 更新导航。初始化时浅复制列表及各配置项，后续直接操作返回的响应式 list。current 是可绑定到 v-model 的 ref，未指定时默认使用首个有效选项。
+
+```js
+import { useTabbar } from '@/uni_modules/ucs-design-ui/index.js'
+
+const { current, list, setBadge, clearBadge, setDot } = useTabbar({
+  current: 'home',
+  list: [{ value: 'home', label: '首页' }, { value: 'news', label: '消息' }]
+})
+
+setBadge('news', '99+')
+setDot('news', true)  // 有角标时暂不显示红点
+clearBadge('news')    // 只清除角标，露出红点
+setDot('news', false)
+```
+
+三个方法成功返回 true，目标不存在或参数无效返回 false。setDot 省略第二个参数时开启红点。数字 0 和空白字符串隐藏角标，字符串 '0' 正常显示。自定义 #item 时请自行渲染 item.badge 和 item.dot。
