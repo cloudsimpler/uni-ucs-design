@@ -8,6 +8,7 @@ export const getConfig = store.getConfig
 export const getRequestConfig = store.getRequestConfig
 export const useConfig = store.useConfig
 export const getFontSize = store.getFontSize
+export const getLineHeight = store.getLineHeight
 export const getIconSize = store.getIconSize
 export const getIconDefinition = store.getIconDefinition
 export const useThemeColors = store.useThemeColors

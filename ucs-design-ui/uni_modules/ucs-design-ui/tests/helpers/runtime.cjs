@@ -18,6 +18,10 @@ exports.runtime = function () {
   function load(file) {
     if (cache.has(file)) return cache.get(file);
     let source = fs.readFileSync(file, 'utf8');
+    if (source.includes('<!-- #if')) {
+      const { preprocess } = require('@dcloudio/uni-cli-shared/lib/preprocess');
+      source = preprocess(source, { H5: true, WEB: true }, { type: 'html' });
+    }
     if (/\.u?vue$/.test(file)) {
       const { descriptor, errors } = parse(source, { filename: file });
       assert.deepEqual(errors, []);

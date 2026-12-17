@@ -154,6 +154,8 @@ updateConfig({ themeColors: { secondary: null } }) // 清除辅助色
 
 ## 获取字体大小
 
+`getLineHeight(baseSize, lineHeight?)` 返回实际行高（px）。两个参数均为字号偏移前的 px 值。基础行高为正有限数时按字号比例缩放，否则使用实际字号的 1.5 倍。计算结果溢出或下溢为零时回退到实际字号。
+
 `getFontSize(baseSize)` 返回数值，单位按逻辑像素 px 使用：`Math.max(1, baseSize + typographyOffset)`。基础字号必须是大于零的有限数字，允许小数；计算溢出会抛错。不转换 rpx，不自动修改组件样式。偏移量本身没有范围限制，只有最终字号最低为 1px。
 
 ```javascript

@@ -1,7 +1,7 @@
 export { initializeConfig, updateConfig, resetConfig, getConfig, useConfig } from './core/config.js'
 export { getRequestConfig } from './core/config.js'
 export { http } from './core/request.js'
-export { getFontSize, getIconSize } from './core/config.js'
+export { getFontSize, getLineHeight, getIconSize } from './core/config.js'
 export { getIconDefinition } from './core/config.js'
 export { useThemeColors, useThemeColorCssVars, getThemeColor } from './core/config.js'
 export { getThemeMode, setThemeMode, setThemeColor, updateThemeColors } from './core/config.js'

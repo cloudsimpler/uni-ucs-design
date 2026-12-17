@@ -3,11 +3,11 @@
 		@open="onOpen" @close="onClose" @click-mask="onClickMask">
 		<view class="ucs-dialog">
 			<view v-if="props.title" class="ucs-dialog__title">
-				<ucs-text :text="props.title" :size="16" :line-height="24" :weight="500" align="center" />
+				<ucs-text :text="props.title" :size="16" :weight="500" align="center" />
 			</view>
 			<view class="ucs-dialog__body" :style="{ paddingTop: props.title ? '0px' : '24px' }">
 				<slot :pending="pending">
-					<ucs-text v-if="props.message" :text="props.message" :size="16" :line-height="24"
+					<ucs-text v-if="props.message" :text="props.message" :size="16"
 						:weight="400" :color="bodyColor" align="center" />
 				</slot>
 			</view>
@@ -17,7 +17,7 @@
 						<view v-if="pendingAction === action.name" class="ucs-dialog__spinner">
 							<ucs-spinner :size="20" :color="actionColor(action.name)" />
 						</view>
-						<ucs-text :text="action.text" :size="16" :line-height="24" :weight="400" :wrap="false"
+						<ucs-text :text="action.text" :size="16" :weight="400" :wrap="false"
 							:color="actionColor(action.name)" :style="{ minWidth: '0px', flexShrink: 1 }" />
 					</view>
 					<button class="ucs-dialog__native" :style="{ opacity: pending ? 0 : 1 }" :disabled="pending" :hover-class="pressClass"
@@ -30,7 +30,7 @@
 
 <script setup>
 	import { computed, onBeforeUnmount, ref } from 'vue'
-	import { getFontSize, getThemeColor, getThemeMode, getUcsDesignText } from '../../core/config.js'
+	import { getLineHeight, getThemeColor, getThemeMode, getUcsDesignText } from '../../core/config.js'
 
 	/**
 	 * ucs-dialog 确认对话框，复用 ucs-popup 的动画和全局浮层管理，外观参考 WeUI。
@@ -103,7 +103,7 @@
 		return {
 			flex: props.vertical ? 0 : 1,
 			width: props.vertical ? '100%' : 'auto',
-			minHeight: `${Math.max(56, getFontSize(16) * 24 / 16 + 32)}px`,
+			minHeight: `${Math.max(56, getLineHeight(16) + 32)}px`,
 			borderColor: lineColor.value,
 			borderLeftWidth: !props.vertical && index > 0 ? '0.5px' : '0px',
 			borderTopWidth: props.vertical && index > 0 ? '0.5px' : '0px'

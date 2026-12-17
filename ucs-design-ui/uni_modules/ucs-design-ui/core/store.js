@@ -48,6 +48,12 @@ export function createConfigStore(options = {}) {
     getRequestConfig: () => resolveRequestConfig(runtime.value.request),
     getIconDefinition: name => resolveIconDefinition(name, iconConfig.value),
     getFontSize,
+    getLineHeight: (baseSize, lineHeight) => {
+      const size = getFontSize(baseSize)
+      const ratio = Number.isFinite(lineHeight) && lineHeight > 0 ? lineHeight / baseSize : 1.5
+      const height = size * ratio
+      return Number.isFinite(height) && height > 0 ? height : size
+    },
     getIconSize: (baseSize, baseFontSize) => {
       if (!Number.isFinite(baseSize) || baseSize <= 0) throw new TypeError('图标基础尺寸必须是大于零的有限数字')
       if (baseFontSize === undefined) return baseSize

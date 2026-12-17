@@ -50,11 +50,12 @@ const { initPreContext, preUVueHtml } = require('@dcloudio/uni-cli-shared');
   assert(!Object.hasOwn(component.props, 'fontSize'));
   assert(!Object.hasOwn(component.props, 'hoverClass'));
   assert.equal(state.baseSize.value, 16);
-  assert.equal(state.baseLineHeight.value, 24);
+  assert.equal(state.buttonStyle.value.lineHeight, '24px');
   assert.equal(state.buttonStyle.value.minHeight, '48px');
   assert.equal(state.buttonStyle.value.padding, '0px 24px');
   assert.equal(state.buttonStyle.value.maxWidth, '280px');
   props.size = 'mini'; assert.equal(state.baseSize.value, 14);
+  assert.equal(state.buttonStyle.value.lineHeight, '20px');
   assert.equal(state.buttonStyle.value.minHeight, '32px');
   assert.equal(state.buttonStyle.value.padding, '0px 12px');
   props.block = true; assert.equal(state.buttonStyle.value.width, '100%');
@@ -83,6 +84,9 @@ const { initPreContext, preUVueHtml } = require('@dcloudio/uni-cli-shared');
   core.updateConfig(vm.runInContext('({ typographyOffset: 2 })', context)); assert.equal(state.buttonStyle.value.fontSize, '18px');
   assert.equal(state.buttonStyle.value.lineHeight, '27px');
   assert.equal(state.buttonStyle.value.minHeight, '51px');
+  props.size = 'mini';
+  assert.equal(state.buttonStyle.value.lineHeight, (16 * (20 / 14)) + 'px');
+  props.size = 'default';
   for (const mode of ['light', 'dark']) {
     core.setThemeMode(mode);
     for (const type of ['primary', 'success', 'warning', 'danger', 'default']) {

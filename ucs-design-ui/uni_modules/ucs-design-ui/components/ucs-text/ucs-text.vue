@@ -7,7 +7,7 @@
 
 <script setup>
 	import { computed } from 'vue'
-	import { getFontSize, getThemeColor } from '../../core/config.js'
+	import { getFontSize, getLineHeight, getThemeColor } from '../../core/config.js'
 
 	defineOptions({ options: { virtualHost: true } })
 
@@ -79,13 +79,10 @@
 	const textStyle = computed(() => {
 		const baseSize = positive(props.size) ? props.size : 14
 		const fontSize = getFontSize(baseSize)
-		const baseLineHeight = positive(props.lineHeight) ? props.lineHeight : baseSize * 1.5
-		// 行高按文字相同比例缩放，不重复叠加字号偏移。
-		const scaledLineHeight = (baseLineHeight / baseSize) * fontSize
 		const styles = {
 			color: getThemeColor(props.color),
 			fontSize: `${fontSize}px`,
-			lineHeight: `${positive(scaledLineHeight) ? scaledLineHeight : fontSize}px`
+			lineHeight: `${getLineHeight(baseSize, props.lineHeight)}px`
 		}
 		if (hasText(props.align)) styles.textAlign = props.align
 		if (hasText(props.decoration)) styles.textDecorationLine = props.decoration

@@ -239,6 +239,8 @@ export const http: UcsRequest
 export function useConfig(): ComputedRef<DeepReadonly<UcsConfig>>
 /** Logical pixels: max(1, baseSize + typographyOffset). No rpx conversion. */
 export function getFontSize(baseSize: number): number
+/** Scales a base line height in px with the font. Defaults to 1.5 times the adjusted font size. */
+export function getLineHeight(baseSize: number, lineHeight?: number): number
 /** Without baseFontSize returns baseSize; otherwise scales with text by default. No rpx conversion. */
 export function getIconSize(baseSize: number, baseFontSize?: number): number
 export interface IconDefinition { fontFamily: string; glyph: string }

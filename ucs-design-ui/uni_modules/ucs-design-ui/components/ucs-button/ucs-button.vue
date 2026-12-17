@@ -19,7 +19,7 @@
 
 <script setup>
 	import { computed, useAttrs } from 'vue'
-	import { getFontSize, getThemeColor, getThemeMode } from '../../core/config.js'
+	import { getFontSize, getLineHeight, getThemeColor, getThemeMode } from '../../core/config.js'
 
 	/**
 	 * ucs-button 默认样式按钮，外观参考 WeUI 普通按钮，颜色接入 UCS 主题。
@@ -71,7 +71,9 @@
 	const typeValue = computed(() => ['primary', 'success', 'warning', 'danger', 'default'].includes(props.type) ? props.type : 'primary')
 	const baseSize = computed(() => mini.value ? 14 : 16)
 	const pressClass = computed(() => blocked.value ? 'none' : getThemeMode() === 'dark' ? 'ucs-button__native--pressed-dark' : 'ucs-button__native--pressed')
-	const baseLineHeight = computed(() => baseSize.value * (mini.value ? 20 / 14 : 24 / 16))
+	// mini 的 20px 行高与 12px 纵向留白组成 32px 基础高度，普通按钮沿用默认行高。
+	const baseLineHeight = computed(() => mini.value ? 20 : 0)
+	const lineHeight = computed(() => getLineHeight(baseSize.value, baseLineHeight.value))
 	const contentColor = computed(() => {
 		if (typeof props.color !== 'string' || props.color.trim()) return getThemeColor(props.color)
 		if (props.disabled) return getThemeColor(['gray-6', 'gray-7'])
@@ -86,11 +88,11 @@
 		minWidth: props.block || mini.value ? '0px' : '184px',
 		...(!props.block ? { maxWidth: '280px' } : {}),
 		// 竖向留白计入最小高度，避免原生端 min-height 与 padding 重复撑高。
-		minHeight: `${Math.max(mini.value ? 32 : 48, baseLineHeight.value * getFontSize(baseSize.value) / baseSize.value + (mini.value ? 12 : 24))}px`,
+		minHeight: `${Math.max(mini.value ? 32 : 48, lineHeight.value + (mini.value ? 12 : 24))}px`,
 		padding: mini.value ? '0px 12px' : '0px 24px',
 		borderRadius: mini.value ? '6px' : '8px',
 		fontSize: `${getFontSize(baseSize.value)}px`,
-		lineHeight: `${baseLineHeight.value * getFontSize(baseSize.value) / baseSize.value}px`
+		lineHeight: `${lineHeight.value}px`
 	}))
 	/** @param {object} event 原生点击事件；再次检查状态以拦住迟到的事件。 */
 	function onClick(event) {

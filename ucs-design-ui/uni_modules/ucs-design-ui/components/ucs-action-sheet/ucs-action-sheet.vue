@@ -3,14 +3,14 @@
 		@open="emit('open')" @close="onClose" @click-mask="onClickMask">
 		<view class="ucs-action-sheet">
 			<view v-if="props.title" class="ucs-action-sheet__title">
-				<ucs-text :text="props.title" :size="12" :line-height="18" :color="mutedColor" align="center" />
+				<ucs-text :text="props.title" :size="12" :color="mutedColor" align="center" />
 			</view>
 			<view v-if="props.actions.length">
 				<view v-for="(item, index) in props.actions" :key="index" class="ucs-action-sheet__row"
 					:style="rowStyle(item, index)">
-					<ucs-text :text="item.text" :size="16" :line-height="24" :wrap="false" width="100%" :color="itemColor(item)" align="center" />
+					<ucs-text :text="item.text" :size="16" :wrap="false" width="100%" :color="itemColor(item)" align="center" />
 					<view v-if="item.description" class="ucs-action-sheet__description">
-						<ucs-text :text="item.description" :size="12" :line-height="18" :wrap="false" :color="item.disabled ? disabledColor : mutedColor" align="center" />
+						<ucs-text :text="item.description" :size="12" :wrap="false" :color="item.disabled ? disabledColor : mutedColor" align="center" />
 					</view>
 					<button class="ucs-action-sheet__native" :style="{ opacity: item.disabled ? 0 : 1 }" :disabled="item.disabled === true" :hover-class="pressClass"
 						@click="select(index)">{{ item.text }}</button>
@@ -18,7 +18,7 @@
 			</view>
 			<view v-if="props.showCancel" class="ucs-action-sheet__cancel" :style="{ borderColor: gapColor }">
 				<view class="ucs-action-sheet__row" :style="{ height: `${rowHeight}px` }">
-					<ucs-text :text="cancelLabel" :size="16" :line-height="24" align="center" />
+					<ucs-text :text="cancelLabel" :size="16" align="center" />
 					<button class="ucs-action-sheet__native" :hover-class="pressClass" @click="cancel('cancel')">{{ cancelLabel }}</button>
 				</view>
 			</view>
@@ -28,7 +28,7 @@
 
 <script setup>
 	import { computed, ref } from 'vue'
-	import { getFontSize, getThemeColor, getThemeMode, getUcsDesignText } from '../../core/config.js'
+	import { getLineHeight, getThemeColor, getThemeMode, getUcsDesignText } from '../../core/config.js'
 
 	/**
 	 * ucs-action-sheet 底部操作菜单，复用 popup 动画、浮层管理和底部安全区。
@@ -64,8 +64,8 @@
 	const lineColor = computed(() => getThemeColor(['gray-3', 'gray-4']))
 	const gapColor = computed(() => getThemeColor(['gray-2', 'gray-1']))
 	const pressClass = computed(() => getThemeMode() === 'dark' ? 'ucs-action-sheet__pressed-dark' : 'ucs-action-sheet__pressed')
-	const rowHeight = computed(() => Math.max(56, getFontSize(16) * 1.5 + 24))
-	function itemHeight(item) { return item.description ? Math.max(rowHeight.value, getFontSize(16) * 1.5 + getFontSize(12) * 1.5 + 18) : rowHeight.value }
+	const rowHeight = computed(() => Math.max(56, getLineHeight(16) + 24))
+	function itemHeight(item) { return item.description ? Math.max(rowHeight.value, getLineHeight(16) + getLineHeight(12) + 18) : rowHeight.value }
 	function itemColor(item) {
 		if (item.disabled) return disabledColor.value
 		return getThemeColor(['primary', 'success', 'warning', 'danger'].includes(item.type) ? `${item.type}-6` : ['gray-12', 'gray-10'])

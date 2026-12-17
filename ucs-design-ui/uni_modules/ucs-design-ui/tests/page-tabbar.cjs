@@ -36,14 +36,16 @@ const { runtime, renderer } = require('./helpers/runtime.cjs');
     onChange: e => events.push('change:' + e.value), onReselect: e => events.push('again:' + e.value)
   }, slots) });
   for (const name of ['ucs-text','ucs-icon','ucs-safe-area']) app.component(name, { render: () => h('stub') });
+  app.component('ucs-badge', (await r.importFile(path.resolve(__dirname, '../components/ucs-badge/ucs-badge.vue'))).default);
   const state = app.mount(root).$.subTree.component.setupState; await r.flush();
   const nodes = n => [n, ...n.children.flatMap(nodes)];
   const find = cls => nodes(root).filter(n => n.props.class === 'ucs-page-tabbar__' + cls);
+  const markers = type => find('footer').flatMap(nodes).filter(n => n.props.class === 'ucs-badge__' + type);
   const tap = i => find('item')[i].props.onTap();
   assert.deepEqual(mounts, ['a']); assert.equal(model.value, 'a');
-  assert.equal(find('badge').length, 0); assert.equal(find('dot').length, 2);
+  assert.equal(markers('label').length, 0); assert.equal(markers('dot').length, 2);
   list[0].badge = '0'; await r.flush();
-  assert.equal(find('badge').length, 1); assert.equal(find('dot').length, 1);
+  assert.equal(markers('label').length, 1); assert.equal(markers('dot').length, 1);
   tap(0); assert.deepEqual(events, ['update:a','again:a']);
   guard = () => false; tap(1); assert.equal(model.value, 'a');
   guard = () => new Promise(resolve => { release = resolve; });
@@ -84,26 +86,38 @@ const { runtime, renderer } = require('./helpers/runtime.cjs');
   for (const name of ['catalog','navigation','theme']) {
     await r.importFile(path.resolve(__dirname, '../../../pages/index/components/' + name + '-panel.vue'));
   }
+  const custom = rr.createApp({ render: () => h(Tab, {
+    list: [{ value: 'custom' }], modelValue: 'custom', safeAreaInsetBottom: false
+  }, { item: ({ item }) => h('custom-item', { value: item.value }) }) });
+  for (const name of ['ucs-badge','ucs-text','ucs-icon','ucs-safe-area']) custom.component(name, { render: () => h('stub') });
+  custom.mount(root); await r.flush();
+  assert.equal(find('symbol').length, 0);
+  assert(nodes(find('item')[0]).some(n => n.type === 'custom-item' && n.props.value === 'custom'));
+  custom.unmount();
   const Home = (await r.importFile(path.resolve(__dirname, '../../../pages/index/index.uvue'))).default;
   r.context.uni = { getWindowInfo: () => ({ statusBarHeight: 24 }) };
   const demo = rr.createApp(Home);
-  for (const name of ['dialog','popup','page-tabbar','page','text','icon','status-bar','safe-area','button','toast','progress','loading','spinner','empty']) {
+  for (const name of ['badge','dialog','popup','page-tabbar','page','text','icon','status-bar','safe-area','button','toast','progress','loading','spinner','empty']) {
     demo.component('ucs-' + name, (await r.importFile(path.resolve(__dirname, '../components/ucs-' + name + '/ucs-' + name + '.vue'))).default);
   }
   const home = demo.mount(root).$.setupState;
   await r.flush();
   const visible = () => nodes(find('panel').find(n => n.props.style.visibility === 'visible'));
+  const labelHeight = () => nodes(find('symbol')[0]).find(n => n.type === 'text').props.style.lineHeight;
+  assert.equal(labelHeight(), '18px');
+  assert.equal(find('bar')[0].props.style.minHeight, '50px');
+  assert(nodes(find('symbol')[0]).some(n => n.props.style?.marginTop === '2px'));
   assert.equal(find('panel').length, 1);
   assert(visible().some(n => n.type === 'input'));
   nodes(root).find(n => n.type === 'input').props.onInput({ detail: { value: 'ucs-page-tabbar' } }); await r.flush();
   assert.equal(visible().filter(n => n.props.class === 'demo-row').length, 1);
   tap(1); await r.flush(); assert.equal(home.current, 'demo');
   assert(visible().some(n => n.type === 'button'));
-  visible().find(n => n.type === 'button').props.onClick({}); await r.flush(); assert.equal(find('badge').length, 1);
+  visible().find(n => n.type === 'button').props.onClick({}); await r.flush(); assert.equal(markers('label').length, 1);
   const buttons = visible().filter(n => n.type === 'button');
-  buttons[3].props.onClick({}); await r.flush(); assert.equal(find('dot').length, 0);
-  buttons[2].props.onClick({}); await r.flush(); assert.equal(find('dot').length, 1);
-  buttons[3].props.onClick({}); await r.flush(); assert.equal(find('dot').length, 0);
+  buttons[3].props.onClick({}); await r.flush(); assert.equal(markers('dot').length, 0);
+  buttons[2].props.onClick({}); await r.flush(); assert.equal(markers('dot').length, 1);
+  buttons[3].props.onClick({}); await r.flush(); assert.equal(markers('dot').length, 0);
   visible().filter(n => n.type === 'button')[1].props.onClick({}); await r.flush();
   assert.equal(home.confirmTheme, true);
   tap(2); await r.flush(); assert.equal(home.current, 'demo');
@@ -116,6 +130,7 @@ const { runtime, renderer } = require('./helpers/runtime.cjs');
   assert(visible().some(n => n.props.class === 'ucs-progress ucs-progress--line'));
   const core = await r.importFile(path.resolve(__dirname, '../core/config.js'));
   assert.equal(core.getThemeMode(), 'dark'); assert.equal(core.getConfig().typographyOffset, 4);
+  assert.equal(labelHeight(), '24px');
   tap(0); await r.flush(); assert.equal(visible().find(n => n.type === 'input').props.value, 'ucs-page-tabbar');
   assert.equal(find('panel').length, 3); demo.unmount();
   console.log('PASS page-tabbar and index demo');

@@ -81,6 +81,10 @@ type TabbarSlots = {
   overlay: Empty
 }
 export interface UcsComponents {
+  'ucs-badge': Contract<Background & {
+    value?: string | number; dot?: boolean; max?: number; showZero?: boolean
+    color?: ThemeColorValue; fontSize?: number; dotSize?: number; offsetX?: number; offsetY?: number
+  }, Empty, { default: Empty }>
   'ucs-page-tabbar': Contract<Background & {
     modelValue?: string; list?: readonly UcsPageTabbarItem[]
     activeColor?: ThemeColorValue; inactiveColor?: ThemeColorValue

@@ -1,5 +1,5 @@
 import { computed, unref } from 'vue'
-import { getFontSize, getThemeColor } from '../core/config.js'
+import { getFontSize, getLineHeight, getThemeColor } from '../core/config.js'
 
 /**
  * 为原生 input、textarea 提供响应式主题和排版样式，不管理输入值、事件、焦点或尺寸。
@@ -19,10 +19,9 @@ export function useInputStyle(options = {}) {
   const baseSize = computed(() => Number.isFinite(config.value.size) && config.value.size > 0 ? config.value.size : 14)
   const fontSize = computed(() => getFontSize(baseSize.value))
   const inputStyle = computed(() => {
-    const line = config.value.lineHeight
     return {
       fontSize: `${fontSize.value}px`,
-      lineHeight: `${(Number.isFinite(line) && line > 0 ? line / baseSize.value : 1.5) * fontSize.value}px`,
+      lineHeight: `${getLineHeight(baseSize.value, config.value.lineHeight)}px`,
       color: getThemeColor(config.value.color ?? ['gray-12', 'gray-10'])
     }
   })

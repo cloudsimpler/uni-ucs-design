@@ -28,6 +28,10 @@ const { baseParse } = require('@vue/compiler-dom');
   function load(file) {
     if (cache.has(file)) return cache.get(file);
     let source = fs.readFileSync(file, 'utf8');
+    if (source.includes('<!-- #if')) {
+      const { preprocess } = require('@dcloudio/uni-cli-shared/lib/preprocess');
+      source = preprocess(source, { H5: true, WEB: true }, { type: 'html' });
+    }
     if (file.endsWith('.vue')) {
       const { descriptor, errors } = parse(source, { filename: file });
       assert.deepEqual(errors, []);

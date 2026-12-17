@@ -12,16 +12,14 @@
       <view class="ucs-page-tabbar__bar" :style="{ minHeight: height + 'px' }">
         <view v-for="(item, index) in items" :key="item.value" class="ucs-page-tabbar__item" @tap="select(item)">
           <slot name="item" :item="item" :index="index" :active="item.value === current" :color="colorOf(item)">
-            <view class="ucs-page-tabbar__symbol" :flatten="false">
-              <ucs-icon v-if="iconOf(item)" :name="iconOf(item)" :size="iconSize" :base-font-size="iconSize" :color="colorOf(item)" />
-              <view v-if="item.label" :style="{ marginTop: iconOf(item) ? '4px' : '0px' }">
-                <ucs-text :text="item.label" :size="fontSize" :line-height="fontSize * 1.25" :color="colorOf(item)" :wrap="false" />
+            <ucs-badge :value="item.badge" :dot="item.dot" :offset-y="10">
+              <view class="ucs-page-tabbar__symbol">
+                <ucs-icon v-if="iconOf(item)" :name="iconOf(item)" :size="iconSize" :base-font-size="iconSize" :color="colorOf(item)" />
+                <view v-if="item.label" :style="{ marginTop: iconOf(item) ? '2px' : '0px' }">
+                  <ucs-text :text="item.label" :size="fontSize" :color="colorOf(item)" :wrap="false" />
+                </view>
               </view>
-              <view v-if="hasBadge(item)" class="ucs-page-tabbar__badge" :style="{ backgroundColor: danger }">
-                <ucs-text :text="item.badge" :size="10" :line-height="14" color="#FFFFFF" />
-              </view>
-              <view v-else-if="item.dot" class="ucs-page-tabbar__dot" :style="{ backgroundColor: danger }" />
-            </view>
+            </ucs-badge>
           </slot>
         </view>
       </view>
@@ -44,7 +42,7 @@
    * @property {string|string[]} [inactiveColor] 未选中颜色。
    * @property {string|string[]} [backgroundColor] 导航与安全区域背景。
    * @property {number} [iconSize=24] 图标基础尺寸。
-   * @property {number} [fontSize=12] 文字基础字号。
+   * @property {number} [fontSize=12] 文字基础字号。导航标签沿用 ucs-text 默认行高。
    * @property {number} [barHeight=50] 导航最小高度，不含安全区。
    * @property {boolean} [border=true] 顶部分隔线。
    * @property {boolean} [safeAreaInsetBottom=true] 底部安全区。
@@ -150,7 +148,6 @@
   const iconSize = computed(() => positive(props.iconSize, 24))
   const fontSize = computed(() => positive(props.fontSize, 12))
   const height = computed(() => positive(props.barHeight, 50))
-  const danger = computed(() => getThemeColor('danger-6'))
   const footerStyle = computed(() => ({
     backgroundColor: getThemeColor(props.backgroundColor),
     borderTopWidth: props.border ? '0.5px' : '0px',
@@ -160,7 +157,6 @@
     return getThemeColor(item.value === current.value ? props.activeColor : props.inactiveColor)
   }
   function iconOf(item) { return item.value === current.value && item.activeIcon ? item.activeIcon : item.icon }
-  function hasBadge(item) { return (Number.isFinite(item.badge) && item.badge !== 0) || (typeof item.badge === 'string' && !!item.badge.trim()) }
 </script>
 
 <style>
@@ -168,8 +164,6 @@
   .ucs-page-tabbar__content { display: flex; position: relative; flex-direction: column; flex: 1; min-height: 0; overflow: hidden; }
   .ucs-page-tabbar__footer { display: flex; flex-direction: column; flex-shrink: 0; border-top-style: solid; }
   .ucs-page-tabbar__bar { display: flex; flex-direction: row; }
-  .ucs-page-tabbar__item { display: flex; flex: 1; min-width: 0; flex-direction: column; align-items: center; justify-content: center; padding: 4px 0; }
-  .ucs-page-tabbar__symbol { display: flex; position: relative; flex-direction: column; align-items: center; min-width: 0; flex-shrink: 1; overflow: visible; }
-  .ucs-page-tabbar__badge { position: absolute; top: 0; left: 75%; min-width: 14px; box-sizing: border-box; padding: 0 4px; border-radius: 20px; display: flex; align-items: center; justify-content: center; }
-  .ucs-page-tabbar__dot { position: absolute; top: 0; right: -5px; width: 7px; height: 7px; border-radius: 4px; }
+  .ucs-page-tabbar__item { display: flex; flex: 1; min-width: 0; flex-direction: column; align-items: center; justify-content: center; }
+  .ucs-page-tabbar__symbol { display: flex; position: relative; flex-direction: column; align-items: center; min-width: 0; flex-shrink: 1; padding: 3px 0; overflow: visible; }
 </style>

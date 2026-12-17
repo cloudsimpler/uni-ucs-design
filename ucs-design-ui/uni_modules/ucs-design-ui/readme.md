@@ -22,6 +22,8 @@ TypeScript 颜色声明统一使用公开入口导出的 `ThemeColorValue`，组
 
 正文与输入默认 14px，普通按钮正文 16px；图标、圆环使用 size 和 scaleWithFont 约定。圆角、间距及反馈尺寸按组件角色保留，不强行统一数值。
 
+普通文本沿用 ucs-text 默认行高，容器用 getLineHeight(size) 计算对应高度。需要紧凑排版时，文字与容器使用同一基础行高，并在组件中注明原因。mini 按钮基础行高为 20px，字体图标行高等于图标尺寸。
+
 ## 组件类型
 
 组件仍由 uni_modules 自动导入。TypeScript 可以按组件名取得属性、事件参数、作用域插槽参数和公开 ref 方法。事件表以 JS 事件名为键，无参数事件对应 void。实例类型只包含组件主动公开的方法。
@@ -1032,7 +1034,7 @@ const tabs = [
 
 - value 为唯一非空插槽名，推荐小写短横线。重复值仅保留第一项，跳过 panel、item、overlay 及 Vue 内部保留名称。icon 和 activeIcon 支持 ucs-icon 图标名或图片路径，图片需自行提供选中色。非空角标优先于 dot。数字 0 隐藏角标，字符串 '0' 仍显示。
 - 请绑定 v-model。选项不存在时回退第一项。列表为空时同步为空字符串并隐藏导航。选项首次访问挂载，按 value 保留至移除或父组件卸载。隐藏不会暂停任务，请使用作用域参数 active 管理任务和局部浮层。
-- 跨端推荐使用 #panel，按 item.value 分支，提供 item、index、active。未提供 #panel 时回退到与 value 同名的动态插槽。HBuilderX 5.38 Alpha 的 Android Vapor 字节码模式下实测动态名称可能导致空白，请使用 #panel。#item 额外提供 color，完全替换默认图文和角标。#overlay 位于面板之外，适合共享提示和对话框。
+- 跨端推荐使用 #panel，按 item.value 分支，提供 item、index、active。未提供 #panel 时回退到与 value 同名的动态插槽。HBuilderX 5.38 Alpha 的 Android Vapor 字节码模式下实测动态名称可能导致空白，请使用 #panel。默认导航内容上下各留 3px，图文间距 2px，标签沿用默认行高。#item 额外提供 color，完全替换默认图文和角标，自定义内容自行控制留白。#overlay 位于面板之外，适合共享提示和对话框。
 - 点击其他选项时先执行 beforeChange，可返回 Promise。等待期间忽略重复点击，返回 false 或抛错取消，异常写入控制台。通过后依次发出 update:modelValue、change。点击当前项发出 reselect。程序修改绑定值不触发拦截和 change。
 - 可通过 activeColor、inactiveColor、backgroundColor、iconSize、fontSize、barHeight、border、safeAreaInsetBottom 调整样式。完整示例见 pages/index/index.uvue。
 
@@ -1055,3 +1057,21 @@ setDot('news', false)
 ```
 
 三个方法成功返回 true，目标不存在或参数无效返回 false。setDot 省略第二个参数时开启红点。数字 0 和空白字符串隐藏角标，字符串 '0' 正常显示。自定义 #item 时请自行渲染 item.badge 和 item.dot。
+
+## ucs-badge
+
+有默认插槽时，角标中心定位在内容容器右上角。无插槽时独立显示，隐藏时不保留占位。包裹模式下父容器应为角标留出空间，避免设置 overflow: hidden 裁剪。角标本身不拦截点击。Android Vapor 下如果角标紧贴父容器边界，可在外层 view 设置 :flatten="false" 和 overflow: visible，或通过内边距为角标预留空间。
+
+```vue
+<ucs-badge :value="120" :max="99" />
+<ucs-badge value="NEW" background-color="success-6" />
+<ucs-badge :value="unread" :dot="hasNotice" :offset-x="2" :offset-y="4">
+  <ucs-text text="消息" />
+</ucs-badge>
+```
+
+- value 支持数字和字符串。数字 0 默认隐藏，可用 show-zero 显示。字符串去掉首尾空白，'0' 保留。max 默认 0，不限制数值。传正数时仅将超过上限的数字显示为上限加号。
+- 有效内容优先，内容为空且 dot 为 true 时显示红点。隐藏和显示角标不会销毁插槽内容。
+- color 默认 #FFFFFF，background-color 默认 danger-6，均支持明暗颜色数组。font-size 默认 10px，跟随全局字号，角标最小直径 16px。dot-size 默认 7px，不随字号缩放。
+- offset-x、offset-y 仅对包裹模式生效，默认 0，正值分别向右和向下偏移，单位 px。
+- ucs-page-tabbar 的默认选项直接复用此组件，不设置数字上限。自定义 #item 时可自行传入 max。
