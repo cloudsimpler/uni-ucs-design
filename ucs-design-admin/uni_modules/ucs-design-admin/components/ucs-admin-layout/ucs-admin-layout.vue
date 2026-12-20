@@ -59,6 +59,7 @@
 <script setup>
 import { PAGE_SIZE, PAGE_SIZES, PAGER_COUNT } from '../../common/pagination.js';
 import '../../common/styles/variables.css';
+import '../../common/styles/scrollbar.css';
 import '../../common/styles/table.css';
 import { ElButton, ElPagination, ElResult, ElSkeleton } from 'element-plus';
 import UcsAdminDelegation from '../ucs-admin-delegation/ucs-admin-delegation.vue';

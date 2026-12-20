@@ -7,9 +7,11 @@
 		append-to-body
 		class="admin-form-dialog admin-picker-dialog"
 		:close-on-click-modal="false"
+		:show-close="!saving"
+		:close-on-press-escape="!saving"
 		@update:model-value="emit('update:modelValue', $event)"
 	>
-		<div class="picker-search">
+		<div class="picker-search" :inert="saving">
 			<el-input
 				v-model="keyword"
 				:prefix-icon="Search"
@@ -34,7 +36,7 @@
 					:page-sizes="PAGE_SIZES"
 					:pager-count="PAGER_COUNT"
 					:total="total"
-					:disabled="loading"
+					:disabled="loading || saving"
 					layout="total, sizes, prev, pager, next"
 					@update:current-page="emit('update:page', $event)"
 					@update:page-size="emit('update:pageSize', $event)"
@@ -42,8 +44,8 @@
 				<slot v-else name="summary" />
 			</div>
 			<div class="picker-actions">
-				<el-button @click="emit('update:modelValue', false)">取消</el-button>
-				<el-button type="primary" :disabled="loading || confirmDisabled" @click="emit('confirm')">确认选择</el-button>
+				<el-button :disabled="saving" @click="emit('update:modelValue', false)">取消</el-button>
+				<el-button type="primary" :loading="saving" :disabled="loading || confirmDisabled" @click="emit('confirm')">确认选择</el-button>
 			</div>
 		</template>
 	</el-dialog>
@@ -66,6 +68,7 @@ const props = defineProps({
 	width: { type: String, default: '760px' },
 	placeholder: String,
 	loading: Boolean,
+	saving: Boolean,
 	confirmDisabled: Boolean,
 	page: Number,
 	pageSize: Number,

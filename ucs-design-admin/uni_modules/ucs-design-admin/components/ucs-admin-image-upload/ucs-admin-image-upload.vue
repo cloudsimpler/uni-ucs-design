@@ -1,40 +1,48 @@
 <template>
 	<div class="image-upload-field">
-		<div class="image-upload-card" :class="{ 'has-image': modelValue, 'show-remove': showRemove, 'is-disabled': uploadDisabled }"
-			:aria-busy="uploading" @pointerenter="onPointerEnter" @pointerleave="showRemove = false">
-			<el-upload ref="uploadRef" class="image-picker" :accept="acceptedImageTypes.join(',')" :limit="1"
-				:show-file-list="false" :disabled="uploadDisabled" :before-upload="beforeUpload"
-				:http-request="upload" :on-success="clearFiles" :on-error="uploadFailed">
-				<template v-if="modelValue">
-					<span class="visually-hidden">上传新的{{ label }}</span>
-					<el-image v-if="previewUrl" :src="previewUrl" alt="" :fit="fit" class="preview-image">
-						<template #placeholder><span class="preview-state">加载中</span></template>
-						<template #error><span class="preview-state">预览不可用</span></template>
-					</el-image>
-					<span v-else class="preview-state">{{ previewUrl === undefined ? '加载中' : '预览不可用' }}</span>
-				</template>
-				<span v-else class="picker-label">
-					<el-icon aria-hidden="true"><Plus /></el-icon>
-					<span>上传{{ label }}</span>
-				</span>
-			</el-upload>
+		<div class="image-upload-card" :style="cardStyle" :class="{ 'has-image': modelValue, 'is-disabled': uploadDisabled }"
+			:aria-busy="uploading">
+			<el-image v-if="modelValue && previewUrl" :src="previewUrl" :alt="label" :fit="fit" class="preview-image">
+				<template #placeholder><span class="preview-state">加载中</span></template>
+				<template #error><span class="preview-state">预览不可用</span></template>
+			</el-image>
+			<span v-else-if="modelValue" class="preview-state">{{ previewUrl === undefined ? '加载中' : '预览不可用' }}</span>
+			<div class="image-controls">
+				<button v-if="modelValue && previewUrl && !uploading" type="button" class="image-action"
+					:aria-label="'预览' + label" title="预览图片" @click="viewerVisible = true">
+					<el-icon aria-hidden="true"><ZoomIn /></el-icon>
+				</button>
+				<el-upload v-show="!modelValue || !uploadDisabled" ref="uploadRef" class="image-picker"
+					:accept="acceptedImageTypes.join(',')" :limit="1" :show-file-list="false" :disabled="uploadDisabled"
+					:before-upload="beforeUpload" :http-request="upload" :on-success="clearFiles" :on-error="uploadFailed">
+					<span v-if="modelValue" class="image-action" title="更换图片">
+						<span class="visually-hidden">更换{{ label }}</span>
+						<el-icon aria-hidden="true"><Edit /></el-icon>
+					</span>
+					<span v-else class="picker-label">
+						<el-icon aria-hidden="true"><Plus /></el-icon>
+						<span>上传{{ label }}</span>
+					</span>
+				</el-upload>
+				<button v-if="modelValue && !uploadDisabled" type="button" class="image-action remove-image"
+					:aria-label="'删除' + label" title="删除图片" @click="remove">
+					<el-icon aria-hidden="true"><Delete /></el-icon>
+				</button>
+			</div>
 			<div v-if="uploading" class="upload-progress" role="status">
 				<el-icon class="is-loading" aria-hidden="true"><Loading /></el-icon>
 				<span class="visually-hidden">上传中</span>
 			</div>
-			<button v-if="modelValue && !uploading" class="remove-image" type="button" :aria-label="`移除${label}`"
-				:title="`移除${label}`" :disabled="disabled" @click="remove">
-				<el-icon aria-hidden="true"><Delete /></el-icon>
-			</button>
 		</div>
+		<el-image-viewer v-if="viewerVisible && previewUrl" :url-list="[previewUrl]" teleported @close="viewerVisible = false" />
 		<span class="image-upload-hint">支持 JPG、PNG、WebP{{ maxSizeMb == null ? '。' : `，最大 ${maxSizeMb} MB。` }}</span>
 	</div>
 </template>
 
 <script setup>
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
-import { ElIcon, ElImage, ElUpload } from 'element-plus';
-import { Delete, Loading, Plus } from '@element-plus/icons-vue';
+import { ElIcon, ElImage, ElImageViewer, ElUpload } from 'element-plus';
+import { Delete, Edit, Loading, Plus, ZoomIn } from '@element-plus/icons-vue';
 import 'element-plus/es/components/icon/style/css.mjs';
 import 'element-plus/es/components/image/style/css.mjs';
 import 'element-plus/es/components/upload/style/css.mjs';
@@ -45,6 +53,8 @@ const props = defineProps({
 	modelValue: { type: String, default: '' },
 	label: { type: String, default: '图片' },
 	directory: { type: String, required: true },
+	width: { type: [Number, String], default: 112 },
+	aspectRatio: { type: [Number, String], default: 1 },
 	maxSizeMb: { type: Number, default: 2 },
 	fit: { type: String, default: 'contain' },
 	initialPreview: { type: String, default: '' },
@@ -52,6 +62,11 @@ const props = defineProps({
 });
 const emit = defineEmits(['update:modelValue', 'uploading-change', 'error']);
 const acceptedImageTypes = ['image/jpeg', 'image/png', 'image/webp'];
+const viewerVisible = ref(false);
+const cardStyle = computed(() => ({
+	width: /^\d+(\.\d+)?$/.test(props.width) ? props.width + 'px' : props.width,
+	aspectRatio: String(props.aspectRatio)
+}));
 const uploadRef = ref();
 const preview = shallowRef(props.modelValue && props.initialPreview
 	? { file: props.modelValue, url: props.initialPreview }
@@ -59,11 +74,11 @@ const preview = shallowRef(props.modelValue && props.initialPreview
 const previewUrl = computed(() => preview.value?.file === props.modelValue ? preview.value?.url : undefined);
 const uploading = ref(false);
 const uploadDisabled = computed(() => props.disabled || uploading.value);
-const showRemove = ref(false);
 let modelRevision = 0;
 let disposed = false;
 
 watch(() => props.modelValue, async (file, _previous, onCleanup) => {
+	viewerVisible.value = false;
 	modelRevision++;
 	if (file === preview.value?.file) return;
 	preview.value = null;
@@ -73,10 +88,6 @@ watch(() => props.modelValue, async (file, _previous, onCleanup) => {
 	const urls = await resolveFileUrls([file], uniCloud);
 	if (active) preview.value = { file, url: urls.get(file) || '' };
 }, { immediate: true, flush: 'sync' });
-
-function onPointerEnter(event) {
-	if (!uploadDisabled.value && event.pointerType !== 'touch') showRemove.value = true;
-}
 
 function beforeUpload(file) {
 	if (uploadDisabled.value) return false;
@@ -93,7 +104,6 @@ function beforeUpload(file) {
 async function upload({ file, onProgress }) {
 	const filePath = URL.createObjectURL(file);
 	const revision = modelRevision;
-	showRemove.value = false;
 	uploading.value = true;
 	emit('uploading-change', true);
 	try {
@@ -149,8 +159,7 @@ onBeforeUnmount(() => {
 }
 .image-upload-card {
 	position: relative;
-	width: 112px;
-	aspect-ratio: 1;
+	max-width: 100%;
 	box-sizing: border-box;
 	overflow: hidden;
 	border: 1px dashed var(--el-border-color);
@@ -177,14 +186,24 @@ onBeforeUnmount(() => {
 	color: var(--el-text-color-secondary);
 	font-size: 12px;
 }
-.image-picker,
-.image-picker :deep(.el-upload) {
-	width: 100%;
-	height: 100%;
+.image-controls {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
 }
 .image-picker :deep(.el-upload) {
 	display: flex;
 	color: var(--el-text-color-secondary);
+}
+.image-upload-card:not(.has-image) .image-picker,
+.image-upload-card:not(.has-image) :deep(.el-upload) {
+	width: 100%;
+	height: 100%;
+}
+.image-upload-card:not(.has-image) :deep(.el-upload:not(.is-disabled):hover) {
+	color: var(--el-color-primary);
 }
 .picker-label {
 	display: flex;
@@ -197,59 +216,54 @@ onBeforeUnmount(() => {
 .picker-label .el-icon {
 	font-size: 22px;
 }
-.remove-image {
-	position: absolute;
-	top: 0;
-	right: 0;
-	display: grid;
-	width: 28px;
-	height: 28px;
-	margin: 0;
-	padding: 0;
-	place-items: center;
-	border: 0;
-	border-radius: 0 0 0 8px;
-	background: rgb(0 0 0 / 52%);
-	color: #fff;
-	font-size: 14px;
-	line-height: 1;
-	cursor: pointer;
+.has-image .image-controls {
+	gap: 2px;
+	background: rgb(0 0 0 / 50%);
 	opacity: 0;
 	pointer-events: none;
-	transition: opacity 150ms ease, background-color 150ms ease;
+	transition: opacity 200ms ease;
 }
-.remove-image::after {
-	border: 0;
-}
-@media (prefers-reduced-motion: reduce) {
-	.remove-image {
-		transition: none;
-	}
-}
-.show-remove .remove-image,
-.image-upload-card:has(:focus-visible) .remove-image {
+.has-image:hover .image-controls,
+.has-image:has(:focus-visible) .image-controls {
 	opacity: 1;
 	pointer-events: auto;
 }
 @media (hover: none) {
-	.remove-image {
+	.has-image .image-controls {
 		opacity: 1;
 		pointer-events: auto;
 	}
 }
-.image-upload-card:not(.has-image) .image-picker :deep(.el-upload:not(.is-disabled):hover) {
-	color: var(--el-color-primary);
+@media (prefers-reduced-motion: reduce) {
+	.has-image .image-controls { transition: none; }
 }
-.remove-image:not(:disabled):hover {
-	background: rgb(0 0 0 / 76%);
+.image-action {
+	display: grid;
+	place-items: center;
+	width: 28px;
+	height: 28px;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	border-radius: 50%;
+	background: transparent;
+	color: #fff;
+	font-size: 18px;
+	line-height: 1;
+	cursor: pointer;
 }
-.image-picker :deep(.el-upload:focus-visible),
-.remove-image:focus-visible {
+.image-action::after { border: 0; }
+.image-action:hover { background: rgb(255 255 255 / 20%); }
+.remove-image:hover { background: var(--el-color-danger); }
+.image-action:focus-visible,
+.image-picker :deep(.el-upload:focus-visible) {
 	outline: 2px solid var(--el-color-primary);
 	outline-offset: -2px;
 }
-.remove-image:disabled {
-	cursor: not-allowed;
+.has-image :deep(.el-upload:focus-visible),
+.has-image .image-action:focus-visible {
+	border-radius: 50%;
+	outline-color: #fff;
 }
 .upload-progress {
 	position: absolute;

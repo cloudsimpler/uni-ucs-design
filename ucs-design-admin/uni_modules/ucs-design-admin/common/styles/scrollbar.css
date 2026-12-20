@@ -1,0 +1,32 @@
+/* 仅处理后台原生滚动区域，保留 el-scrollbar 自身的滚动逻辑。 */
+.admin-form-dialog > .el-dialog__body,
+:where(.admin-layout, .admin-form-dialog) :where(
+	.split-aside, .split-body, .layout-pagination, .picker-summary,
+	.profile-footer, .el-result, .dict-pagination, .app-pagination,
+	.groups, .asset-scroll, .asset-pagination, .authorization-tree, .login-log-pagination
+) {
+	--admin-scroll-thumb: color-mix(in srgb, var(--el-text-color-regular) 30%, transparent);
+
+	&::-webkit-scrollbar {
+		width: 6px;
+		height: 6px;
+	}
+	&::-webkit-scrollbar-track,
+	&::-webkit-scrollbar-corner {
+		background: transparent;
+	}
+	&::-webkit-scrollbar-button {
+		display: none;
+	}
+	&::-webkit-scrollbar-thumb {
+		border-radius: 6px;
+		background: var(--admin-scroll-thumb);
+	}
+	&::-webkit-scrollbar-thumb:hover {
+		background: color-mix(in srgb, var(--el-text-color-regular) 50%, transparent);
+	}
+	@supports not selector(::-webkit-scrollbar) {
+		scrollbar-width: thin;
+		scrollbar-color: var(--admin-scroll-thumb) transparent;
+	}
+}

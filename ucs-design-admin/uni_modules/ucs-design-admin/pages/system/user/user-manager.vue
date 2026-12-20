@@ -466,9 +466,9 @@
 
 <script setup>
 import { PAGE_SIZE, PAGER_COUNT } from '../../../common/pagination.js';
-import { exitDelegation, importTenantAdmin, setDelegation, systemUserRoute } from '../../../common/tenant-session.js';
+import { exitDelegation, importTenantAdmin, setDelegation } from '../../../common/tenant-session.js';
 import { getLoginRedirectUrl } from '../../../common/login-tenant.js';
-import { allowedMenuRoutes, loadNavigation } from '../../../common/navigation.js';
+import { defaultMenuRoute } from '../../../common/navigation.js';
 import '../../../common/styles/dialog.css';
 import { ElAlert, ElAvatar, ElButton, ElCheckbox, ElCheckboxGroup, ElDialog, ElDropdown, ElDropdownItem, ElDropdownMenu, ElEmpty, ElForm, ElFormItem, ElIcon, ElImage, ElInput, ElOption, ElPagination, ElProgress, ElRadio, ElRadioButton, ElRadioGroup, ElSelect, ElTable, ElTableColumn, ElTag, ElUpload, vLoading } from 'element-plus';
 import 'element-plus/es/components/alert/style/css.mjs';
@@ -962,10 +962,7 @@ async function enterUserDelegation(row) {
 		const { userDelegationId, userDelegationToken, tokenExpired, targetUser, tenant } = await call('enterUserManagement', { uid: row._id });
 		setDelegation({ userDelegationId, userDelegationToken, tokenExpired, targetUser, tenant, parent: store.delegation });
 		try {
-			const navigation = await loadNavigation();
-			if (navigation.errCode) throw navigation;
-			const routes = allowedMenuRoutes(navigation.data, 'pages/needLogin/index/index');
-			const url = routes.includes(systemUserRoute) ? systemUserRoute : routes[0];
+			const url = await defaultMenuRoute();
 			if (!url) throw new Error('该用户没有可代管的页面');
 			await new Promise((resolve, reject) => uni.redirectTo({ url, success: resolve, fail: reject }));
 		} catch (error) {

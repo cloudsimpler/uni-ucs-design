@@ -1,5 +1,6 @@
 @import './variables.css';
 @import './table.css';
+@import './scrollbar.css';
 
 .el-dialog.admin-form-dialog {
 	display: flex;

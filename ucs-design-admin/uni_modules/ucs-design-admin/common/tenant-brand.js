@@ -2,7 +2,7 @@ import { computed, ref, watch } from 'vue';
 import manifest from '@/manifest.json';
 import { resolveFileUrl } from './storage.js';
 
-const defaultLogo = '/uni_modules/ucs-design-admin/static/logo.svg';
+export const defaultLogo = '/uni_modules/ucs-design-admin/static/logo.svg';
 
 export function useTenantBrand(getTenant) {
 	const name = computed(() => getTenant()?.system_name || manifest.name);

@@ -2,7 +2,7 @@ const { tenantBrand, readPlatformTenant } = require('./tenant-entry')
 const { randomBytes } = require('crypto')
 const { createFields, updateFields } = require('ucs-admin-common').recordMetadata
 const { PLATFORM_TENANT_ID, TENANTS, PACKAGES, platformTenant } = require('ucs-admin-common').platformTenant
-const { fail, readDoc, readByIds, enterpriseScope, tenantPackageIds } = require('ucs-admin-common').tenantScope
+const { fail, readDoc, readByIds, tenantPackageIds, enterpriseScope } = require('ucs-admin-common').tenantScope
 const { signDelegation, verifyDelegation } = require('ucs-admin-common').adminToken
 const { menus, permissions, tenantRights, packageRights } = require('./tenant-catalog')
 const { classifyPages } = require('ucs-admin-common').menuScope
@@ -20,6 +20,27 @@ function parseExpiry(date) {
   // The selected day remains usable until the next midnight in UTC+08:00.
   return midnight + 16 * 60 * 60 * 1000
 }
+function parseEnterpriseInfo(input) {
+  const info = {}
+  for (const key of ['contact_name', 'contact_phone', 'business_license', 'credit_code']) {
+    if (input[key] === undefined) continue
+    if (typeof input[key] !== 'string') invalid('企业资料格式不正确')
+    info[key] = input[key].trim()
+  }
+  if (info.contact_name?.length > 40) invalid('联系人最多输入 40 字')
+  const phone = info.contact_phone
+  if (phone && (phone.length > 32 || !/^\+?[\d() -]+(?:转\d+)?$/.test(phone) ||
+    !/^\d{6,20}$/.test(phone.replace(/\D/g, '')))) invalid('请输入有效的联系电话')
+  if (info.credit_code) {
+    if (!/^[0-9A-HJ-NPQRTUWXY]{18}$/i.test(info.credit_code)) invalid('请输入有效的 18 位统一社会信用代码')
+    info.credit_code = info.credit_code.toUpperCase()
+  }
+  const file = info.business_license
+  if (file && (file.length > 2048 || !/^(https|cloud):\/\/[^\s<>]+\/tenant-licenses\/[\w-]+\.(jpg|png|webp)$/i.test(file)))
+    invalid('请上传有效的营业执照图片')
+  return info
+}
+
 function parseBrand({ system_name, system_logo, theme_color }) {
   const brand = {}
   if (system_name !== undefined) {
@@ -69,7 +90,7 @@ async function searchTenants(db, { keyword = '', tenant_no = '', name = '', curr
   if (name.trim()) where.name = literal(name)
   if (keyword.trim()) {
     const match = literal(keyword)
-    const byKeyword = db.command.or([{ tenant_no: match }, { name: match }])
+    const byKeyword = db.command.or([{ tenant_no: match }, { name: match }, { contact_name: match }, { contact_phone: match }])
     where = Object.keys(where).length ? db.command.and([where, byKeyword]) : byKeyword
   }
 
@@ -139,6 +160,7 @@ async function updateTenant(context, { _id, expires_on, name, ...branding }, all
     return { errCode: 0, ...details, ...brand }
   }
   const tenant = await otherEnterprise(db, _id, context.adminScope.tenantId)
+  Object.assign(details, parseEnterpriseInfo(branding))
   const expiresAt = parseExpiry(expires_on)
   const brand = parseBrand(branding)
   await db.collection(TENANTS).doc(tenant._id).update({
@@ -183,7 +205,18 @@ module.exports = {
     const tenants = paged ? searchTenants(db, params)
       : list(db, TENANTS).then(data => ({ data: data.sort((a, b) => a.tenant_no.localeCompare(b.tenant_no)) }))
     const [result, platformRecord] = await Promise.all([tenants, readPlatformTenant(db)])
-    return { errCode: 0, auth, ...result, platform_theme_color: platformRecord.theme_color || '', currentTenantId: this.adminScope.tenantId }
+    const packages = await readByIds(db, PACKAGES, '_id', result.data.flatMap(tenantPackageIds))
+    const names = new Map(packages.map(item => [item._id, item.name]))
+    if (!auth.update) {
+      for (const row of result.data) {
+        delete row.business_license
+        delete row.credit_code
+      }
+    }
+    result.data = result.data.map(row => ({
+      ...row, product_package_names: tenantPackageIds(row).map(id => names.get(id) || '已失效')
+    }))
+    return { errCode: 0, auth, ...result, platform_brand: tenantBrand(platformRecord), currentTenantId: this.adminScope.tenantId }
   },
   async createTenant({ tenant_no, name, expires_on = null, ...branding } = {}) {
     const { db, actor } = await platform(this)
@@ -192,10 +225,11 @@ module.exports = {
       invalid('请输入除 00000 之外的五位数字租户号')
     const expiresAt = parseExpiry(expires_on)
     const brand = parseBrand(branding)
+    const info = parseEnterpriseInfo(branding)
     try {
       const { id } = await db.collection(TENANTS).add({
         tenant_no, name: nameOf(name), type: 'enterprise', enabled: true, product_package_ids: [],
-        ...(expiresAt === null ? {} : { expires_at: expiresAt }), ...brand, ...createFields(actor)
+        ...(expiresAt === null ? {} : { expires_at: expiresAt }), ...brand, ...info, ...createFields(actor)
       })
       return { errCode: 0, id }
     } catch (error) {
@@ -240,15 +274,12 @@ module.exports = {
     if (!Object.values(auth).some(Boolean)) fail('没有租户产品包操作权限')
     return { errCode: 0, auth, ...await searchPackages(db, params) }
   },
-  async getProductPackageOptions({ _id, keyword = '', current = 1 } = {}) {
+  async getProductPackageOptions({ _id, keyword = '', current = 1, size = 20 } = {}) {
     const { db, actor } = await platform(this)
     required(actor, tenantRights.update)
-    const tenant = await otherEnterprise(db, _id, this.adminScope.tenantId)
-    const [page, selected] = await Promise.all([
-      searchPackages(db, { keyword, current }, { _id: true, name: true }),
-      current === 1 && !keyword.trim() ? readByIds(db, PACKAGES, '_id', tenantPackageIds(tenant)) : []
-    ])
-    return { errCode: 0, ...page, selected: selected.map(({ _id, name }) => ({ _id, name })) }
+    await otherEnterprise(db, _id, this.adminScope.tenantId)
+    const page = await searchPackages(db, { keyword, current, size }, { _id: true, name: true, remark: true })
+    return { errCode: 0, ...page }
   },
   async getProductPackageAuthorization() {
     const { db, actor } = await platform(this)

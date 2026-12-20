@@ -634,6 +634,7 @@ test('签名权限按租户隔离，新的签发读取最新的产品包', async
   const page = await run('listTenants', 'root', { tenant_no: '0000', name: '企业', current: 2, size: 1 })
   assert.deepEqual(page.pagination, { current: 2, size: 1, count: 2 })
   assert.deepEqual(page.data.map(row => row._id), [b])
+  assert.deepEqual(page.data[0].product_package_names, [])
   const numberMatch = await run('listTenants', 'root', { keyword: '00002' })
   const nameMatch = await run('listTenants', 'root', { keyword: '企业乙' })
   assert.deepEqual(numberMatch.data.map(row => row._id), [b])
@@ -641,8 +642,35 @@ test('签名权限按租户隔离，新的签发读取最新的产品包', async
   const noMatch = await run('listTenants', 'root', { name: '.*', size: 1 })
   assert.deepEqual(noMatch.pagination, { current: 1, size: 1, count: 0 })
   await assert.rejects(run('createTenant', 'operator', { tenant_no: '00003', name: '企业丙' }), { errCode: 'TENANT_ACCESS_FORBIDDEN' })
+  await t.test('企业资料新增、查询、更新及清空', async () => {
+    const info = {
+      contact_name: '测试联系人', contact_phone: '010-12345678',
+      business_license: 'cloud://test/tenant-licenses/license.png', credit_code: '91350100M000100Y43'
+    }
+    const { id } = await run('createTenant', 'root', { tenant_no: '87878', name: '资料验证', ...info })
+    const lookup = async keyword => (await run('listTenants', 'root', { keyword })).data[0]
+    assert.equal((await lookup(info.contact_phone)).business_license, info.business_license)
+    assert.equal((await lookup(info.contact_name)).credit_code, info.credit_code)
+    const login = await getLoginTenantInfo(db, '87878')
+    for (const key of Object.keys(info)) assert.equal(Object.hasOwn(login, key), false)
+    for (const patch of [{ credit_code: '123' }, { contact_phone: 'abc' }, { business_license: 'data:text/plain,abc' }]) {
+      await assert.rejects(run('updateTenant', 'root', { _id: id, expires_on: null, ...patch }), { errCode: 'TENANT_INVALID' })
+    }
+    await run('updateTenant', 'root', { _id: id, expires_on: null, contact_name: '新联系人', contact_phone: '', business_license: '', credit_code: '' })
+    const updated = await lookup('新联系人')
+    assert.equal(updated._id, id)
+    assert.equal(updated.business_license + updated.contact_phone + updated.credit_code, '')
+    await db.collection('ucsdb-tenants').doc(id).remove()
+  })
+  const packageOptions = await run('getProductPackageOptions', 'root', { _id: a, current: 2, size: 1 })
+  assert.equal(packageOptions.pagination.current, 2)
+  assert.equal(packageOptions.data.length, 1)
+  const filteredOptions = await run('getProductPackageOptions', 'root', { _id: a, keyword: '增值包' })
+  assert.deepEqual(filteredOptions.data.map(item => item._id), [addOn])
   for (const _id of [a, b]) await run('assignTenantPackage', 'root', { _id, product_package_ids: [pkg] })
   await run('assignTenantPackage', 'root', { _id: a, product_package_ids: [pkg, addOn, addOn] })
+  const assigned = await run('listTenants', 'root', { keyword: '00001' })
+  assert.deepEqual(assigned.data[0].product_package_names, [byPackageId.data[0].name, '增值包'])
   assert.deepEqual((await db.collection('ucsdb-tenants').doc(a).get()).data[0].product_package_ids, [pkg, addOn])
   await assert.rejects(run('deleteProductPackage', 'root', { _id: addOn }), { errCode: 'PRODUCT_PACKAGE_IN_USE' })
   const { id: unusedPackage } = await run('saveProductPackage', 'root', { name: '待删除产品包' })
@@ -982,7 +1010,7 @@ test('签名权限按租户隔离，新的签发读取最新的产品包', async
   assert.equal(platformContext.tenant.name, '运营平台')
   assert.equal(platformContext.tenant.theme_color, platformBrand.theme_color)
   assert.equal(platformContext.tenant.system_logo, platformBrand.system_logo)
-  assert.equal((await run('listTenants', 'root', { keyword: '00019' })).platform_theme_color, platformBrand.theme_color)
+  assert.deepEqual((await run('listTenants', 'root', { keyword: '00019' })).platform_brand, platformBrand)
   assert.equal((await db.collection('ucsdb-tenants').doc('00000').get()).data[0].enabled, true)
   const { id: inheritingTenant } = await run('createTenant', 'root', { tenant_no: '00029', name: '继承平台品牌' })
   assert.equal((await getLoginTenantInfo(db, '00029')).theme_color, platformBrand.theme_color)

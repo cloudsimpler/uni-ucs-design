@@ -31,7 +31,7 @@
 </template>
 
 <script setup>
-import pagesJson from '/pages.json';
+import { loginEntryRoute } from '../../common/navigation.js';
 import store from '../../common/store.js';
 import AccountLogin from './account-login.vue';
 import { computed, ref } from 'vue';
@@ -46,7 +46,7 @@ const workspaceArtLoaded = ref(false);
 const tenantReady = computed(() => routeOptions.value !== null && loginTenant.value !== undefined);
 const { name: brandName, logo: brandLogo, logoLoading: brandLogoLoading, resetLogo } = useTenantBrand(() => loginTenant.value);
 useTenantTheme(() => !store.isLogin && tenantReady.value ? (loginTenant.value?.theme_color || '') : undefined);
-onLoad((options = {}) => {
+onLoad(async (options = {}) => {
   // uniIdRouter may open the login page directly when a local token has expired.
   const expires = Number(uni.getStorageSync('uni_id_token_expired'));
   const fromExpiredSession = options.uniIdRedirectUrl && expires > 0 && expires <= Date.now();
@@ -54,7 +54,8 @@ onLoad((options = {}) => {
   if (options.desktop === '1' && tenantNo && tenantNo === getLoginTenantNo() &&
       expires > Date.now() && uni.getStorageSync('uni_id_token') && !options.uniIdRedirectUrl) {
     store.isLogin = true;
-    uni.redirectTo({ url: '/' + pagesJson.pages[0].path });
+    const url = await loginEntryRoute();
+    if (url && store.isLogin) uni.redirectTo({ url });
     return;
   }
   store.isLogin = false;

@@ -1,3 +1,4 @@
+import pagesJson from '@/pages.json';
 import store from './store.js';
 import { withSessionHandling } from './session-errors.js';
 import { importTenantAdmin } from './tenant-session.js';
@@ -52,4 +53,23 @@ export function normalizeMenuRoute(url = '', home = '') {
 export function allowedMenuRoutes(tree, home) {
 	return tree.flatMap(item => item.menu_type === 1 && item.url
 		? [normalizeMenuRoute(item.url, home)] : allowedMenuRoutes(item.children || [], home));
+}
+
+export async function defaultMenuRoute() {
+	const { data } = await loadNavigation();
+	const home = normalizeMenuRoute(pagesJson.pages[0].path);
+	const routes = allowedMenuRoutes(data, home);
+	return routes.includes(home) ? home : routes[0];
+}
+
+// 登录后菜单为空或请求失败时，由首页布局展示无权限或重试入口。
+export async function loginEntryRoute() {
+	try {
+		const url = await defaultMenuRoute();
+		if (url) return url;
+	} catch (error) {
+		if (!store.isLogin) return;
+		console.error('加载登录菜单失败', error);
+	}
+	return normalizeMenuRoute(pagesJson.pages[0].path);
 }

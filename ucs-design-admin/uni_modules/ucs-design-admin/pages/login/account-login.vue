@@ -66,6 +66,7 @@ import 'element-plus/es/components/message/style/css.mjs';
 	const uniIdCo = uniCloud.importObject("uni-id-co", {
 		customUI: true
 	});
+	import { loginEntryRoute } from '../../common/navigation.js';
 	import pagesJson from "/pages.json";
 	import RegisteredAdmin from "./registered-admin.vue"
 	import AccountContact from './account-contact.vue';
@@ -97,14 +98,16 @@ import 'element-plus/es/components/message/style/css.mjs';
     const loginBusy = computed(() => isSubmitting.value || contactBusy.value);
     const formRef = ref(null);
 	const contactRef = ref(null);
-	const finishLogin = (result) => {
+	const finishLogin = async (result) => {
 		rememberLoginTenant(result.tenant_no);
 		if (loginBrand?.tenant_no === result.tenant_no) holdLoginTenantTheme(loginBrand?.theme_color);
         setDelegation(null);
         navigating.value = true;
 		store.isLogin = true;
+		const url = uniIdRedirectUrl.value || await loginEntryRoute();
+		if (!url || !store.isLogin) { navigating.value = false; return; }
 		uni.redirectTo({
-            url: uniIdRedirectUrl.value || `/${pagesJson.pages[0].path}`,
+            url,
             success: () => { ElMessage.success('登录成功'); },
             fail: () => {
                 store.isLogin = false;

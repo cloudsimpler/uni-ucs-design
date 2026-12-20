@@ -25,6 +25,26 @@
       "description": "租户名称",
       "bsonType": "string"
     },
+    "contact_name": {
+      "description": "联系人",
+      "bsonType": "string",
+      "maxLength": 40
+    },
+    "contact_phone": {
+      "description": "联系电话",
+      "bsonType": "string",
+      "maxLength": 32
+    },
+    "business_license": {
+      "description": "营业执照图片文件 ID",
+      "bsonType": "string",
+      "maxLength": 2048
+    },
+    "credit_code": {
+      "description": "统一社会信用代码",
+      "bsonType": "string",
+      "maxLength": 18
+    },
     "system_name": {
       "description": "租户系统名称，留空时使用平台默认名称",
       "bsonType": "string"
