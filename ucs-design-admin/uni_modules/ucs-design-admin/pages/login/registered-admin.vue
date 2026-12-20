@@ -10,6 +10,9 @@
 				:rules="[{required:true,message:'密码不能为空'},{min:6,message:'密码最少为六位字符'}]">
 				<el-input type="password" show-password v-model="form.password" :prefix-icon="Lock" placeholder="请输入管理员密码" autocomplete="new-password" />
 			</el-form-item>
+			<el-form-item label="租户号">
+				<el-input model-value="00000" :prefix-icon="OfficeBuilding" disabled />
+			</el-form-item>
 			<el-button class="auth-dialog-primary" native-type="submit" type="primary" :loading="submitting">{{ submitting ? '注册中…' : '确认注册' }}</el-button>
 		</el-form>
 	</el-dialog>
@@ -17,7 +20,7 @@
 
 <script setup>
 import { ElButton, ElDialog, ElForm, ElFormItem, ElInput } from 'element-plus';
-import { Lock, User } from '@element-plus/icons-vue';
+import { Lock, OfficeBuilding, User } from '@element-plus/icons-vue';
 import 'element-plus/es/components/button/style/css.mjs';
 import 'element-plus/es/components/dialog/style/css.mjs';
 import 'element-plus/es/components/form/style/css.mjs';
