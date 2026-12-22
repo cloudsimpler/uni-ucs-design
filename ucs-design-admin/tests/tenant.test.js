@@ -634,7 +634,7 @@ test('签名权限按租户隔离，新的签发读取最新的产品包', async
   const page = await run('listTenants', 'root', { tenant_no: '0000', name: '企业', current: 2, size: 1 })
   assert.deepEqual(page.pagination, { current: 2, size: 1, count: 2 })
   assert.deepEqual(page.data.map(row => row._id), [b])
-  assert.deepEqual(page.data[0].product_package_names, [])
+  assert.equal(Object.hasOwn(page.data[0], 'product_package_names'), false)
   const numberMatch = await run('listTenants', 'root', { keyword: '00002' })
   const nameMatch = await run('listTenants', 'root', { keyword: '企业乙' })
   assert.deepEqual(numberMatch.data.map(row => row._id), [b])
@@ -667,16 +667,19 @@ test('签名权限按租户隔离，新的签发读取最新的产品包', async
   assert.equal(packageOptions.data.length, 1)
   const filteredOptions = await run('getProductPackageOptions', 'root', { _id: a, keyword: '增值包' })
   assert.deepEqual(filteredOptions.data.map(item => item._id), [addOn])
-  for (const _id of [a, b]) await run('assignTenantPackage', 'root', { _id, product_package_ids: [pkg] })
-  await run('assignTenantPackage', 'root', { _id: a, product_package_ids: [pkg, addOn, addOn] })
+  for (const _id of [a, b]) await run('addTenantPackages', 'root', { _id, product_package_ids: [pkg] })
+  const addedPackages = await run('addTenantPackages', 'root', { _id: a, product_package_ids: [pkg, addOn, addOn] })
+  assert.deepEqual(addedPackages.product_package_ids, [pkg, addOn])
+  await assert.rejects(run('addTenantPackages', 'root', { _id: a, product_package_ids: [] }), { errCode: 'TENANT_INVALID' })
+  await assert.rejects(run('removeTenantPackage', 'root', { _id: a }), { errCode: 'TENANT_INVALID' })
   const assigned = await run('listTenants', 'root', { keyword: '00001' })
-  assert.deepEqual(assigned.data[0].product_package_names, [byPackageId.data[0].name, '增值包'])
+  assert.deepEqual(assigned.data[0].product_package_ids, [pkg, addOn])
   assert.deepEqual((await db.collection('ucsdb-tenants').doc(a).get()).data[0].product_package_ids, [pkg, addOn])
   await assert.rejects(run('deleteProductPackage', 'root', { _id: addOn }), { errCode: 'PRODUCT_PACKAGE_IN_USE' })
   const { id: unusedPackage } = await run('saveProductPackage', 'root', { name: '待删除产品包' })
   await run('deleteProductPackage', 'root', { _id: unusedPackage })
   assert.equal((await db.collection('ucsdb-product-packages').doc(unusedPackage).get()).data.length, 0)
-  await assert.rejects(run('assignTenantPackage', 'root', { _id: b, product_package_ids: [unusedPackage] }), { errCode: 'TENANT_INVALID' })
+  await assert.rejects(run('addTenantPackages', 'root', { _id: b, product_package_ids: [unusedPackage] }), { errCode: 'TENANT_INVALID' })
   assert.deepEqual((await db.collection('ucsdb-tenants').doc(b).get()).data[0].product_package_ids, [pkg])
   assert.equal(await resolveEntryTenant(db, '00001'), a)
   assert.equal(await resolveEntryTenant(db, '00002'), b)
@@ -820,7 +823,9 @@ test('签名权限按租户隔离，新的签发读取最新的产品包', async
   await run('setTenantStatus', 'root', { _id: a, enabled: false })
   await assert.rejects(resolveEntryTenant(db, '00001'), { errCode: 'TENANT_ACCESS_FORBIDDEN' })
   await run('setTenantStatus', 'root', { _id: a, enabled: true })
-  await run('assignTenantPackage', 'root', { _id: a, product_package_ids: [pkg] })
+  const afterRemoval = await run('removeTenantPackage', 'root', { _id: a, product_package_id: addOn })
+  assert.deepEqual(afterRemoval.product_package_ids, [pkg])
+  assert.deepEqual((await run('listTenantPackages', 'root', { _id: a })).data.map(row => row._id), [pkg])
   const third = await run('enterTenantManagement', 'operator', { _id: a })
   assert.deepEqual((await verifyDelegation(actor('operator'), third.delegationToken)).scope.permissions, [])
   const originalPlatform = credentials.get('token-operator')
@@ -829,7 +834,9 @@ test('签名权限按租户隔离，新的签发读取最新的产品包', async
   const platformRenewal = actor('operator')
   assert.deepEqual((await authenticateAdmin(platformRenewal)).permissions, [])
   assert.ok(platformRenewal.response.newToken.token)
-  await run('assignTenantPackage', 'root', { _id: b, product_package_ids: [operationsPackage] })
+  await run('addTenantPackages', 'root', { _id: b, product_package_ids: [operationsPackage] })
+  assert.deepEqual((await run('listTenantPackages', 'root', { _id: b })).data.map(row => row._id), [pkg, operationsPackage])
+  await run('removeTenantPackage', 'root', { _id: b, product_package_id: pkg })
   const operationsSession = await run('enterTenantManagement', 'root', { _id: b })
   const rootActor = actor('root')
   credentials.set('token-root', {
@@ -857,7 +864,9 @@ test('签名权限按租户隔离，新的签发读取最新的产品包', async
   assert.equal(fromDelegation.currentTenantId, b)
   assert.equal(fromDelegation.auth.create, true)
   for (const [method, params] of [
-    ['assignTenantPackage', { _id: b, product_package_ids: [] }],
+    ['listTenantPackages', { _id: b }],
+    ['removeTenantPackage', { _id: b, product_package_id: operationsPackage }],
+    ['addTenantPackages', { _id: b, product_package_ids: [pkg] }],
     ['setTenantStatus', { _id: b, enabled: false }],
     ['setTenantExpiry', { _id: b, expires_on: null }],
     ['enterTenantManagement', { _id: b }]
@@ -874,7 +883,7 @@ test('签名权限按租户隔离，新的签发读取最新的产品包', async
     ...rootActor,
     loginAdminScope: { ...rootActor.loginAdminScope, isAdmin: false, permissions: [tenantRights.update] }
   }
-  await methods.assignTenantPackage.call(editor, { _id: editableTenant, product_package_ids: [pkg] })
+  await methods.addTenantPackages.call(editor, { _id: editableTenant, product_package_ids: [pkg] })
   await methods.setTenantStatus.call(editor, { _id: editableTenant, enabled: false })
   assert.equal((await getLoginTenantInfo(db, '00028')).login_status, 'disabled')
   assert.equal(Object.hasOwn(methods, 'deleteTenant'), false)
@@ -981,7 +990,7 @@ test('签名权限按租户隔离，新的签发读取最新的产品包', async
     system_name: ' 测试管理平台 ', system_logo: 'cloud://test/tenant-logos/old.png', theme_color: '#f53f3f'
   })
   assert.equal((await getLoginTenantInfo(db, '00019')).login_status, 'unavailable')
-  await run('assignTenantPackage', 'root', { _id: datedTenant, product_package_ids: [pkg] })
+  await run('addTenantPackages', 'root', { _id: datedTenant, product_package_ids: [pkg] })
   const expiresAt = Date.parse('2030-12-31T16:00:00Z')
   const tenantDoc = db.collection('ucsdb-tenants').doc(datedTenant)
   assert.equal((await tenantDoc.get()).data[0].expires_at, expiresAt)

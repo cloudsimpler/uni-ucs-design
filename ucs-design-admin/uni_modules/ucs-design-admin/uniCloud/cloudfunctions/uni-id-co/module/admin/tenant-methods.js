@@ -118,6 +118,17 @@ function searchPackages(db, params, fields) {
   return searchPage(db, PACKAGES, where, 'name', params, fields)
 }
 
+async function changeTenantPackages(db, actor, tenantId, additions, change) {
+  return withPackageTransaction(db, additions, async transaction => {
+    const ref = transaction.collection(TENANTS).doc(tenantId)
+    const { data } = await ref.get()
+    if (!data || data.type !== 'enterprise') invalid('企业租户不存在')
+    const product_package_ids = change(tenantPackageIds(data))
+    await ref.update({ product_package_ids, ...updateFields(actor) })
+    return { errCode: 0, product_package_ids }
+  })
+}
+
 // Assignment and deletion both write the package document to serialize changes to its references.
 async function withPackageTransaction(db, ids, operation) {
   const transaction = await db.startTransaction()
@@ -127,8 +138,9 @@ async function withPackageTransaction(db, ids, operation) {
       const { updated } = await packages.doc(id).update({ assignment_revision: db.command.inc(1) })
       if (!updated) invalid('产品包不存在或已删除，请刷新后重试')
     }
-    await operation(transaction)
+    const result = await operation(transaction)
     await transaction.commit()
+    return result
   } catch (error) {
     await transaction.rollback().catch(() => {})
     throw error
@@ -205,17 +217,12 @@ module.exports = {
     const tenants = paged ? searchTenants(db, params)
       : list(db, TENANTS).then(data => ({ data: data.sort((a, b) => a.tenant_no.localeCompare(b.tenant_no)) }))
     const [result, platformRecord] = await Promise.all([tenants, readPlatformTenant(db)])
-    const packages = await readByIds(db, PACKAGES, '_id', result.data.flatMap(tenantPackageIds))
-    const names = new Map(packages.map(item => [item._id, item.name]))
     if (!auth.update) {
       for (const row of result.data) {
         delete row.business_license
         delete row.credit_code
       }
     }
-    result.data = result.data.map(row => ({
-      ...row, product_package_names: tenantPackageIds(row).map(id => names.get(id) || '已失效')
-    }))
     return { errCode: 0, auth, ...result, platform_brand: tenantBrand(platformRecord), currentTenantId: this.adminScope.tenantId }
   },
   async createTenant({ tenant_no, name, expires_on = null, ...branding } = {}) {
@@ -237,20 +244,32 @@ module.exports = {
       throw error
     }
   },
-  async assignTenantPackage({ _id, product_package_ids } = {}) {
+  async listTenantPackages({ _id } = {}) {
     const { db, actor } = await platform(this)
     required(actor, tenantRights.update)
     const tenant = await otherEnterprise(db, _id, this.adminScope.tenantId)
-    if (!Array.isArray(product_package_ids) ||
+    const ids = tenantPackageIds(tenant)
+    const rows = await readByIds(db, PACKAGES, '_id', ids)
+    const byId = new Map(rows.map(({ _id, name, remark }) => [_id, { _id, name, remark }]))
+    return { errCode: 0, data: ids.map(id => byId.get(id) || { _id: id, name: '已失效' }) }
+  },
+  async addTenantPackages({ _id, product_package_ids } = {}) {
+    const { db, actor } = await platform(this)
+    required(actor, tenantRights.update)
+    const tenant = await otherEnterprise(db, _id, this.adminScope.tenantId)
+    if (!Array.isArray(product_package_ids) || !product_package_ids.length ||
       product_package_ids.some(id => typeof id !== 'string' || !id || id.length > 100))
       invalid('请选择有效的产品包')
     const ids = [...new Set(product_package_ids)]
-    const update = source => source.collection(TENANTS).doc(tenant._id).update({
-      product_package_ids: ids, ...updateFields(actor)
-    })
-    if (ids.length) await withPackageTransaction(db, ids, update)
-    else await update(db)
-    return { errCode: 0 }
+    return changeTenantPackages(db, actor, tenant._id, ids, current => [...new Set([...current, ...ids])])
+  },
+  async removeTenantPackage({ _id, product_package_id } = {}) {
+    const { db, actor } = await platform(this)
+    required(actor, tenantRights.update)
+    const tenant = await otherEnterprise(db, _id, this.adminScope.tenantId)
+    if (typeof product_package_id !== 'string' || !product_package_id || product_package_id.length > 100)
+      invalid('请选择有效的产品包')
+    return changeTenantPackages(db, actor, tenant._id, [], current => current.filter(id => id !== product_package_id))
   },
   async setTenantStatus({ _id, enabled } = {}) {
     const { db, actor } = await platform(this)

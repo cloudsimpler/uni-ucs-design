@@ -63,6 +63,12 @@
 	overflow: auto;
 	overscroll-behavior: contain;
 }
+.el-dialog.admin-form-dialog > .el-dialog__body.admin-table-dialog-body {
+	padding: 0;
+}
+.admin-table-dialog-body:has(+ .el-dialog__footer) > .el-table:last-child > .el-table__inner-wrapper::before {
+	display: none;
+}
 .el-dialog.admin-form-dialog .el-form-item {
 	margin-bottom: 20px;
 }

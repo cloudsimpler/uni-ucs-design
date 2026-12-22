@@ -43,19 +43,6 @@
 						</span>
 					</template>
 				</el-table-column>
-				<el-table-column label="产品包" min-width="172">
-					<template #default="{ row }">
-						<el-tooltip v-if="row.type !== 'platform' && row.product_package_names?.length" :content="row.product_package_names.join('、')" placement="top">
-							<div class="package-tags">
-								<el-tag v-for="(name, i) in row.product_package_names.slice(0, 2)" :key="i" size="small">
-									<span class="package-name">{{ name }}</span>
-								</el-tag>
-								<el-tag v-if="row.product_package_names.length > 2" size="small" type="info">+{{ row.product_package_names.length - 2 }}</el-tag>
-							</div>
-						</el-tooltip>
-						<span v-else-if="row.type !== 'platform'" class="package-empty">未分配</span>
-					</template>
-				</el-table-column>
 				<el-table-column label="到期日期" min-width="140" align="center">
 					<template #default="{ row }">{{ expiryDate(row) || '长期有效' }}</template>
 				</el-table-column>
@@ -75,7 +62,7 @@
 						<el-tag v-else-if="row._id === currentTenantId" size="small" type="info">当前租户</el-tag>
 						<template v-else-if="canManage(row)">
 							<el-button v-if="auth.update" size="small" plain :disabled="busy" @click="openEdit(row)">编辑</el-button>
-							<el-button v-if="auth.update" size="small" plain type="primary" :disabled="busy" @click="openAssign(row)">分配产品包</el-button>
+							<el-button v-if="auth.update" size="small" plain type="primary" :disabled="busy" @click="packageTenant = row">产品包</el-button>
 						</template>
 						<el-dropdown trigger="click" :disabled="busy" class="tenant-more">
 							<el-button size="small" :disabled="busy">更多<el-icon><ArrowDown /></el-icon></el-button>
@@ -167,36 +154,17 @@
 			<el-button type="primary" native-type="submit" form="platform-tenant-form" :loading="busy" :disabled="imageUploading">{{ editorMode === 'create' ? '开通' : '保存' }}</el-button>
 		</template>
 	</el-dialog>
-	<ucs-admin-picker-dialog v-model="assigning" :title="'分配产品包 · ' + (selected?.name || '')"
-		placeholder="产品包名称或完整 ID" :loading="packagesLoading" :saving="busy" :confirm-disabled="!packagesReady"
-		:page="packagePage.current" :page-size="packagePage.size" :total="packagePage.count"
-		@search="searchPackages" @update:page="loadPackages" @update:page-size="resizePackages" @confirm="savePackages">
-		<el-table v-loading="packagesLoading || busy" :data="packages" row-key="_id" :height="PICKER_TABLE_HEIGHT"
-			:row-class-name="({ row }) => packageDraft.has(row._id) ? 'is-picked' : ''" @row-click="togglePackage">
-			<template #empty><el-empty :image-size="70" :description="packageError || '暂无符合条件的产品包'" /></template>
-			<el-table-column label="选择" width="70" align="center">
-				<template #default="{ row }">
-					<span @click.stop>
-						<el-checkbox :model-value="packageDraft.has(row._id)" :aria-label="row.name" @change="togglePackage(row)" />
-					</span>
-				</template>
-			</el-table-column>
-			<el-table-column prop="name" label="产品包名称" min-width="180" show-overflow-tooltip />
-			<el-table-column prop="remark" label="备注" min-width="200" show-overflow-tooltip />
-		</el-table>
-	</ucs-admin-picker-dialog>
+	<tenant-package-dialog v-if="packageTenant" :tenant="packageTenant" @closed="packageTenant = null" @changed="packageTenant.product_package_ids = $event" />
 </template>
 
 <script setup>
-import { PICKER_TABLE_HEIGHT } from '../../../common/picker.js';
-import 'element-plus/es/components/checkbox/style/css.mjs';
+import TenantPackageDialog from './tenant-package-dialog.vue';
 import { PAGE_SIZE } from '../../../common/pagination.js';
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue';
-import { ElAlert, ElButton, ElColorPickerPanel, ElDatePicker, ElDialog, ElDropdown, ElDropdownItem, ElDropdownMenu, ElIcon, ElEmpty, ElForm, ElFormItem, ElInput, ElMessage, ElMessageBox, ElCheckbox, ElPopover, ElTable, ElTableColumn, ElTag, ElTooltip, vLoading } from 'element-plus';
+import { ElAlert, ElButton, ElColorPickerPanel, ElDatePicker, ElDialog, ElDropdown, ElDropdownItem, ElDropdownMenu, ElIcon, ElEmpty, ElForm, ElFormItem, ElInput, ElMessage, ElMessageBox, ElPopover, ElTable, ElTableColumn, ElTag, vLoading } from 'element-plus';
 import 'element-plus/es/components/color-picker-panel/style/css.mjs';
 import 'element-plus/es/components/date-picker/style/css.mjs';
 import 'element-plus/es/components/popover/style/css.mjs';
-import 'element-plus/es/components/tooltip/style/css.mjs';
 import manifest from '@/manifest.json';
 import { defaultLogo } from '../../../common/tenant-brand.js';
 import { resolveFileUrls } from '../../../common/storage.js';
@@ -225,14 +193,8 @@ async function copyLoginUrl(row) {
 }
 
 const api = importTenantAdmin();
-const rows = ref([]), packages = ref([]), auth = ref({});
-const packagesLoading = ref(false), packagesReady = ref(false);
-const packagePage = reactive({ current: 1, size: PAGE_SIZE, count: 0 });
-const packageDraft = ref(new Set());
-const packageError = ref('');
-const assigning = ref(false);
-let packageKeyword = '';
-let packageRequest = 0;
+const rows = ref([]), auth = ref({});
+const packageTenant = ref(null);
 const listedTenantId = ref('');
 const currentTenantId = computed(() => store.delegation?.tenant._id || listedTenantId.value);
 const tenantNo = ref('');
@@ -336,67 +298,6 @@ function openEdit(row) {
 	editor.value = true;
 }
 
-function openAssign(row) {
-	selected.value = row;
-	packageDraft.value = new Set(packageIds(row));
-	packageKeyword = '';
-	Object.assign(packagePage, { current: 1, count: 0 });
-	assigning.value = true;
-	void loadPackages();
-}
-
-async function loadPackages(current = 1) {
-	if (!assigning.value || busy.value) return;
-	const id = ++packageRequest;
-	packagesLoading.value = true;
-	packagesReady.value = false;
-	packageError.value = '';
-	packages.value = [];
-	try {
-		const result = resultOf(await api.getProductPackageOptions({
-			_id: selected.value._id, keyword: packageKeyword, current, size: packagePage.size
-		}));
-		if (id !== packageRequest || !assigning.value) return;
-		packages.value = result.data;
-		Object.assign(packagePage, result.pagination);
-		packagesReady.value = true;
-	} catch (e) {
-		if (id === packageRequest) packageError.value = message(e);
-	} finally {
-		if (id === packageRequest) packagesLoading.value = false;
-	}
-}
-
-function searchPackages(value) {
-	packageKeyword = value.trim();
-	return loadPackages();
-}
-
-function resizePackages(size) {
-	packagePage.size = size;
-	return loadPackages();
-}
-
-function togglePackage(row) {
-	if (busy.value || packagesLoading.value) return;
-	if (!packageDraft.value.delete(row._id)) packageDraft.value.add(row._id);
-}
-
-async function savePackages() {
-	if (busy.value || !packagesReady.value || !assigning.value) return;
-	busy.value = true;
-	try {
-		resultOf(await api.assignTenantPackage({ _id: selected.value._id, product_package_ids: [...packageDraft.value] }));
-		assigning.value = false;
-		ElMessage.success('产品包分配已保存');
-		await load();
-	} catch (e) {
-		ElMessage.error(message(e));
-	} finally {
-		busy.value = false;
-	}
-}
-
 async function save() {
 	if (busy.value || imageUploading.value) return;
 	busy.value = true;
@@ -471,12 +372,6 @@ onUnmounted(() => clearInterval(clock));
 .contact-phone { color: var(--el-text-color-secondary); font-size: 12px; }
 .tenant-section { display: flex; align-items: center; gap: 12px; margin: 0 0 18px; font-size: 14px; color: var(--el-text-color-primary); }
 .tenant-section::after { content: ''; flex: 1; border-top: 1px solid var(--el-border-color-lighter); }
-.package-empty { color: var(--el-text-color-secondary); }
-.package-tags { display: flex; align-items: center; gap: 4px; }
-.package-tags .el-tag { min-width: 0; }
-.package-tags .el-tag--info { flex-shrink: 0; }
-.package-tags :deep(.el-tag__content) { min-width: 0; }
-.package-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tenant-logo { display: block; width: 28px; height: 28px; object-fit: contain; margin: auto; }
 .platform-tag + .el-button, .el-button + .tenant-more, .el-tag + .tenant-more { margin-left: var(--admin-action-gap); }
 .tenant-more, .theme-selection { vertical-align: middle; }

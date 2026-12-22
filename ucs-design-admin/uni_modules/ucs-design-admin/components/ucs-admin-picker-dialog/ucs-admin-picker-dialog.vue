@@ -6,6 +6,7 @@
 		align-center
 		append-to-body
 		class="admin-form-dialog admin-picker-dialog"
+		body-class="admin-table-dialog-body"
 		:close-on-click-modal="false"
 		:show-close="!saving"
 		:close-on-press-escape="!saving"
@@ -92,9 +93,6 @@ function reset() {
 </script>
 
 <style>
-.el-dialog.admin-form-dialog.admin-picker-dialog > .el-dialog__body {
-	padding: 0;
-}
 .admin-picker-dialog .picker-search {
 	display: flex;
 	align-items: center;
@@ -131,8 +129,9 @@ function reset() {
 	max-width: 100%;
 	overflow-x: auto;
 }
-.admin-picker-dialog .el-pagination__sizes .el-select {
-	width: 128px;
+.admin-picker-dialog .el-pagination__sizes {
+	width: 112px;
+	flex-shrink: 0;
 }
 @media (max-width: 480px) {
 	.admin-picker-dialog .picker-search {
