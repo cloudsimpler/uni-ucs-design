@@ -18,7 +18,9 @@
 			<el-button v-if="auth.create" type="primary" :disabled="saving || loading" @click="edit()">
 				新增角色
 			</el-button>
-			<el-button :icon="Refresh" :loading="loading" :disabled="saving" aria-label="刷新角色" @click="load" />
+			<RecycleTools :allowed="!!auth.delete" kind="role" label="角色" @restored="load()">
+				<el-button :icon="Refresh" :loading="loading" :disabled="saving" aria-label="刷新角色" @click="load" />
+			</RecycleTools>
 		</template>
 		<el-alert v-if="error" :title="error" type="error" show-icon :closable="false" />
 		<el-table
@@ -94,7 +96,7 @@
 		:show-close="!saving"
 		:close-on-press-escape="!saving"
 	>
-		<el-alert v-if="saveError" :title="saveError" type="error" show-icon :closable="false" class="save-error" />
+
 		<el-form
 			ref="formRef"
 			:model="form"
@@ -157,6 +159,8 @@
 	</el-dialog>
 </template>
 <script setup>
+import { showOperationError } from '../../../common/operation-error.js';
+import RecycleTools from '../../../components/ucs-admin-recycle-bin/RecycleTools.vue';
 import { importTenantAdmin } from '../../../common/tenant-session.js';
 import { getLoginRedirectUrl } from '../../../common/login-tenant.js';
 import '../../../common/styles/dialog.css';
@@ -224,7 +228,6 @@ const rows = ref([]),
 	loading = ref(false),
 	saving = ref(false),
 	error = ref(''),
-	saveError = ref(''),
 	visible = ref(false),
 	readOnly = ref(false),
 	permissionMode = ref(false),
@@ -306,7 +309,6 @@ async function edit(row, viewOnly = false, permissionsOnly = false) {
 	treeError.value = '';
 	readOnly.value = viewOnly;
 	Object.assign(form, empty(), row ? { ...row, menu_ids: [...(row.menu_ids || [])], permission: [...(row.permission || [])] } : {});
-	saveError.value = '';
 	visible.value = true;
 	if (permissionsOnly) loadAuthorization();
 	await nextTick();
@@ -414,7 +416,6 @@ function syncPermissions(node, state) {
 async function save() {
 	if (saving.value || readOnly.value || treeLoading.value || treeError.value || !(await formRef.value.validate().catch(() => false))) return;
 	saving.value = true;
-	saveError.value = '';
 	try {
 		const payload = permissionMode.value
 			? { _id: form._id, ...availableAuthorization.value }
@@ -433,7 +434,7 @@ async function save() {
 		ElMessage.success(result.sessionsInvalidated ? '角色已保存，受影响用户需重新登录' : '角色已保存');
 		await load();
 	} catch (e) {
-		saveError.value = message(e);
+		showOperationError(message(e));
 	} finally {
 		saving.value = false;
 	}
@@ -451,7 +452,7 @@ async function remove(row) {
 		ElMessage.success('角色已删除');
 		await load();
 	} catch (e) {
-		if (e !== 'cancel' && e !== 'close') ElMessage.error(message(e));
+		if (e !== 'cancel' && e !== 'close') showOperationError(message(e));
 	} finally {
 		saving.value = false;
 	}
@@ -514,9 +515,6 @@ onBeforeUnmount(() => {
 :global(.role-editor .authorization-tree .el-tree-node__content > .el-checkbox) {
 	margin-right: 8px;
 	flex-shrink: 0;
-}
-.save-error {
-	margin-bottom: 16px;
 }
 :global(.role-editor-overlay .el-overlay-dialog) {
 	overflow: hidden;

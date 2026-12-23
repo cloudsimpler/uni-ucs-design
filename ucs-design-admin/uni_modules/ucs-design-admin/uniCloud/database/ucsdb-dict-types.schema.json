@@ -3,7 +3,7 @@
   "description": "系统字典类型表，记录平台共享字典的名称和编码",
   "required": [
     "name",
-    "code",
+    "dict_code",
     "enabled",
     "sort"
   ],
@@ -14,11 +14,15 @@
     "delete": false
   },
   "properties": {
+    "is_deleted": {"bsonType":"bool","defaultValue":false,"description":"是否已删除"},
+    "delete_id": {"bsonType":"string","description":"删除人账号 ID"},
+    "delete_name": {"bsonType":"string","description":"删除人姓名"},
+    "delete_date": {"bsonType":"timestamp","description":"删除时间"},
     "name": {
       "description": "系统字典名称",
       "bsonType": "string"
     },
-    "code": {
+    "dict_code": {
       "description": "系统字典编码，全局唯一",
       "bsonType": "string"
     },

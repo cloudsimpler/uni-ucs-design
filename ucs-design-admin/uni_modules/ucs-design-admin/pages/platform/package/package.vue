@@ -12,7 +12,9 @@
 		</template>
 		<template #button>
 			<el-button v-if="auth.create" type="primary" @click="open()">新增产品包</el-button>
-			<el-button :icon="Refresh" :loading="loading" aria-label="刷新产品包" @click="load" />
+			<RecycleTools :allowed="!!auth.delete" kind="product" label="产品包" @restored="load()">
+				<el-button :icon="Refresh" :loading="loading" aria-label="刷新产品包" @click="load" />
+			</RecycleTools>
 		</template>
 		<div v-loading="loading" class="platform-table">
 			<el-alert v-if="error" :title="error" type="error" :closable="false" />
@@ -20,7 +22,7 @@
 				<template #empty><el-empty :image-size="100" :description="error ? '产品包加载失败，请刷新重试' : '暂无符合条件的产品包'" /></template>
 				<el-table-column type="index" label="序号" width="64" align="center"
 					:index="(index) => (pagination.current - 1) * pagination.size + index + 1" />
-				<el-table-column prop="package_no" label="产品包编号" width="190" align="center" show-overflow-tooltip />
+				<el-table-column prop="package_code" label="产品包编号" width="190" align="center" show-overflow-tooltip />
 				<el-table-column prop="name" label="产品包名称" min-width="180" align="center" show-overflow-tooltip />
 				<el-table-column prop="remark" label="备注" min-width="260" align="center" show-overflow-tooltip>
 					<template #default="{ row }">{{ row.remark || '—' }}</template>
@@ -45,9 +47,9 @@
 			<template v-if="!editingPermissions">
 				<el-form-item label="产品包名称" required><el-input v-model.trim="draft.name" maxlength="80" placeholder="请输入产品包名称" /></el-form-item>
 				<el-form-item label="产品包编号" required>
-					<el-input :model-value="draft.package_no" :disabled="numberLocked" maxlength="16"
+					<el-input :model-value="draft.package_code" :disabled="codeLocked" maxlength="16"
 						placeholder="请输入 4～16 位英文字母或数字"
-						@input="draft.package_no = $event.replace(/[a-z]/g, c => c.toUpperCase())" />
+						@input="draft.package_code = $event.replace(/[a-z]/g, c => c.toUpperCase())" />
 				</el-form-item>
 				<el-form-item label="备注">
 					<el-input v-model="draft.remark" type="textarea" :rows="2" maxlength="500" placeholder="请输入备注" />
@@ -76,7 +78,7 @@
 					</template>
 				</el-tree>
 			</div>
-			<el-alert v-if="editorError" :title="editorError" type="error" :closable="false" />
+
 		</el-form>
 		<template #footer>
 			<el-button :disabled="saving" @click="editor = false">取消</el-button>
@@ -86,6 +88,8 @@
 </template>
 
 <script setup>
+import { showOperationError } from '../../../common/operation-error.js';
+import RecycleTools from '../../../components/ucs-admin-recycle-bin/RecycleTools.vue';
 import { computed, onMounted, reactive, ref } from 'vue';
 import { ElAlert, ElButton, ElCheckbox, ElDialog, ElEmpty, ElForm, ElFormItem, ElInput, ElMessage, ElMessageBox, ElTable, ElTableColumn, ElTree, vLoading } from 'element-plus';
 import { Refresh, Search } from '@element-plus/icons-vue';
@@ -103,9 +107,8 @@ const deletingId = ref('');
 const loadingAuthorization = ref(false), authorizationLoaded = ref(false);
 let authorizationRequest = 0;
 const editingPermissions = ref(false);
-const editorError = ref('');
-const numberLocked = ref(false);
-const draft = reactive({ _id: '', package_no: '', name: '', remark: '' });
+const codeLocked = ref(false);
+const draft = reactive({ _id: '', package_code: '', name: '', remark: '' });
 const treeVersion = ref(0);
 const checkedKeys = ref(new Set());
 const menuKey = id => 'menu:' + id;
@@ -135,12 +138,11 @@ const message = e => e?.errMsg || e?.message || '操作失败，请重试';
 async function open(row, permissionsOnly = false) {
 	const id = ++authorizationRequest;
 	editingPermissions.value = permissionsOnly;
-	numberLocked.value = !!row?.package_no;
+	codeLocked.value = !!row?.package_code;
 	Object.assign(draft, {
-		package_no: row?.package_no || '',
+		package_code: row?.package_code || '',
 		_id: row?._id || '', name: row?.name || '', remark: row?.remark || ''
 	});
-	editorError.value = '';
 	editor.value = true;
 	if (!permissionsOnly) return;
 	authorizationLoaded.value = false;
@@ -159,7 +161,7 @@ async function open(row, permissionsOnly = false) {
 		treeVersion.value++;
 		authorizationLoaded.value = true;
 	} catch (e) {
-		if (id === authorizationRequest) editorError.value = message(e);
+		if (id === authorizationRequest) showOperationError(message(e));
 	} finally {
 		if (id === authorizationRequest) loadingAuthorization.value = false;
 	}
@@ -168,13 +170,12 @@ async function open(row, permissionsOnly = false) {
 async function save() {
 	if (saving.value || (editingPermissions.value && !authorizationLoaded.value)) return;
 	saving.value = true;
-	editorError.value = '';
 	try {
 		const { _id, name, remark } = draft;
 		let fields = { _id, name, remark };
-		if (!editingPermissions.value && !numberLocked.value) {
-			if (!/^[A-Z0-9]{4,16}$/.test(draft.package_no)) throw new Error('产品包编号须为 4～16 位英文字母或数字');
-			fields.package_no = draft.package_no;
+		if (!editingPermissions.value && !codeLocked.value) {
+			if (!/^[A-Z0-9]{4,16}$/.test(draft.package_code)) throw new Error('产品包编号须为 4～16 位英文字母或数字');
+			fields.package_code = draft.package_code;
 		}
 		if (editingPermissions.value) {
 			const menu_ids = menus.value.filter(node => node.menu_type === MENU_TYPE.PAGE && checkedKeys.value.has(menuKey(node.menu_id)))
@@ -185,7 +186,7 @@ async function save() {
 		if (result.errCode) throw result;
 		editor.value = false;
 		await load();
-	} catch (e) { editorError.value = message(e); }
+	} catch (e) { showOperationError(message(e)); }
 	finally { saving.value = false; }
 }
 
@@ -193,14 +194,14 @@ async function removePackage(row) {
 	if (!auth.value.delete || deletingId.value) return;
 	deletingId.value = row._id;
 	try {
-		await ElMessageBox.confirm(`确定删除产品包“${row.name}”？删除后无法恢复，已分配给租户的产品包须先解除分配。`,
+		await ElMessageBox.confirm(`确定删除产品包“${row.name}”？删除后可从回收站恢复，已分配给租户的产品包须先解除分配。`,
 			'删除产品包', { type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消' });
 		const result = await api.deleteProductPackage({ _id: row._id });
 		if (result.errCode) throw result;
 		ElMessage.success('产品包已删除');
 		await load();
 	} catch (e) {
-		if (e !== 'cancel' && e !== 'close') ElMessage.error(message(e));
+		if (e !== 'cancel' && e !== 'close') showOperationError(message(e));
 	} finally {
 		deletingId.value = '';
 	}

@@ -1,3 +1,4 @@
+const { accountConflict } = require('./admin-conflict')
 const { ACCOUNT_TYPE } = require('ucs-admin-common').accountTypes
 const { tenantWhere } = require('ucs-admin-common').tenantScope
 const { TENANTS } = require('ucs-admin-common').platformTenant
@@ -24,7 +25,7 @@ async function lockTenant(db, tenantId) {
   }
 }
 
-async function writeSystemMobile({ db, tenantId, mobile, uid }, write) {
+async function writeSystemMobile({ db, tenantId, mobile, uid, auth }, write) {
   const transaction = await lockTenant(db, tenantId)
   try {
     const command = db.command
@@ -35,7 +36,7 @@ async function writeSystemMobile({ db, tenantId, mobile, uid }, write) {
     ]
     if (uid) filters.push({ _id: command.neq(uid) })
     const { data } = await db.collection('uni-id-users').where(command.and(filters)).limit(1).get()
-    if (data.length) throw { errCode: 'SYSTEM_MOBILE_EXISTS', errMsg: '该手机号已被当前租户的其他系统用户使用' }
+    if (data.length) throw accountConflict(data[0], { mobile, systemMobile: true }, auth)
 
     const result = await write(transaction.collection('uni-id-users'))
     await transaction.commit()

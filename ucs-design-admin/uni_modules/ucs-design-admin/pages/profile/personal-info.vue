@@ -43,6 +43,7 @@
 	</el-form>
 </template>
 <script setup>
+import { showOperationError } from '../../common/operation-error.js';
 import { ElScrollbar } from 'element-plus';
 import 'element-plus/es/components/scrollbar/style/css.mjs';
 import { computed, reactive, ref, watch } from 'vue';
@@ -67,7 +68,7 @@ const form = reactive({ nickname: '', gender: 0, avatar: '' });
 const user = props.profile;
 for (const key of Object.keys(form)) form[key] = user[key] || (key === 'gender' ? 0 : '');
 function showError(message) {
-	if (message) ElMessage.error(message);
+	if (message) showOperationError(message);
 }
 async function save() {
 	if (busy.value || !profile.value) return;

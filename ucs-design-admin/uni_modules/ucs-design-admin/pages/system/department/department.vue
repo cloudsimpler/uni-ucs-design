@@ -12,7 +12,9 @@
 		</template>
 		<template #button>
 			<el-button v-if="auth.create" type="primary" @click="edit()">新增部门</el-button>
-			<el-button :icon="Refresh" :loading="loading" aria-label="刷新部门" @click="load" />
+			<RecycleTools :allowed="!!auth.delete" kind="department" label="部门" @restored="load()">
+				<el-button :icon="Refresh" :loading="loading" aria-label="刷新部门" @click="load" />
+			</RecycleTools>
 		</template>
 		<div class="department-content">
 			<el-alert v-if="error" :title="error" type="error" :closable="false" />
@@ -28,8 +30,8 @@
 					<el-empty :image-size="100" :description="error ? '加载失败，请重试' : '暂无符合条件的部门'" />
 				</template>
 				<el-table-column prop="name" label="部门名称" min-width="220" />
-				<el-table-column prop="code" label="部门编码" min-width="150">
-					<template #default="{ row }">{{ row.code || '—' }}</template>
+				<el-table-column prop="department_code" label="部门编码" min-width="150">
+					<template #default="{ row }">{{ row.department_code || '—' }}</template>
 				</el-table-column>
 				<el-table-column label="负责人" min-width="130">
 					<template #default="{ row }">{{ row.manager_name || '—' }}</template>
@@ -114,7 +116,7 @@
 				<el-input v-model="form.name" maxlength="50" placeholder="请输入部门名称" />
 			</el-form-item>
 			<el-form-item label="部门编码" required>
-				<el-input v-model="form.code" :disabled="codeLocked" maxlength="80" placeholder="请输入部门编码" />
+				<el-input v-model="form.department_code" :disabled="codeLocked" maxlength="80" placeholder="请输入部门编码" />
 			</el-form-item>
 			<el-form-item label="负责人">
 				<ucs-admin-picker-input
@@ -162,6 +164,8 @@
 	/>
 </template>
 <script setup>
+import { showOperationError } from '../../../common/operation-error.js';
+import RecycleTools from '../../../components/ucs-admin-recycle-bin/RecycleTools.vue';
 import { importTenantAdmin } from '../../../common/tenant-session.js';
 import '../../../common/styles/dialog.css';
 import { ref, reactive, computed, onMounted, onBeforeUnmount } from 'vue';
@@ -252,7 +256,7 @@ const filteredTree = computed(() => {
 			const children = filter(node.children),
 				match =
 					!appliedKeyword.value ||
-						[node.name, node.code || ''].some((text) => text.toLowerCase().includes(appliedKeyword.value));
+						[node.name, node.department_code || ''].some((text) => text.toLowerCase().includes(appliedKeyword.value));
 			return match || children.length ? [{ ...node, children }] : [];
 		});
 	return filter(tree(rows.value));
@@ -306,14 +310,14 @@ function edit(row, parent = '') {
 	Object.assign(form, {
 		_id: row?._id || '',
 		name: row?.name || '',
-		code: row?.code || '',
+		department_code: row?.department_code || '',
 		parent_id: row?.parent_id || parent,
 		manager_uid: row?.manager_uid || '',
 		sort: row?.sort || 0,
 		enabled: row?.enabled !== false,
 		description: row?.description || ''
 	});
-	codeLocked.value = !!row?.code;
+	codeLocked.value = !!row?.department_code;
 	managerName.value = row?.manager_name || (row?.manager_uid ? '原负责人（请核实）' : '');
 	visible.value = true;
 }
@@ -334,7 +338,7 @@ function onManagerConfirm(user) {
 async function save() {
 	if (saving.value) return;
 	if (!form.name.trim()) return ElMessage.warning('请输入部门名称');
-	if (!form.code.trim()) return ElMessage.warning('请输入部门编码');
+	if (!form.department_code.trim()) return ElMessage.warning('请输入部门编码');
 	saving.value = true;
 	try {
 		await call('saveDepartment', { ...form, parent_id: form.parent_id || '', manager_uid: form.manager_uid || '' });
@@ -342,7 +346,7 @@ async function save() {
 		visible.value = false;
 		await load();
 	} catch (e) {
-		ElMessage.error(message(e));
+		showOperationError(message(e));
 	} finally {
 		saving.value = false;
 	}
@@ -360,7 +364,7 @@ async function remove(row) {
 		ElMessage.success('删除成功');
 		await load();
 	} catch (e) {
-		if (e !== 'cancel' && e !== 'close') ElMessage.error(message(e));
+		if (e !== 'cancel' && e !== 'close') showOperationError(message(e));
 	} finally {
 		deleting.value = '';
 	}

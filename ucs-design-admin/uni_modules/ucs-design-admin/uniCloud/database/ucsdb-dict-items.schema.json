@@ -15,6 +15,10 @@
     "delete": false
   },
   "properties": {
+    "is_deleted": {"bsonType":"bool","defaultValue":false,"description":"是否已删除"},
+    "delete_id": {"bsonType":"string","description":"删除人账号 ID"},
+    "delete_name": {"bsonType":"string","description":"删除人姓名"},
+    "delete_date": {"bsonType":"timestamp","description":"删除时间"},
     "dict_id": {
       "description": "所属系统字典类型的文档 ID",
       "bsonType": "string"

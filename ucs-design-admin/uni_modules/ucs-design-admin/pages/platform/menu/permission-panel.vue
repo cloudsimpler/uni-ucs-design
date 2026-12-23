@@ -16,7 +16,9 @@
 			>
 				初始化菜单权限
 			</el-button>
-			<el-button :icon="Refresh" :loading="loading" :disabled="saving" aria-label="刷新权限" @click="load" />
+			<RecycleTools :allowed="!!auth.delete" kind="permission" label="操作权限" :parent="props.menuId" @restored="load()">
+				<el-button :icon="Refresh" :loading="loading" :disabled="saving" aria-label="刷新权限" @click="load" />
+			</RecycleTools>
 		</div>
 		<el-alert v-if="error" :title="error" type="error" :closable="false" show-icon />
 		<el-table
@@ -79,7 +81,7 @@
 		:show-close="!saving"
 		:close-on-press-escape="!saving"
 	>
-		<el-alert v-if="saveError" :title="saveError" type="error" :closable="false" show-icon class="save-error" />
+
 		<el-form
 			ref="formRef"
 			:model="form"
@@ -117,6 +119,8 @@
 	</el-dialog>
 </template>
 <script setup>
+import { showOperationError } from '../../../common/operation-error.js';
+import RecycleTools from '../../../components/ucs-admin-recycle-bin/RecycleTools.vue';
 import { importTenantAdmin } from '../../../common/tenant-session.js';
 import '../../../common/styles/dialog.css';
 import { ElAlert, ElButton, ElDialog, ElEmpty, ElForm, ElFormItem, ElInput, ElInputNumber, ElTable, ElTableColumn, vLoading } from 'element-plus';
@@ -148,7 +152,6 @@ const rows = ref([]),
 	loading = ref(false),
 	saving = ref(false),
 	error = ref(''),
-	saveError = ref(''),
 	keyword = ref(''),
 	visible = ref(false),
 	formRef = ref();
@@ -216,7 +219,6 @@ async function edit(row) {
 			? { ...row, menu_id: row.menu_id || '', sort: row.sort ?? 0, comment: row.comment || '' }
 			: { menu_id: props.menuId }
 	);
-	saveError.value = '';
 	visible.value = true;
 	await nextTick();
 	formRef.value?.clearValidate();
@@ -224,14 +226,13 @@ async function edit(row) {
 async function save() {
 	if (saving.value || !(await formRef.value.validate().catch(() => false))) return;
 	saving.value = true;
-	saveError.value = '';
 	try {
 		await call('savePermission', { ...form });
 		visible.value = false;
 		ElMessage.success('权限已保存');
 		await changed();
 	} catch (e) {
-		saveError.value = message(e);
+		showOperationError(message(e));
 	} finally {
 		saving.value = false;
 	}
@@ -249,7 +250,7 @@ async function remove(row) {
 		ElMessage.success('权限已删除');
 		await changed();
 	} catch (e) {
-		if (e !== 'cancel' && e !== 'close') ElMessage.error(message(e));
+		if (e !== 'cancel' && e !== 'close') showOperationError(message(e));
 	} finally {
 		saving.value = false;
 	}
@@ -267,7 +268,7 @@ async function initialize() {
 		ElMessage.success(`初始化完成，新增 ${result.created} 项权限`);
 		await changed();
 	} catch (e) {
-		if (e !== 'cancel' && e !== 'close') ElMessage.error(message(e));
+		if (e !== 'cancel' && e !== 'close') showOperationError(message(e));
 	} finally {
 		saving.value = false;
 	}
@@ -317,9 +318,6 @@ onBeforeUnmount(() => {
 	flex-direction: column;
 	gap: 6px;
 	width: 100%;
-}
-.save-error {
-	margin-bottom: 16px;
 }
 :global(.permission-editor-overlay .el-overlay-dialog) {
 	overflow: hidden;

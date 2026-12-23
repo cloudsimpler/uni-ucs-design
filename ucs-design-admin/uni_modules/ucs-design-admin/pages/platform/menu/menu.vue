@@ -22,7 +22,9 @@
 			<el-button v-if="auth.create" type="primary" :disabled="loading || busy" @click="openEditor()">
 				新增菜单
 			</el-button>
-			<el-button :icon="Refresh" :loading="loading" :disabled="busy" aria-label="刷新菜单" @click="load" />
+			<RecycleTools :allowed="!!auth.delete" kind="menu" label="菜单" @restored="load()">
+				<el-button :icon="Refresh" :loading="loading" :disabled="busy" aria-label="刷新菜单" @click="load" />
+			</RecycleTools>
 		</template>
 		<div class="menu-content">
 			<el-alert v-if="error" :title="error" type="error" show-icon :closable="false" />
@@ -172,7 +174,7 @@
 		:close-on-press-escape="!saving && !iconUploading"
 		:show-close="!saving && !iconUploading"
 	>
-		<el-alert v-if="saveError" :title="saveError" type="error" show-icon :closable="false" class="save-error" />
+
 		<el-form
 			ref="formRef"
 			:model="form"
@@ -335,6 +337,8 @@
 </template>
 
 <script setup>
+import { showOperationError } from '../../../common/operation-error.js';
+import RecycleTools from '../../../components/ucs-admin-recycle-bin/RecycleTools.vue';
 import { importTenantAdmin } from '../../../common/tenant-session.js';
 import '../../../common/styles/dialog.css';
 import { ElAlert, ElButton, ElCheckbox, ElCheckboxGroup, ElDialog, ElEmpty, ElForm, ElFormItem, ElIcon, ElImage, ElInput, ElInputNumber, ElOption, ElRadioButton, ElRadioGroup, ElSelect, ElSwitch, ElTable, ElTableColumn, ElTag, ElTreeSelect, ElUpload, vLoading } from 'element-plus';
@@ -404,7 +408,6 @@ const editorVisible = ref(false),
 	editing = ref(false),
 	saving = ref(false),
 	pendingId = ref(''),
-	saveError = ref(''),
 	formRef = ref();
 const busy = computed(() => saving.value || editorLoading.value || Boolean(pendingId.value));
 const originalUrl = ref('');
@@ -448,12 +451,12 @@ function clearIconUploadFiles() {
 }
 function iconUploadFailed(error) {
 	clearIconUploadFiles();
-	ElMessage.error(message(error));
+	showOperationError(message(error));
 }
 function beforeAppIconUpload(file) {
 	if (saving.value || iconUploading.value || !editorVisible.value) return false;
 	if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || !file.size) {
-		ElMessage.error('请选择有效的 JPG、PNG 或 WebP 图片');
+		showOperationError('请选择有效的 JPG、PNG 或 WebP 图片');
 		return false;
 	}
 	return true;
@@ -500,7 +503,7 @@ const hasChildren = (row) => rows.value.some((item) => item.parent_id === row.me
 const isDirectory = (row) => row.menu_type === MENU_TYPE.DIRECTORY;
 const iconNames = computed(() => Object.keys(icons.value).sort());
 async function showIconOptions(visible) {
-	if (visible) await loadIcons().catch(() => ElMessage.error('图标加载失败，请重新打开选择器'));
+	if (visible) await loadIcons().catch(() => showOperationError('图标加载失败，请重新打开选择器'));
 }
 const parentOptions = computed(() => {
 	const disabled = descendantIds(rows.value, editing.value ? form.menu_id : '');
@@ -624,7 +627,6 @@ async function openEditor(row, parent = '') {
 		form.url = '';
 		form.app_url = '';
 	}
-	saveError.value = '';
 	editorReady.value = false;
 	editorLoading.value = true;
 	editorVisible.value = true;
@@ -639,7 +641,7 @@ async function openEditor(row, parent = '') {
 		if (!row) form.sort = Math.min(999999, Math.max(0, ...rows.value
 			.filter((item) => (item.parent_id || '') === parent).map((item) => item.sort || 0)) + 1);
 	} catch (e) {
-		if (session === editorSession) saveError.value = message(e);
+		if (session === editorSession) showOperationError(message(e));
 	} finally {
 		if (session === editorSession) editorLoading.value = false;
 	}
@@ -665,7 +667,6 @@ function applyMenuUpdate(menu) {
 async function save() {
 	if (saving.value || iconUploading.value || editorLoading.value || !editorReady.value || !(await formRef.value.validate().catch(() => false))) return;
 	saving.value = true;
-	saveError.value = '';
 	try {
 		const payload = Object.fromEntries(Object.keys(emptyForm()).map((key) => [key, form[key]]));
 		if (isDirectory(form)) {
@@ -682,7 +683,7 @@ async function save() {
 			await changed();
 		}
 	} catch (e) {
-		saveError.value = message(e);
+		showOperationError(message(e));
 	} finally {
 		saving.value = false;
 	}
@@ -701,7 +702,7 @@ async function setEnabled(row, enable) {
 		applyMenuUpdate(result.data);
 		ElMessage.success(enable ? '菜单已启用' : '菜单已停用');
 	} catch (e) {
-		if (e !== 'cancel' && e !== 'close') ElMessage.error(message(e));
+		if (e !== 'cancel' && e !== 'close') showOperationError(message(e));
 	} finally {
 		pendingId.value = '';
 	}
@@ -710,7 +711,7 @@ async function remove(row) {
 	if (busy.value) return;
 	pendingId.value = row._id;
 	try {
-		await ElMessageBox.confirm(`确定删除菜单“${row.name}”吗？删除后无法恢复。`, '删除菜单', {
+		await ElMessageBox.confirm(`确定删除菜单“${row.name}”吗？删除后可从回收站恢复。`, '删除菜单', {
 			confirmButtonText: '删除',
 			cancelButtonText: '取消',
 			type: 'warning'
@@ -719,7 +720,7 @@ async function remove(row) {
 		ElMessage.success('菜单已删除');
 		await changed();
 	} catch (e) {
-		if (e !== 'cancel' && e !== 'close') ElMessage.error(message(e));
+		if (e !== 'cancel' && e !== 'close') showOperationError(message(e));
 	} finally {
 		pendingId.value = '';
 	}
@@ -861,9 +862,6 @@ onBeforeUnmount(() => {
 	display: flex;
 	align-items: center;
 	gap: 10px;
-}
-.save-error {
-	margin-bottom: 18px;
 }
 :global(.menu-editor-overlay) {
 	overflow: hidden;

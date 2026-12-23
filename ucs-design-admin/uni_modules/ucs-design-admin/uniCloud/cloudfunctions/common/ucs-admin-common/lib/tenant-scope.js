@@ -6,7 +6,10 @@ const { accessContext } = require('./admin-access')
 
 const fail = (errMsg, errCode = 'TENANT_ACCESS_FORBIDDEN') => { throw { errCode, errMsg } }
 const first = result => Array.isArray(result.data) ? result.data[0] : result.data
-const readDoc = async (db, name, id) => first(await db.collection(name).doc(id).get())
+async function readDoc(db, name, id) {
+  const row = first(await db.collection(name).doc(id).get())
+  return row?.is_deleted ? null : row
+}
 const ownerOf = row => row.tenant_id ?? PLATFORM_TENANT_ID
 const tenantExpiry = tenant => tenant?.type === 'enterprise' && Number.isFinite(tenant.expires_at)
   ? tenant.expires_at : Infinity
@@ -30,7 +33,7 @@ async function platformActor(db, uid, appId, user) {
   const role = user.role || []
   const isAdmin = tenantId === PLATFORM_TENANT_ID && role.includes('admin')
   const roles = !isAdmin && role.length ? (await db.collection('uni-id-roles')
-    .where(db.command.and([tenantWhere(db, tenantId), { role_id: db.command.in(role) }])).limit(500).get()).data : []
+    .where(db.command.and([tenantWhere(db, tenantId), { is_deleted: db.command.neq(true), role_id: db.command.in(role) }])).limit(500).get()).data : []
   return {
     user, uid, tenantId, name: actorName(user), apps, role, isAdmin, roleRows: roles,
     tenantAdmin: tenantId !== PLATFORM_TENANT_ID && roles.some(row => row.role_id === 'admin'),
@@ -55,7 +58,7 @@ async function resolveTenantScope(db, uid, appId, { user, tenant, packageGrants,
 }
 
 function tenantPackageIds(tenant) {
-  return Array.isArray(tenant.product_package_ids) ? tenant.product_package_ids : []
+  return !tenant.is_deleted && Array.isArray(tenant.product_package_ids) ? tenant.product_package_ids : []
 }
 
 async function readByIds(db, collection, field, ids) {
@@ -64,7 +67,7 @@ async function readByIds(db, collection, field, ids) {
   for (let offset = 0; offset < values.length; offset += 100) {
     queries.push(db.collection(collection).where({ [field]: db.command.in(values.slice(offset, offset + 100)) }).limit(100).get())
   }
-  return (await Promise.all(queries)).flatMap(result => result.data)
+  return (await Promise.all(queries)).flatMap(result => result.data).filter(row => !row.is_deleted)
 }
 
 async function enterprisePackageGrants(db, tenant) {
@@ -83,7 +86,7 @@ async function enterprisePackageGrants(db, tenant) {
   const { all } = accessContext({ db })
   const permissionPages = []
   for (let offset = 0; offset < menuIds.length; offset += 100) {
-    permissionPages.push(all('uni-id-permissions', { menu_id: db.command.in(menuIds.slice(offset, offset + 100)) }))
+    permissionPages.push(all('uni-id-permissions', { is_deleted: db.command.neq(true), menu_id: db.command.in(menuIds.slice(offset, offset + 100)) }))
   }
   const permissions = (await Promise.all(permissionPages)).flat().map(row => row.permission_id)
   return { menuIds, permissions }

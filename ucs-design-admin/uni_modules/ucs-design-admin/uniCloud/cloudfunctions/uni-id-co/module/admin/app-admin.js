@@ -1,5 +1,5 @@
 const { accessContext, fail } = require('ucs-admin-common').adminAccess;
-const { createFields, updateFields } = require('ucs-admin-common').recordMetadata;
+const { createFields, updateFields, deleteFields } = require('ucs-admin-common').recordMetadata;
 const { PLATFORM_TENANT_ID } = require('ucs-admin-common').platformTenant;
 const table = 'ucsdb-app-list';
 const suffix = 'UCSDB_APP_LIST';
@@ -14,6 +14,7 @@ async function withAppTransaction(db, app, write) {
 	const transaction = await db.startTransaction();
 	try {
 		const parent = transaction.collection(table).doc(app._id);
+		if ((await parent.get()).data?.is_deleted) fail('应用已删除');
 		const lock = await parent.update({ version_revision: db.command.inc(1) });
 		if (!lock.updated) fail('应用不存在或已被删除', 'APP_ADMIN_NOT_FOUND');
 		const result = await write(transaction, parent);
@@ -54,8 +55,6 @@ function createAppAdmin({ db, referenceDb = db, uid, appId }) {
 		if (old && value.appid !== old.appid) fail('AppID 创建后不可修改');
 		if (old && value.app_type !== (old.app_type ?? 0)) fail('应用类型创建后不可修改');
 		if (value.icon_url && !/^(https?:\/\/|cloud:\/\/)[^\s<>]+$/i.test(value.icon_url)) fail('请上传有效的应用图标');
-		const { data } = await referenceDb.collection(table).where({ appid: value.appid }).limit(2).get();
-		if (data.some((row) => row._id !== old?._id)) fail('AppID 已存在');
 		return Object.fromEntries(fields.map((key) => [key, value[key]]));
 	};
 	const referenced = async (name, where) => {
@@ -80,28 +79,23 @@ function createAppAdmin({ db, referenceDb = db, uid, appId }) {
 			const auth = await authorize(params._id ? 'update' : 'create');
 			const old = params._id ? await find(params._id) : null;
 			const value = await validate(params, old);
-			try {
-				if (old) {
-					const result = await db.collection(table).doc(old._id).update({ ...value, ...updateFields(auth) });
-					if (result.updated === 0) await find(old._id);
-					return { errCode: 0, id: old._id };
-				}
-				const { id } = await db.collection(table).add({ ...value, tenant_id: auth.tenantId, ...createFields(auth) });
-				return { errCode: 0, id };
-			} catch (error) {
-				if (/duplicate|E11000/i.test(error.message || error.errMsg || '')) fail('AppID 已存在');
-				throw error;
+			if (old) {
+				const result = await db.collection(table).doc(old._id).update({ ...value, ...updateFields(auth) });
+				if (result.updated === 0) await find(old._id);
+				return { errCode: 0, id: old._id };
 			}
+			const { id } = await db.collection(table).add({ ...value, tenant_id: auth.tenantId, ...createFields(auth) });
+			return { errCode: 0, id };
 		},
 		async remove(params = {}) {
-			await authorize('delete');
+			const auth = await authorize('delete');
 			const old = await find(params?._id);
 			if (old.appid === appId) fail('不能删除当前后台应用');
 			return withAppTransaction(referenceDb, old, async (_transaction, parent) => {
 				if (await referenced('uni-id-users', { dcloud_appid: old.appid }))
 					fail('有用户已授权此应用，请先调整用户的应用授权');
-				if (await referenced('ucsdb-app-versions', { appid: old.appid })) fail('应用存在版本记录，不能删除');
-				await parent.remove();
+				if (await referenced('ucsdb-app-versions', { appid: old.appid, is_deleted: db.command.neq(true) })) fail('应用存在版本记录，不能删除');
+				await parent.update(deleteFields(auth));
 				return { errCode: 0 };
 			});
 		}

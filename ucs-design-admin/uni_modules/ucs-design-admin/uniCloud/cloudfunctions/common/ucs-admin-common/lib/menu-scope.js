@@ -22,7 +22,7 @@ function classifyPages(rows) {
 async function readMenuCatalog(db) {
   const rows = []
   for (let offset = 0; offset < 5000; offset += 100) {
-    const { data } = await db.collection('ucsdb-admin-menus').where({})
+    const { data } = await db.collection('ucsdb-admin-menus').where({ is_deleted: db.command.neq(true) })
       .orderBy('_id', 'asc').skip(offset).limit(100).get()
     rows.push(...data)
     if (data.length < 100) return rows

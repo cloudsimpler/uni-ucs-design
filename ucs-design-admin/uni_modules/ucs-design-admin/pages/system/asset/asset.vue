@@ -10,11 +10,21 @@
    <el-button v-if="auth.create && groups.length" type="primary" :disabled="busy || groupsLoading" @click="openUpload(groupId || (groups.length === 1 ? groups[0]._id : null))">上传素材</el-button>
    <el-button v-else-if="auth.update && !groupsLoading && !groupsError && !groups.length" type="primary" :disabled="busy" @click="editGroup()">新增分组</el-button>
    <el-button v-if="auth.delete" type="danger" plain :loading="deleting" :disabled="busy || loading || !selectedIds.length" @click="removeSelected">批量删除{{ selectedIds.length ? `（${selectedIds.length}）` : '' }}</el-button>
-   <el-button :icon="Refresh" :loading="loading" :disabled="busy" aria-label="刷新素材" @click="refresh" />
+   <RecycleTools :allowed="!!auth.delete" kind="asset" label="素材" @restored="refresh()">
+    <el-button :icon="Refresh" :loading="loading" :disabled="busy" aria-label="刷新素材" @click="refresh" />
+   </RecycleTools>
   </template>
   <div class="asset-workspace">
    <aside class="groups">
-    <div class="group-heading"><strong>素材分组</strong><el-button v-if="auth.update" class="group-add" text :icon="Plus" title="新增分组" aria-label="新增分组" @click="editGroup()" /></div>
+    <div class="group-heading">
+     <strong>素材分组</strong>
+     <div v-if="auth.update" class="group-heading-actions">
+      <el-button text :icon="Delete" title="素材分组回收站" aria-label="素材分组回收站" @click="groupRecycleVisible = true" />
+      <el-button text :icon="Plus" title="新增分组" aria-label="新增分组" @click="editGroup()" />
+     </div>
+    </div>
+    <RecycleBin v-if="auth.update && groupRecycleVisible" kind="group" title="素材分组"
+     @restored="refresh()" @closed="groupRecycleVisible = false" />
     <div class="group-list" aria-label="素材分组">
      <div class="group-row" :class="{active: groupId === null && !type}"><el-button text class="group-item" :aria-pressed="groupId === null && !type" :aria-expanded="typesExpanded" aria-controls="asset-type-list" @click="toggleTypes"><el-icon><Grid /></el-icon><span class="group-name">全部素材</span><el-icon class="group-chevron"><ArrowDown v-if="typesExpanded" /><ArrowRight v-else /></el-icon></el-button></div>
      <div v-show="typesExpanded" id="asset-type-list" class="group-list group-type-list">
@@ -30,7 +40,7 @@
       <div class="group-actions">
        <el-button v-if="auth.create" class="group-upload" text :icon="Upload" :disabled="busy" :title="'上传到' + item.name" :aria-label="'上传到' + item.name" @click="openUpload(item._id)" />
       <el-dropdown class="group-more" trigger="click" @command="command => handleGroupCommand(command, item)">
-       <el-button class="group-more-button" text :icon="MoreFilled" :aria-label="'管理分组 ' + item.name" /><template #dropdown><el-dropdown-menu><el-dropdown-item command="info">分组信息</el-dropdown-item><el-dropdown-item v-if="auth.update" command="edit">重命名</el-dropdown-item><el-dropdown-item v-if="auth.update" command="delete">删除分组</el-dropdown-item></el-dropdown-menu></template>
+       <el-button class="group-more-button" text :icon="MoreFilled" :aria-label="'管理分组 ' + item.name" /><template #dropdown><el-dropdown-menu><el-dropdown-item command="info">分组信息</el-dropdown-item><el-dropdown-item v-if="auth.update" command="edit">编辑分组</el-dropdown-item><el-dropdown-item v-if="auth.update" command="delete">删除分组</el-dropdown-item></el-dropdown-menu></template>
       </el-dropdown>
       </div>
      </div>
@@ -48,7 +58,7 @@
      <el-button v-if="selectedIds.length" text :disabled="busy || loading" @click="selectedIds = []">取消选择</el-button>
     </div>
     <div v-loading="loading" element-loading-text="正在加载素材…" class="asset-scroll">
-     <el-empty v-if="!loading && !rows.length" class="asset-empty" :description="error ? '素材加载失败，请点击刷新重试' : '暂无符合条件的素材'" />
+     <el-empty v-if="!loading && !rows.length" class="asset-empty" :image-size="100" :description="error ? '素材加载失败，请点击刷新重试' : '暂无符合条件的素材'" />
      <div v-else class="asset-grid">
       <article v-for="row in rows" :key="row._id" class="asset-card" :class="{'is-selected': selectedIds.includes(row._id)}">
        <el-checkbox v-if="auth.delete" class="asset-check" :model-value="selectedIds.includes(row._id)" :disabled="busy || loading" :aria-label="'选择素材 ' + row.name" @change="checked => selectAsset(row._id, checked)" />
@@ -67,9 +77,25 @@
    </main>
   </div>
  </ucs-admin-layout>
+ <el-dialog v-model="groupEditor" :title="groupForm._id ? '编辑分组' : '新增分组'" width="520px" align-center
+  class="asset-dialog admin-form-dialog" :close-on-click-modal="false" :show-close="!saving" :close-on-press-escape="!saving">
+  <el-form ref="groupFormRef" :model="groupForm" :rules="groupRules" label-width="90px" :disabled="saving" @submit.prevent="saveGroup">
+   <el-form-item label="分组名称" prop="name">
+    <el-input v-model="groupForm.name" maxlength="40" placeholder="请输入分组名称" />
+   </el-form-item>
+   <el-form-item label="分组编号" prop="group_code">
+    <el-input v-model="groupForm.group_code" maxlength="32" :disabled="codeLocked" placeholder="请输入字母、数字、下划线或短横线" />
+   </el-form-item>
+  </el-form>
+  <template #footer>
+   <el-button :disabled="saving" @click="groupEditor = false">取消</el-button>
+   <el-button type="primary" :loading="saving" @click="saveGroup">保存</el-button>
+  </template>
+ </el-dialog>
  <el-dialog v-model="groupInfoVisible" title="分组信息" width="520px" align-center class="asset-dialog admin-form-dialog">
   <el-descriptions v-if="groupInfo" :column="1" border class="group-info">
    <el-descriptions-item label="分组名称">{{ groupInfo.name }}</el-descriptions-item>
+   <el-descriptions-item label="分组编号">{{ groupInfo.group_code || '待补录' }}</el-descriptions-item>
    <el-descriptions-item label="分组 ID"><span class="group-id">{{ groupInfo._id }}</span></el-descriptions-item>
    <el-descriptions-item label="创建时间">{{ groupInfo.create_date != null ? dateLabel(groupInfo.create_date, true) : '—' }}</el-descriptions-item>
   </el-descriptions>
@@ -123,13 +149,16 @@
 </template>
 
 <script setup>
+import { showOperationError } from '../../../common/operation-error.js';
+import RecycleBin from '../../../components/ucs-admin-recycle-bin/ucs-admin-recycle-bin.vue';
+import RecycleTools from '../../../components/ucs-admin-recycle-bin/RecycleTools.vue';
 import { PAGE_SIZE, PAGE_SIZES, PAGER_COUNT } from '../../../common/pagination.js';
 import { importTenantAdmin } from '../../../common/tenant-session.js';
 import '../../../common/styles/dialog.css';
 import { computed, onMounted, onBeforeUnmount, reactive, ref } from 'vue';
 import { ElAlert, ElButton, ElCheckbox, ElDescriptions, ElDescriptionsItem, ElDialog, ElDropdown, ElDropdownItem, ElDropdownMenu, ElEmpty, ElForm, ElFormItem, ElIcon, ElInput, ElMessage, ElMessageBox, ElOption, ElPagination, ElProgress, ElSelect, ElTable, ElTableColumn, ElUpload, vLoading } from 'element-plus';
 import 'element-plus/es/components/checkbox/style/css.mjs';
-import { ArrowDown, ArrowRight, Document, Folder, Grid, Headset, MoreFilled, Picture, Plus, Refresh, Search, Upload, UploadFilled, VideoPlay } from '@element-plus/icons-vue';
+import { ArrowDown, ArrowRight, Delete, Document, Folder, Grid, Headset, MoreFilled, Picture, Plus, Refresh, Search, Upload, UploadFilled, VideoPlay } from '@element-plus/icons-vue';
 import { resolveFileUrls } from '../../../common/storage.js';
 import { createVideoCover } from '../../../common/video-cover.js';
 import store from '../../../common/store.js';
@@ -158,6 +187,7 @@ const fileIcons = { image: Picture, video: VideoPlay, audio: Headset, document: 
 const typeExtensions = { image: ['jpg','jpeg','png','webp','gif'], video: ['mp4','webm'], audio: ['mp3','wav'], document: ['pdf','txt','docx','xlsx','pptx'] };
 const uploadAccept = Object.values(typeExtensions).flat().map(ext => '.' + ext).join(',');
 const rows = ref([]), groups = ref([]), urls = ref({}), loading = ref(true), error = ref('');
+const groupRecycleVisible = ref(false);
 const groupsLoading = ref(true), groupsError = ref('');
 const selectedIds = ref([]), deleteReport = ref('');
 const keyword = ref(''), type = ref(''), groupId = ref(null), page = ref(1), pageSize = ref(PAGE_SIZE), total = ref(0);
@@ -217,17 +247,39 @@ function handleGroupCommand(command, row) {
 async function copyGroupId() {
  if (!groupInfo.value?._id) return;
  try { await uni.setClipboardData({ data: groupInfo.value._id, showToast: false }); ElMessage.success('分组 ID 已复制'); }
- catch (e) { ElMessage.error(message(e)); }
+ catch (e) { showOperationError(message(e)); }
 }
-async function editGroup(row) {
+const groupEditor = ref(false), groupFormRef = ref(), codeLocked = ref(false);
+const groupForm = reactive({ _id: '', name: '', group_code: '' });
+const groupRules = {
+ name: [{ required: true, whitespace: true, message: '请输入分组名称', trigger: 'blur' }],
+ group_code: [
+  { required: true, whitespace: true, message: '请输入分组编号', trigger: 'blur' },
+  { pattern: /^[A-Za-z0-9_-]{1,32}$/, message: '编号仅支持字母、数字、下划线或短横线', trigger: 'blur' }
+ ]
+};
+function editGroup(row) {
+ if (busy.value) return;
+ Object.assign(groupForm, { _id: row?._id || '', name: row?.name || '', group_code: row?.group_code || '' });
+ codeLocked.value = !!row?.group_code;
+ groupFormRef.value?.clearValidate();
+ groupEditor.value = true;
+}
+async function saveGroup() {
+ if (busy.value) return;
+ saving.value = true;
  try {
-  const { value } = await ElMessageBox.prompt('请输入分组名称', row ? '重命名分组' : '新增分组', { inputValue: row?.name || '', inputValidator: value => !!value?.trim() && value.trim().length <= 40 || '请输入 1 至 40 个字', confirmButtonText: '保存', cancelButtonText: '取消' });
-  await call('saveAssetGroup', { _id: row?._id, name: value.trim() }); await loadGroups(); ElMessage.success('分组已保存');
- } catch (e) { if (e !== 'cancel' && e !== 'close') ElMessage.error(message(e)); }
+  if (!await groupFormRef.value.validate().catch(() => false)) return;
+  await call('saveAssetGroup', { ...groupForm, name: groupForm.name.trim() });
+  groupEditor.value = false;
+  await loadGroups();
+  ElMessage.success('分组已保存');
+ } catch (e) { showOperationError(message(e)); }
+ finally { saving.value = false; }
 }
 async function removeGroup(row) {
  try { await ElMessageBox.confirm(`确定删除分组“${row.name}”？分组必须为空。`, '删除分组', { type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消' }); await call('deleteAssetGroup', { _id: row._id }); if (groupId.value === row._id) groupId.value = null; await refresh(); ElMessage.success('分组已删除'); }
- catch (e) { if (e !== 'cancel' && e !== 'close') ElMessage.error(message(e)); }
+ catch (e) { if (e !== 'cancel' && e !== 'close') showOperationError(message(e)); }
 }
 function fileChanged(file, list) { files.value = list; }
 function openUpload(id) {
@@ -297,11 +349,11 @@ async function save() {
  if (!groups.value.some(item => item._id === form.group_id)) return ElMessage.warning('请选择已有的素材分组');
  saving.value = true;
  try { await call('updateAsset', { ...form }); editVisible.value = false; ElMessage.success('素材已更新'); await load(); }
- catch (e) { ElMessage.error(message(e)); } finally { saving.value = false; }
+ catch (e) { showOperationError(message(e)); } finally { saving.value = false; }
 }
 async function remove(row) {
- try { await ElMessageBox.confirm(`确定删除“${row.name}”？云端文件也会删除，无法恢复。`, '删除素材', { type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消' }); deleting.value = true; await call('deleteAsset', { _id: row._id }); ElMessage.success('素材已删除'); await load(); }
- catch (e) { if (e !== 'cancel' && e !== 'close') ElMessage.error(message(e)); } finally { deleting.value = false; }
+ try { await ElMessageBox.confirm(`确定删除“${row.name}”？移入回收站后仍保留云端文件。`, '删除素材', { type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消' }); deleting.value = true; await call('deleteAsset', { _id: row._id }); ElMessage.success('素材已删除'); await load(); }
+ catch (e) { if (e !== 'cancel' && e !== 'close') showOperationError(message(e)); } finally { deleting.value = false; }
 }
 async function preview(row) {
  selected.value = row; previewVisible.value = true;
@@ -332,13 +384,13 @@ async function copyAddress(row) {
  if (!row || copyingAddress.value) return;
  copyingAddress.value = true;
  try { await uni.setClipboardData({ data: await address(row) }); ElMessage.success('地址已复制，临时地址到期后需重新获取'); }
- catch (e) { ElMessage.error(message(e)); }
+ catch (e) { showOperationError(message(e)); }
  finally { copyingAddress.value = false; }
 }
 async function copyId(row) {
  if (!row) return;
  try { await uni.setClipboardData({ data: row.file_id }); ElMessage.success('fileID 已复制'); }
- catch (e) { ElMessage.error(message(e)); }
+ catch (e) { showOperationError(message(e)); }
 }
 async function downloadFile(row) {
  if (!row || downloading.value) return;
@@ -357,7 +409,7 @@ async function downloadFile(row) {
   document.body.appendChild(link);
   link.click();
   ElMessage.success('已开始下载');
- } catch (e) { ElMessage.error(message(e)); }
+ } catch (e) { showOperationError(message(e)); }
  finally {
   if (link) link.remove();
   // Allow the browser to consume the blob before releasing it.
@@ -381,7 +433,7 @@ async function removeSelected() {
  const ids = [...selectedIds.value], names = new Map(rows.value.map(row => [row._id, row.name]));
  deleting.value = true;
  try {
-  await ElMessageBox.confirm(`确定删除选中的 ${ids.length} 个素材？对应云端文件和视频封面也会删除，无法恢复。正在使用的素材将保留。`, '批量删除素材', { type: 'warning', confirmButtonText: '确认删除', cancelButtonText: '取消' });
+  await ElMessageBox.confirm(`确定删除选中的 ${ids.length} 个素材？移入回收站后仍保留云端文件和视频封面。正在使用的素材将保留。`, '批量删除素材', { type: 'warning', confirmButtonText: '确认删除', cancelButtonText: '取消' });
   deleteReport.value = '';
   const result = await call('deleteAssets', { ids });
   if (result.deleted.length) ElMessage.success(`已删除 ${result.deleted.length} 个素材`);
@@ -389,7 +441,7 @@ async function removeSelected() {
   await load();
   const remaining = new Set(result.failed.map(item => item.id));
   selectedIds.value = rows.value.filter(row => remaining.has(row._id)).map(row => row._id);
- } catch (e) { if (e !== 'cancel' && e !== 'close') { ElMessage.error(message(e)); await load(); } }
+ } catch (e) { if (e !== 'cancel' && e !== 'close') { showOperationError(message(e)); await load(); } }
  finally { deleting.value = false; }
 }
 async function ensureAssetMenu() {
@@ -399,7 +451,7 @@ async function ensureAssetMenu() {
   if (!navigation.isAdmin || hasAssetMenu(navigation.data || [])) return;
   const result = await call('installAssetManagement');
   if (result.changed) store.menuVersion++;
- } catch (e) { ElMessage.error(`素材菜单检查失败：${message(e)}`); }
+ } catch (e) { showOperationError(`素材菜单检查失败：${message(e)}`); }
 }
 onMounted(() => { refresh(); ensureAssetMenu(); });
 onBeforeUnmount(() => { sequence++; });
@@ -416,7 +468,8 @@ onBeforeUnmount(() => { sequence++; });
 .groups { width: 208px; flex-shrink: 0; padding: 20px 12px; border-right: 1px solid var(--el-border-color-light); overflow-y: auto; box-sizing: border-box; }
 .group-heading { display: flex; align-items: center; justify-content: space-between; min-height: 28px; margin: 0 4px 16px 12px; font-size: 14px; }
 .group-heading strong { font-weight: 600; }
-.group-add.el-button { width: 28px; height: 28px; padding: 0; color: var(--el-text-color-secondary); }
+.group-heading-actions { display: flex; align-items: center; gap: 4px; }
+.group-heading-actions .el-button { margin: 0; width: 28px; height: 28px; padding: 0; color: var(--el-text-color-secondary); }
 .group-list { display: flex; flex-direction: column; gap: 6px; }
 .group-row { position: relative; width: 100%; border-radius: 6px; color: var(--el-text-color-regular); }
 .group-row:hover, .group-row:focus-within { background: var(--el-fill-color-light); }

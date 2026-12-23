@@ -160,6 +160,7 @@ module.exports = {
   adminBeginAccountRecovery: require('./lib/utils/contact-auth').beginAdminAccountRecovery,
   adminCompleteAccountRecovery: require('./lib/utils/account-selection').completeAccountRecovery,
   ...require('./module/admin/recycle-methods'),
+  ...require('./module/admin/business-recycle'),
   completeAccountLogin: require('./lib/utils/account-selection').completeAccountLogin,
   beginAccountRecovery: require('./lib/utils/contact-auth').beginAccountRecovery,
   completeAccountRecovery: require('./lib/utils/account-selection').completeAccountRecovery,

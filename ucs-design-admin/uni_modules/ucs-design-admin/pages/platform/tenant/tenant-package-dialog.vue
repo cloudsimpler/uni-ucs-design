@@ -12,7 +12,7 @@
 				</el-empty>
 			</template>
 			<el-table-column type="index" label="序号" width="70" align="center" />
-			<el-table-column prop="package_no" label="产品包编号" min-width="180" show-overflow-tooltip />
+			<el-table-column prop="package_code" label="产品包编号" min-width="180" show-overflow-tooltip />
 			<el-table-column prop="name" label="产品包名称" min-width="180" show-overflow-tooltip />
 			<el-table-column prop="remark" label="备注" min-width="160" show-overflow-tooltip />
 			<el-table-column label="操作" width="90" align="center">
@@ -36,7 +36,7 @@
 					</span>
 				</template>
 			</el-table-column>
-			<el-table-column prop="package_no" label="产品包编号" min-width="180" show-overflow-tooltip />
+			<el-table-column prop="package_code" label="产品包编号" min-width="180" show-overflow-tooltip />
 			<el-table-column prop="name" label="产品包名称" min-width="180" show-overflow-tooltip />
 			<el-table-column prop="remark" label="备注" min-width="200" show-overflow-tooltip />
 		</el-table>
@@ -44,6 +44,7 @@
 </template>
 
 <script setup>
+import { showOperationError } from '../../../common/operation-error.js';
 import { computed, onMounted, reactive, ref } from 'vue';
 import { ElButton, ElCheckbox, ElDialog, ElEmpty, ElMessage, ElMessageBox, ElTable, ElTableColumn, vLoading } from 'element-plus';
 import { Plus } from '@element-plus/icons-vue';
@@ -138,7 +139,7 @@ async function commit(request, success) {
 		emit('changed', result.product_package_ids);
 		await refresh();
 	} catch (e) {
-		ElMessage.error(message(e));
+		showOperationError(message(e));
 	} finally {
 		busy.value = false;
 	}

@@ -1,4 +1,4 @@
-const { actorName, createFields, updateFields } = require('ucs-admin-common').recordMetadata;
+const { actorName, createFields, updateFields, deleteFields } = require('ucs-admin-common').recordMetadata;
 const { PLATFORM_TENANT_ID } = require('ucs-admin-common').platformTenant;
 const { classifyPages, isPageScope } = require('ucs-admin-common').menuScope;
 const fail = (errMsg, errCode = 'MENU_ADMIN_INVALID') => {
@@ -168,7 +168,6 @@ function createMenuAdmin({ db, uid, appId }) {
 		}
 		if (!/^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(value.menu_id)) fail('菜单标识仅支持字母、数字、下划线和短横线');
 		if (old && value.menu_id !== old.menu_id) fail('菜单标识创建后不可修改');
-		if (rows.some((row) => row.menu_id === value.menu_id && row._id !== old?._id)) fail('菜单标识已存在');
 		if (value.icon && !/^[A-Z][A-Za-z0-9]*$/.test(value.icon)) fail('请选择有效的 Element Plus 图标');
 		for (const url of [value.url, value.app_url]) {
 			if (url && (!/^\/(?!\/)[A-Za-z0-9_\-/]*(?:\?[^\s#<>]*)?$/.test(url) || url.includes('..') || url.includes('\\')))
@@ -280,13 +279,8 @@ function createMenuAdmin({ db, uid, appId }) {
 		async create(params) {
 			const auth = await authorize('create');
 			const value = await validate(params, await all(table));
-			try {
-				const { id } = await db.collection(table).add({ ...value, ...createFields(auth) });
-				return { errCode: 0, id };
-			} catch (error) {
-				if (/duplicate|E11000/i.test(error.message || error.errMsg || '')) fail('菜单标识已存在');
-				throw error;
-			}
+			const { id } = await db.collection(table).add({ ...value, ...createFields(auth) });
+			return { errCode: 0, id };
 		},
 		async update(params = {}) {
 			const auth = await authorize('update');
@@ -307,16 +301,17 @@ function createMenuAdmin({ db, uid, appId }) {
 			return { errCode: 0, data: { _id: old._id, ...value } };
 		},
 		async remove(params = {}) {
-			await authorize('delete');
+			const auth = await authorize('delete');
 			const rows = await all(table);
 			const old = find(rows, params._id);
 			if (rows.some((row) => row.parent_id === old.menu_id)) fail('请先删除或移动下级菜单');
 			if ((await all('uni-id-permissions', { menu_id: old.menu_id })).length)
 				fail('菜单下还有权限，请先调整权限归属或删除权限');
-			if ((await all('uni-id-roles', { menu_ids: old.menu_id })).length)
-				fail('菜单已授权给角色，请先在角色管理中取消授权');
-			const result = await db.collection(table).doc(old._id).remove();
-			if (result.deleted === 0) fail('菜单已被删除，请刷新列表');
+			if (db.authorizationInUse ? await db.authorizationInUse('menu_ids', old.menu_id)
+				: (await all('uni-id-roles', { menu_ids: db.command.in([old.menu_id]) })).length)
+				fail('菜单仍被角色或产品包引用，请先解除授权');
+			const result = await db.collection(table).doc(old._id).update(deleteFields(auth));
+			if (result.updated === 0) fail('菜单已被删除，请刷新列表');
 			return { errCode: 0 };
 		}
 	};

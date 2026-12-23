@@ -6,6 +6,7 @@ module.exports = {
   ...require('./customer-methods'),
   setUserStatus: require('./set-user-status'),
   ...require('./recycle-methods'),
+  ...require('./business-recycle'),
   resetUserPassword: require('./update-user'),
   ...require('./app-methods'),
   ...require('./version-methods'),

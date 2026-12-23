@@ -27,6 +27,7 @@
 	</ul>
 </template>
 <script setup>
+import { showOperationError } from '../../common/operation-error.js';
 import { ref, onMounted } from 'vue';
 import wechatIcon from '../../static/auth-icons/wechat.svg';
 import qqIcon from '../../static/auth-icons/qq.svg';
@@ -104,7 +105,7 @@ async function apply(params) {
 		ElMessage.success(params.action === 'unbind' ? '已解除绑定' : '绑定成功');
 		await load();
 	} catch (e) {
-		ElMessage.error(describeRequestError(e, '授权操作失败').message);
+		showOperationError(describeRequestError(e, '授权操作失败').message);
 	} finally {
 		busy.value = false;
 		emit('busy', false);
@@ -129,7 +130,7 @@ async function select({ provider, appid, bound }) {
 		try {
 			authorize(appid);
 		} catch {
-			ElMessage.error('无法发起微信授权，请检查浏览器存储权限');
+			showOperationError('无法发起微信授权，请检查浏览器存储权限');
 		}
 		return;
 	}

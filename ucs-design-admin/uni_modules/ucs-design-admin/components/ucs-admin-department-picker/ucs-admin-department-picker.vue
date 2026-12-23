@@ -64,7 +64,7 @@ const selected = computed(() => {
 const tree = computed(() => {
 	const included = new Set();
 	for (const row of props.departments) {
-		if (query.value && ![row.name, row.code].some((text) => text?.toLowerCase().includes(query.value))) continue;
+		if (query.value && ![row.name, row.department_code].some((text) => text?.toLowerCase().includes(query.value))) continue;
 		// 搜索结果保留上级路径，同名部门也能区分。
 		let current = row;
 		while (current && !included.has(current._id)) {

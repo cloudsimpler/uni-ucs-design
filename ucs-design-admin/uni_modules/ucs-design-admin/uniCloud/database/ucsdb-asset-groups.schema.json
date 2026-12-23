@@ -2,7 +2,8 @@
   "bsonType": "object",
   "description": "素材分组表",
   "required": [
-    "name"
+    "name",
+    "group_code"
   ],
   "permission": {
     "read": false,
@@ -11,9 +12,18 @@
     "delete": false
   },
   "properties": {
+    "is_deleted": {"bsonType":"bool","defaultValue":false,"description":"是否已删除"},
+    "delete_id": {"bsonType":"string","description":"删除人账号 ID"},
+    "delete_name": {"bsonType":"string","description":"删除人姓名"},
+    "delete_date": {"bsonType":"timestamp","description":"删除时间"},
     "name": {
       "bsonType": "string",
       "description": "分组名称"
+    },
+    "group_code": {
+      "bsonType": "string",
+      "description": "分组编号，租户内唯一",
+      "pattern": "^[A-Za-z0-9_-]{1,32}$"
     },
     "tenant_id": {
       "bsonType": "string",

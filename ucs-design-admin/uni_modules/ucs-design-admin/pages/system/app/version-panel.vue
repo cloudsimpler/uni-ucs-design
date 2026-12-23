@@ -26,7 +26,9 @@
 				<el-button v-if="auth.create" type="primary" :disabled="busy || loading" @click="edit()">
 					新增版本
 				</el-button>
-				<el-button :icon="Refresh" :loading="loading" :disabled="busy" aria-label="刷新版本" @click="load" />
+				<RecycleTools :allowed="!!auth.delete" kind="version" label="应用版本" :parent="props.app.appid" @restored="load()">
+					<el-button :icon="Refresh" :loading="loading" :disabled="busy" aria-label="刷新版本" @click="load" />
+				</RecycleTools>
 			</div>
 		</div>
 		<el-alert v-if="error" :title="error" type="error" show-icon :closable="false" />
@@ -179,7 +181,7 @@
 		:show-close="!busy"
 		:close-on-press-escape="!busy"
 	>
-		<el-alert v-if="saveError" :title="saveError" type="error" show-icon :closable="false" class="version-error" />
+
 		<el-form ref="formRef" :model="form" :rules="rules" label-width="110px" :disabled="busy" @submit.prevent="save">
 			<el-form-item label="应用">{{ app.name }}</el-form-item>
 			<el-form-item label="包类型" prop="type">
@@ -257,6 +259,8 @@
 </template>
 
 <script setup>
+import { showOperationError } from '../../../common/operation-error.js';
+import RecycleTools from '../../../components/ucs-admin-recycle-bin/RecycleTools.vue';
 import { PAGE_SIZE, PAGE_SIZES, PAGER_COUNT } from '../../../common/pagination.js';
 import { importTenantAdmin } from '../../../common/tenant-session.js';
 import '../../../common/styles/dialog.css';
@@ -302,8 +306,7 @@ const editor = ref(false),
 	detail = ref(null),
 	formRef = ref(),
 	saving = ref(false),
-	acting = ref(false),
-	saveError = ref('');
+	acting = ref(false);
 const uploading = ref(false),
 	progress = ref(0),
 	uploadError = ref(''),
@@ -406,7 +409,7 @@ async function showDetail(row) {
 	try {
 		const url = await resolveFileUrl(row.url, uniCloud);
 		if (detail.value?._id === current._id) detail.value.downloadUrl = url;
-	} catch (e) { ElMessage.error(message(e)); }
+	} catch (e) { showOperationError(message(e)); }
 }
 async function edit(row) {
 	if (
@@ -421,7 +424,6 @@ async function edit(row) {
 	if (row)
 		for (const key of Object.keys(empty()))
 			if (row[key] != null) form[key] = key === 'platform' ? row.platform[0] : row[key];
-	saveError.value = '';
 	uploadError.value = '';
 	editor.value = true;
 	await nextTick();
@@ -444,14 +446,13 @@ function changePackage() {
 async function save() {
 	if (busy.value || !(await formRef.value.validate().catch(() => false))) return;
 	saving.value = true;
-	saveError.value = '';
 	try {
 		await call('saveAppVersion', { ...form, platform: [form.platform] });
 		editor.value = false;
 		ElMessage.success('版本已保存，发布后生效');
 		await load();
 	} catch (e) {
-		saveError.value = message(e);
+		showOperationError(message(e));
 	} finally {
 		saving.value = false;
 	}
@@ -473,7 +474,7 @@ async function publish(row) {
 		ElMessage.success(row.stable_publish ? '版本已下线' : '版本已发布');
 		await load();
 	} catch (e) {
-		if (e !== 'cancel' && e !== 'close') ElMessage.error(message(e));
+		if (e !== 'cancel' && e !== 'close') showOperationError(message(e));
 	} finally {
 		acting.value = false;
 	}
@@ -491,7 +492,7 @@ async function remove(row) {
 		ElMessage.success('版本已删除');
 		await load();
 	} catch (e) {
-		if (e !== 'cancel' && e !== 'close') ElMessage.error(message(e));
+		if (e !== 'cancel' && e !== 'close') showOperationError(message(e));
 	} finally {
 		acting.value = false;
 	}
@@ -603,9 +604,6 @@ onBeforeUnmount(() => {
 .upload-error {
 	font-size: 12px;
 	color: var(--el-color-danger);
-}
-.version-error {
-	margin-bottom: 16px;
 }
 .version-detail-text {
 	white-space: pre-wrap;

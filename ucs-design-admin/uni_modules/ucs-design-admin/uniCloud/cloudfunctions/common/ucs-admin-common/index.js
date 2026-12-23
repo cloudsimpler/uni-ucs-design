@@ -49,6 +49,7 @@ module.exports = {
   accountTypes: require('./lib/account-types'),
   adminAccess: require('./lib/admin-access'),
   adminToken: require('./lib/admin-token'),
+  softDelete: require('./lib/soft-delete'),
   database: require('./lib/database'),
   loginToken: require('./lib/login-token'),
   menuScope: require('./lib/menu-scope'),

@@ -42,6 +42,7 @@
 	<ucs-admin-captcha ref="captcha" :scene="scene" @change="onCaptcha" />
 </template>
 <script setup>
+import { showOperationError } from '../../common/operation-error.js';
 import { nextTick, onBeforeUnmount, ref, reactive, watch } from 'vue';
 import { ElButton, ElForm, ElFormItem, ElInput, ElMessage } from 'element-plus';
 import 'element-plus/es/components/button/style/css.mjs';
@@ -69,7 +70,7 @@ const captcha = ref(),
 let timer;
 onBeforeUnmount(() => clearInterval(timer));
 function showError(message) {
-	if (message) ElMessage.error(message);
+	if (message) showOperationError(message);
 }
 async function openCaptcha(value) {
 	scene.value = value;

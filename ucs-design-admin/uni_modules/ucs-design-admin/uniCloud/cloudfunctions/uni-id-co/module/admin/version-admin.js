@@ -19,11 +19,11 @@ const compareVersion = (a, b) => {
 		if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0);
 	return 0;
 };
-const { createFields, updateFields } = require('ucs-admin-common').recordMetadata;
+const { createFields, updateFields, deleteFields } = require('ucs-admin-common').recordMetadata;
 
 function createVersionAdmin({ db, versionDb = db, uid, appId }) {
 	const ctx = accessContext({ db, uid, appId });
-	const versions = versionDb.collection(table);
+	const versions = require('ucs-admin-common').softDelete.activeDatabase(versionDb).collection(table);
 	const authorize = async (action) => {
 		const auth = await ctx.actor();
 		ctx.requirePermission(auth, `${action}_${suffix}`);
@@ -154,6 +154,7 @@ function createVersionAdmin({ db, versionDb = db, uid, appId }) {
 				.slice(0, 24);
 			try {
 				await withAppTransaction(versionDb, application, transaction => transaction.collection(table).add({
+					is_deleted: false,
 					...value,
 					_id: id,
 					appid: params.appid,
@@ -202,14 +203,14 @@ function createVersionAdmin({ db, versionDb = db, uid, appId }) {
 			return { errCode: 0 };
 		},
 		async remove(params = {}) {
-			await authorize('DELETE');
+			const auth = await authorize('DELETE');
 			await app(params.appid);
 			const old = await find(params.appid, params._id);
 			if (old.stable_publish) fail('请先下线版本再删除');
 			const result = await versions
 				.where({ _id: old._id, appid: params.appid, stable_publish: db.command.neq(true) })
-				.remove();
-			if (!result.deleted) fail('版本状态已变化，请刷新后重试');
+				.update(deleteFields(auth));
+			if (!result.updated) fail('版本状态已变化，请刷新后重试');
 			return { errCode: 0 };
 		}
 	};

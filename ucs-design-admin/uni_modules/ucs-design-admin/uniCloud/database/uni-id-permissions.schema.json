@@ -9,6 +9,10 @@
 		"delete": false
 	},
 	"properties": {
+    "is_deleted": {"bsonType":"bool","defaultValue":false,"description":"是否已删除"},
+    "delete_id": {"bsonType":"string","description":"删除人账号 ID"},
+    "delete_name": {"bsonType":"string","description":"删除人姓名"},
+    "delete_date": {"bsonType":"timestamp","description":"删除时间"},
 		"menu_id": {
 			"bsonType": "string",
 			"description": "所属页面的 menu_id，必填且必须指向页面，不能归属目录",

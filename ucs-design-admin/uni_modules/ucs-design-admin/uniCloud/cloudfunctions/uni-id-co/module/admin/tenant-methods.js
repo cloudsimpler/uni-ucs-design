@@ -1,6 +1,6 @@
 const { tenantBrand, readPlatformTenant } = require('./tenant-entry')
 const { randomBytes } = require('crypto')
-const { createFields, updateFields } = require('ucs-admin-common').recordMetadata
+const { createFields, updateFields, deleteFields } = require('ucs-admin-common').recordMetadata
 const { PLATFORM_TENANT_ID, TENANTS, PACKAGES, platformTenant } = require('ucs-admin-common').platformTenant
 const { fail, readDoc, readByIds, tenantPackageIds, enterpriseScope } = require('ucs-admin-common').tenantScope
 const { signDelegation, verifyDelegation } = require('ucs-admin-common').adminToken
@@ -9,7 +9,7 @@ const { classifyPages } = require('ucs-admin-common').menuScope
 
 const allow = (actor, right) => actor.isAdmin || actor.permissions.includes(right)
 const required = (actor, right) => { if (!allow(actor, right)) fail('没有此项平台操作权限') }
-const duplicate = error => /duplicate|E11000|重复|唯一/i.test([error.message, error.errMsg].join(' '))
+const { guardUniqueWrites } = require('./unique-write')
 const invalid = message => fail(message, 'TENANT_INVALID')
 function parseExpiry(date) {
   if (date === null) return null
@@ -66,7 +66,8 @@ async function platform(context) {
   await context.middleware.auth()
   const loginScope = context.loginAdminScope || context.adminScope
   if (loginScope?.tenantId !== PLATFORM_TENANT_ID || loginScope.sessionId) fail('此功能仅供平台人员使用')
-  const db = uniCloud.database()
+  const source = uniCloud.database()
+  const db = guardUniqueWrites(require('ucs-admin-common').softDelete.activeDatabase(source), source, loginScope)
   return { db, actor: loginScope }
 }
 
@@ -114,7 +115,7 @@ function searchPackages(db, params, fields) {
   const { keyword = '' } = params
   if (typeof keyword !== 'string' || keyword.trim().length > 80) invalid('搜索关键词最多输入 80 字')
   const id = keyword.trim()
-  const where = id ? db.command.or([{ package_no: id.toUpperCase() }, { _id: id }, { name: literal(id) }]) : {}
+  const where = id ? db.command.or([{ package_code: id.toUpperCase() }, { _id: id }, { name: literal(id) }]) : {}
   return searchPage(db, PACKAGES, where, 'name', params, fields)
 }
 
@@ -122,7 +123,7 @@ async function changeTenantPackages(db, actor, tenantId, additions, change) {
   return withPackageTransaction(db, additions, async transaction => {
     const ref = transaction.collection(TENANTS).doc(tenantId)
     const { data } = await ref.get()
-    if (!data || data.type !== 'enterprise') invalid('企业租户不存在')
+    if (!data || data.is_deleted || data.type !== 'enterprise') invalid('企业租户不存在')
     const product_package_ids = change(tenantPackageIds(data))
     await ref.update({ product_package_ids, ...updateFields(actor) })
     return { errCode: 0, product_package_ids }
@@ -135,6 +136,7 @@ async function withPackageTransaction(db, ids, operation) {
   try {
     const packages = transaction.collection(PACKAGES)
     for (const id of [...ids].sort()) {
+      if ((await packages.doc(id).get()).data?.is_deleted) invalid('产品包已删除')
       const { updated } = await packages.doc(id).update({ assignment_revision: db.command.inc(1) })
       if (!updated) invalid('产品包不存在或已删除，请刷新后重试')
     }
@@ -187,7 +189,7 @@ async function ensureRecord(db, table, field, row, actor) {
     await db.collection(table).add({ ...row, ...createFields(actor) })
     return true
   } catch (error) {
-    if (!duplicate(error)) throw error
+    if (!(await db.collection(table).where({ [field]: row[field] }).limit(1).get()).data.length) throw error
     return false
   }
 }
@@ -225,6 +227,15 @@ module.exports = {
     }
     return { errCode: 0, auth, ...result, platform_brand: tenantBrand(platformRecord), currentTenantId: this.adminScope.tenantId }
   },
+  async deleteTenant({ _id } = {}) {
+    const { db, actor } = await platform(this)
+    required(actor, tenantRights.delete)
+    const tenant = await otherEnterprise(db, _id, this.adminScope.tenantId)
+    if (tenant.type !== 'enterprise') invalid('系统平台不能删除')
+    const result = await db.collection(TENANTS).doc(tenant._id).update(deleteFields(actor))
+    if (!result.updated) invalid('租户已删除')
+    return { errCode: 0 }
+  },
   async createTenant({ tenant_no, name, expires_on = null, ...branding } = {}) {
     const { db, actor } = await platform(this)
     required(actor, tenantRights.create)
@@ -233,16 +244,11 @@ module.exports = {
     const expiresAt = parseExpiry(expires_on)
     const brand = parseBrand(branding)
     const info = parseEnterpriseInfo(branding)
-    try {
-      const { id } = await db.collection(TENANTS).add({
-        tenant_no, name: nameOf(name), type: 'enterprise', enabled: true, product_package_ids: [],
-        ...(expiresAt === null ? {} : { expires_at: expiresAt }), ...brand, ...info, ...createFields(actor)
-      })
-      return { errCode: 0, id }
-    } catch (error) {
-      if (duplicate(error)) invalid('租户号已存在')
-      throw error
-    }
+    const { id } = await db.collection(TENANTS).add({
+      tenant_no, name: nameOf(name), type: 'enterprise', enabled: true, product_package_ids: [],
+      ...(expiresAt === null ? {} : { expires_at: expiresAt }), ...brand, ...info, ...createFields(actor)
+    })
+    return { errCode: 0, id }
   },
   async listTenantPackages({ _id } = {}) {
     const { db, actor } = await platform(this)
@@ -250,7 +256,7 @@ module.exports = {
     const tenant = await otherEnterprise(db, _id, this.adminScope.tenantId)
     const ids = tenantPackageIds(tenant)
     const rows = await readByIds(db, PACKAGES, '_id', ids)
-    const byId = new Map(rows.map(({ _id, package_no, name, remark }) => [_id, { _id, package_no, name, remark }]))
+    const byId = new Map(rows.map(({ _id, package_code, name, remark }) => [_id, { _id, package_code, name, remark }]))
     return { errCode: 0, data: ids.map(id => byId.get(id) || { _id: id, name: '已失效' }) }
   },
   async addTenantPackages({ _id, product_package_ids } = {}) {
@@ -297,7 +303,7 @@ module.exports = {
     const { db, actor } = await platform(this)
     required(actor, tenantRights.update)
     await otherEnterprise(db, _id, this.adminScope.tenantId)
-    const page = await searchPackages(db, { keyword, current, size }, { _id: true, package_no: true, name: true, remark: true })
+    const page = await searchPackages(db, { keyword, current, size }, { _id: true, package_code: true, name: true, remark: true })
     return { errCode: 0, ...page }
   },
   async getProductPackageAuthorization() {
@@ -307,7 +313,7 @@ module.exports = {
     const { productMenus } = classifyPages(menuRows)
     return { errCode: 0, menus: menuRows.filter(row => productMenus.has(row.menu_id)) }
   },
-  async saveProductPackage({ _id, package_no, name, remark, menu_ids } = {}) {
+  async saveProductPackage({ _id, package_code, name, remark, menu_ids } = {}) {
     const { db, actor } = await platform(this)
     required(actor, _id ? packageRights.update : packageRights.create)
     if (remark !== undefined && (typeof remark !== 'string' || remark.trim().length > 500)) invalid('备注最多输入 500 字')
@@ -325,34 +331,28 @@ module.exports = {
     const packages = db.collection(PACKAGES)
     const current = _id && typeof _id === 'string' ? await readDoc(db, PACKAGES, _id) : null
     if (_id && !current) invalid('产品包不存在')
-    if (!_id || package_no !== undefined) {
-      const code = typeof package_no === 'string' ? package_no.trim() : ''
+    if (!_id || package_code !== undefined) {
+      const code = typeof package_code === 'string' ? package_code.trim() : ''
       if (!/^[A-Za-z0-9]{4,16}$/.test(code)) invalid('产品包编号须为 4～16 位英文字母或数字')
       const normalized = code.toUpperCase()
-      if (current?.package_no && current.package_no !== normalized) invalid('产品包编号不可修改')
-      if (!current?.package_no) {
-        const { data } = await packages.where({ package_no: normalized }).limit(1).get()
-        if (data.length) invalid('产品包编号已存在')
-        value.package_no = normalized
+      if (current?.package_code && current.package_code !== normalized) invalid('产品包编号不可修改')
+      if (!current?.package_code) {
+        value.package_code = normalized
       }
     }
-    try {
-      if (_id) {
-        if (!Object.keys(value).length) invalid('请提供要更新的字段')
-        // 历史记录只允许补录一次，避免并发编辑覆盖已保存的编号。
-        const target = value.package_no
-          ? packages.where({ _id, package_no: current.package_no === undefined ? db.command.exists(false) : current.package_no })
-          : packages.doc(_id)
-        const { updated } = await target.update({ ...value, ...updateFields(actor) })
-        if (value.package_no && !updated) invalid('产品包已变更，请刷新后重试')
-        return { errCode: 0, id: _id }
-      }
-      const { id } = await packages.add({ ...value, ...createFields(actor) })
-      return { errCode: 0, id }
-    } catch (error) {
-      if (duplicate(error)) invalid('产品包编号已存在')
-      throw error
+    if (_id) {
+      if (!Object.keys(value).length) invalid('请提供要更新的字段')
+      // 历史记录只允许补录一次，避免并发编辑覆盖已保存的编号。
+      const target = value.package_code
+        ? packages.where({ _id, package_code: current.package_code === undefined ? db.command.exists(false) : current.package_code })
+        : packages.doc(_id)
+      const update = () => target.update({ ...value, ...updateFields(actor) })
+      const { updated } = value.package_code ? await db.writeUnique(PACKAGES, value, _id, update) : await update()
+      if (value.package_code && !updated) invalid('产品包已变更，请刷新后重试')
+      return { errCode: 0, id: _id }
     }
+    const { id } = await packages.add({ ...value, ...createFields(actor) })
+    return { errCode: 0, id }
   },
   async deleteProductPackage({ _id } = {}) {
     const { db, actor } = await platform(this)
@@ -362,7 +362,7 @@ module.exports = {
       const { data } = await db.collection(TENANTS)
         .where({ product_package_ids: db.command.in([_id]) }).field({ _id: true }).limit(1).get()
       if (data.length) fail('该产品包已分配给租户，请先解除分配', 'PRODUCT_PACKAGE_IN_USE')
-      await transaction.collection(PACKAGES).doc(_id).remove()
+      await transaction.collection(PACKAGES).doc(_id).update(deleteFields(actor))
     })
     return { errCode: 0 }
   },
@@ -383,7 +383,7 @@ module.exports = {
   async getTenantContext() {
     const scope = this.adminScope
     const { _id, name, tenant_no, type } = scope.tenant
-    const db = uniCloud.database()
+    const db = require('ucs-admin-common').softDelete.activeDatabase(uniCloud.database())
     const platformRecord = await readPlatformTenant(db)
     const current = type === 'enterprise' ? await readDoc(db, TENANTS, _id) : platformRecord
     const brand = tenantBrand(current, tenantBrand(platformRecord))

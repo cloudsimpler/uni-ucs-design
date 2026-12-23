@@ -18,11 +18,11 @@ function createFields({ uid = '', name = '' } = {}, now = Date.now()) {
 }
 
 function deleteFields({ uid, name }, now = Date.now()) {
-  return { is_deleted: true, delete_id: uid, delete_name: name, delete_date: now }
+  return { ...updateFields({ uid, name }, now), is_deleted: true, delete_id: uid, delete_name: name, delete_date: now }
 }
 
-function restoreFields(db) {
-  return { is_deleted: false, delete_id: db.command.remove(), delete_name: db.command.remove(), delete_date: db.command.remove() }
+function restoreFields(actor, now = Date.now()) {
+  return { ...updateFields(actor, now), is_deleted: false }
 }
 
 module.exports = { actorName, createFields, updateFields, deleteFields, restoreFields }

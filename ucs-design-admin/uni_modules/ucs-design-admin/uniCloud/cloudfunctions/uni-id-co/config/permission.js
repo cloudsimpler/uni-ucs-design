@@ -6,6 +6,7 @@ module.exports = {
   listDepartments: { auth: true },
   searchDepartmentManagers: { auth: true },
   saveDepartment: { auth: true },
+  listDeletedRecords: { auth: true }, restoreRecord: { auth: true }, deleteTenant: { auth: true },
   deleteDepartment: { auth: true },
   installDictionaryManagement: { auth: true },
   listDictionaryTypes: { auth: true },

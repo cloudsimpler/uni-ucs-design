@@ -48,7 +48,7 @@ async function initializeLegacyRoot(db, appId) {
   }
 }
 
-async function updateRootAware({ db, uid, data, current }) {
+async function updateRootAware({ db, uid, data, current, auth }) {
   const users = db.collection('uni-id-users')
   let user = current || (await users.doc(uid).get()).data[0]
   if (!user) fail('账号不存在或已被删除')
@@ -60,7 +60,7 @@ async function updateRootAware({ db, uid, data, current }) {
   assertRootChange(user, patch)
   if (patch.mobile && hasAccountType(user, 0)) {
     const tenantId = ownerOf(user)
-    return writeSystemMobile({ db: uniCloud.database(), tenantId, mobile: patch.mobile, uid }, async users => {
+    return writeSystemMobile({ db: uniCloud.database(), tenantId, mobile: patch.mobile, uid, auth }, async users => {
       const ref = users.doc(uid)
       const { data } = await ref.get()
       const latest = Array.isArray(data) ? data[0] : data

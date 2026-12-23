@@ -25,7 +25,9 @@
 		</template>
 		<template #button>
 			<el-button v-if="auth.create" type="primary" @click="editType()">新增字典</el-button>
-			<el-button :icon="Refresh" :loading="loading" aria-label="刷新字典" @click="loadTypes" />
+			<RecycleTools :allowed="!!auth.delete" kind="dictionary" label="字典" @restored="loadTypes()">
+				<el-button :icon="Refresh" :loading="loading" aria-label="刷新字典" @click="loadTypes" />
+			</RecycleTools>
 		</template>
 		<div class="dict-content">
 			<el-alert v-if="error" :title="error" type="error" :closable="false" />
@@ -41,7 +43,7 @@
 					:index="(i) => (page - 1) * size + i + 1"
 				/>
 				<el-table-column prop="name" label="字典名称" min-width="150" />
-				<el-table-column prop="code" label="字典编码" min-width="170" />
+				<el-table-column prop="dict_code" label="字典编码" min-width="170" />
 				<el-table-column prop="description" label="说明" min-width="180" show-overflow-tooltip />
 				<el-table-column prop="sort" label="排序" width="80" align="center" />
 				<el-table-column label="状态" width="100" align="center">
@@ -80,13 +82,15 @@
 		<div class="dict-toolbar">
 			<div class="dict-context">
 				<span>字典编码</span>
-				<code>{{ active?.code }}</code>
+				<code>{{ active?.dict_code }}</code>
 			</div>
 			<div class="dict-item-actions">
 				<el-button v-if="auth.create" type="primary" :disabled="!active?.enabled || itemsLoading" @click="editItem()">
 					新增字典项
 				</el-button>
-				<el-button :icon="Refresh" :loading="itemsLoading" aria-label="刷新字典项" @click="loadItems" />
+				<RecycleTools :allowed="!!auth.delete" kind="item" label="字典项" :parent="active?._id" @restored="loadItems()">
+					<el-button :icon="Refresh" :loading="itemsLoading" aria-label="刷新字典项" @click="loadItems" />
+				</RecycleTools>
 			</div>
 		</div>
 		<el-alert v-if="!active?.enabled" title="该字典已停用，业务页面不再提供新增选择。" type="info" :closable="false" />
@@ -185,7 +189,7 @@
 			</el-form-item>
 			<el-form-item :label="editingItem ? '存储值' : '字典编码'" required>
 				<el-input
-					v-model="form.code"
+					v-model="form.inputValue"
 					:disabled="!!form._id && !editingItem"
 					:maxlength="editingItem ? 100 : 80"
 					:placeholder="editingItem ? '请输入存储值（value）' : '请输入字典编码'"
@@ -230,6 +234,8 @@
 	</el-dialog>
 </template>
 <script setup>
+import { showOperationError } from '../../../common/operation-error.js';
+import RecycleTools from '../../../components/ucs-admin-recycle-bin/RecycleTools.vue';
 import { PAGE_SIZE, PAGE_SIZES, PAGER_COUNT } from '../../../common/pagination.js';
 import { importTenantAdmin } from '../../../common/tenant-session.js';
 import '../../../common/styles/dialog.css';
@@ -283,7 +289,7 @@ const types = ref([]),
 	size = ref(PAGE_SIZE);
 const auth = reactive({ create: false, update: false, delete: false });
 const filtered = computed(() =>
-	types.value.filter((x) => !applied.value || [x.name, x.code].some((v) => v.toLowerCase().includes(applied.value)))
+	types.value.filter((x) => !applied.value || [x.name, x.dict_code].some((v) => v.toLowerCase().includes(applied.value)))
 );
 const pageRows = computed(() => filtered.value.slice((page.value - 1) * size.value, page.value * size.value));
 const active = ref(null),
@@ -386,7 +392,7 @@ function editType(row) {
 	Object.assign(form, {
 		_id: row?._id || '',
 		name: row?.name || '',
-		code: row?.code || '',
+		inputValue: row?.dict_code || '',
 		description: row?.description || '',
 		enabled: row?.enabled ?? true,
 		sort: row?.sort || 0,
@@ -399,7 +405,7 @@ function editItem(row) {
 	Object.assign(form, {
 		_id: row?._id || '',
 		name: row?.label || '',
-		code: row?.value || '',
+		inputValue: row?.value || '',
 		description: '',
 		enabled: row?.enabled ?? true,
 		sort: row?.sort || 0,
@@ -411,7 +417,7 @@ async function deleteType(row) {
 	if (deletingTypeId.value) return;
 	deletingTypeId.value = row._id;
 	try {
-		await ElMessageBox.confirm(`确定删除字典“${row.name}”？删除后无法恢复，包含字典项时需先清空。`, '删除字典', {
+		await ElMessageBox.confirm(`确定删除字典“${row.name}”？删除后可从回收站恢复，包含字典项时需先清空。`, '删除字典', {
 			type: 'warning',
 			confirmButtonText: '删除',
 			cancelButtonText: '取消'
@@ -420,7 +426,7 @@ async function deleteType(row) {
 		ElMessage.success('删除成功');
 		await loadTypes();
 	} catch (e) {
-		if (e !== 'cancel' && e !== 'close') ElMessage.error(message(e));
+		if (e !== 'cancel' && e !== 'close') showOperationError(message(e));
 	} finally {
 		deletingTypeId.value = '';
 	}
@@ -438,25 +444,27 @@ async function deleteItem(row) {
 		ElMessage.success('删除成功');
 		await loadItems();
 	} catch (e) {
-		if (e !== 'cancel' && e !== 'close') ElMessage.error(message(e));
+		if (e !== 'cancel' && e !== 'close') showOperationError(message(e));
 	} finally {
 		deletingId.value = '';
 	}
 }
 async function save() {
 	if (saving.value) return;
-	if (!form.name.trim() || !form.code.trim()) return ElMessage.warning('请填写名称和编码/存储值');
+	if (!form.name.trim() || !form.inputValue.trim()) return ElMessage.warning('请填写名称和编码/存储值');
 	saving.value = true;
 	try {
 		await call(
 			editingItem.value ? 'saveDictionaryItem' : 'saveDictionaryType',
-			editingItem.value ? { ...form, dict_id: active.value._id, label: form.name, value: form.code } : { ...form }
+			editingItem.value
+				? { _id: form._id, dict_id: active.value._id, label: form.name, value: form.inputValue, color: form.color, enabled: form.enabled, sort: form.sort }
+				: { _id: form._id, name: form.name, dict_code: form.inputValue, description: form.description, enabled: form.enabled, sort: form.sort }
 		);
 		ElMessage.success('保存成功');
 		editorVisible.value = false;
 		await (editingItem.value ? loadItems() : loadTypes());
 	} catch (e) {
-		ElMessage.error(message(e));
+		showOperationError(message(e));
 	} finally {
 		saving.value = false;
 	}

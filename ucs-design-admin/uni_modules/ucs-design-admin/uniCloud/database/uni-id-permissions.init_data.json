@@ -301,6 +301,12 @@
     "sort": 4
   },
   {
+    "menu_id": "platform_tenants",
+    "permission_id": "DELETE_UCSDB_TENANTS",
+    "permission_name": "删除租户",
+    "sort": 9
+  },
+  {
     "menu_id": "platform_product_packages",
     "permission_id": "READ_UCSDB_PRODUCT_PACKAGES",
     "permission_name": "查看产品包",

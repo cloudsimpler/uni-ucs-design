@@ -223,7 +223,7 @@
 		:show-close="!saving && !avatarUploading"
 		destroy-on-close
 	>
-		<el-alert v-if="formError" :title="formError" type="error" show-icon :closable="false" class="user-form-alert" />
+
 		<el-form
 			ref="formRef"
 			:model="form"
@@ -460,7 +460,7 @@
 			:closable="false"
 			show-icon
 		/>
-		<el-alert v-if="formError" :title="formError" type="error" :closable="false" class="user-form-alert" />
+
 		<template #footer>
 			<el-button :disabled="saving" @click="passwordVisible = false">{{ resetCredentials ? '关闭' : '取消' }}</el-button>
 			<el-button v-if="resetCredentials" type="primary" :icon="CopyDocument" @click="copyResetCredentials">复制账号和密码</el-button>
@@ -471,6 +471,7 @@
 </template>
 
 <script setup>
+import { showOperationError } from '../../../common/operation-error.js';
 import { PAGE_SIZE, PAGER_COUNT } from '../../../common/pagination.js';
 import { exitDelegation, importTenantAdmin, setDelegation } from '../../../common/tenant-session.js';
 import { getLoginRedirectUrl } from '../../../common/login-tenant.js';
@@ -513,7 +514,7 @@ import { ElMessage, ElMessageBox } from 'element-plus';
 import { Delete, Plus, Refresh, Search, ArrowDown, Loading, Check, CopyDocument } from '@element-plus/icons-vue';
 import dayjs from 'dayjs';
 import manifest from '@/manifest.json';
-import UserRecycleBin from './user-recycle-bin.vue';
+import UserRecycleBin from '../../../components/ucs-admin-recycle-bin/ucs-admin-recycle-bin.vue';
 import UserDetail from './user-detail.vue';
 import { uploadAvatarImage, resolveUserAvatars } from '../../../common/avatar.js';
 import UcsAdminImageUpload from '../../../components/ucs-admin-image-upload/ucs-admin-image-upload.vue';
@@ -704,8 +705,7 @@ const editorVisible = ref(false),
 	readOnly = ref(false),
 	editingId = ref(''),
 	original = ref({}),
-	form = ref({}),
-	formError = ref('');
+	form = ref({});
 const partialAppSelection = ref([]);
 const appAccessMode = computed({
 	get: () => (form.value.authorizedApp?.includes('*') ? 'all' : 'partial'),
@@ -828,7 +828,6 @@ const openEditor = async (row, detail = false) => {
 		original.value = row ? JSON.parse(JSON.stringify(row)) : {};
 		editingId.value = row?._id || '';
 		readOnly.value = detail;
-		formError.value = '';
 		avatarError.value = '';
 		form.value = {
 			username: row?.username || '',
@@ -850,7 +849,7 @@ const openEditor = async (row, detail = false) => {
 		await nextTick();
 		formRef.value?.clearValidate();
 	} catch (e) {
-		ElMessage.error(message(e));
+		showOperationError(message(e));
 	} finally {
 		preparing.value = false;
 	}
@@ -865,7 +864,6 @@ const saveUser = async () => {
 	)
 		return;
 	saving.value = true;
-	formError.value = '';
 	try {
 		const {
 			username,
@@ -928,7 +926,7 @@ const saveUser = async () => {
 		if (detailVisible.value) await detailRef.value?.reload();
 		await load(editingId.value ? pagination.current : 1);
 	} catch (e) {
-		formError.value = message(e);
+		showOperationError(message(e));
 	} finally {
 		saving.value = false;
 	}
@@ -953,7 +951,7 @@ const copyResetCredentials = () => {
 		data: `账号：${resetCredentials.value.username}\n密码：${resetCredentials.value.password}`,
 		showToast: false,
 		success: () => ElMessage.success('账号和密码已复制'),
-		fail: () => ElMessage.error('复制失败，请手动复制')
+		fail: () => showOperationError('复制失败，请手动复制')
 	});
 };
 async function enterUserDelegation(row) {
@@ -980,7 +978,7 @@ async function enterUserDelegation(row) {
 			if (store.delegation?.userDelegationId === userDelegationId) await exitDelegation();
 			throw error;
 		}
-	} catch (error) { ElMessage.error(message(error)); }
+	} catch (error) { showOperationError(message(error)); }
 	finally { saving.value = false; }
 }
 
@@ -1009,7 +1007,7 @@ const onUserAction = async (command, row) => {
 			if (detailUid.value === row._id) detailVisible.value = false;
 			ElMessage.success(accountLabel.value + '已移入回收站');
 			await load();
-		} catch (e) { ElMessage.error(message(e)); }
+		} catch (e) { showOperationError(message(e)); }
 		finally { saving.value = false; }
 		return;
 	}
@@ -1017,7 +1015,6 @@ const onUserAction = async (command, row) => {
 	if (command === 'password') {
 		resetCredentials.value = null;
 		passwordUser.value = row;
-		formError.value = '';
 		passwordVisible.value = true;
 		return;
 	}
@@ -1040,7 +1037,7 @@ const onUserAction = async (command, row) => {
 		ElMessage.success('账号状态已更新');
 		await load();
 	} catch (e) {
-		ElMessage.error(message(e));
+		showOperationError(message(e));
 	} finally {
 		saving.value = false;
 	}
@@ -1048,12 +1045,11 @@ const onUserAction = async (command, row) => {
 const resetPassword = async () => {
 	if (saving.value || resetCredentials.value) return;
 	saving.value = true;
-	formError.value = '';
 	try {
 		const result = await call('resetUserPassword', { uid: passwordUser.value._id });
 		if (!disposed) resetCredentials.value = { username: result.username, password: result.password };
 	} catch (e) {
-		formError.value = message(e);
+		showOperationError(message(e));
 	} finally {
 		saving.value = false;
 	}
@@ -1161,9 +1157,6 @@ const resetPassword = async () => {
 	color: var(--el-text-color-secondary);
 	font-size: 12px;
 	line-height: 1.6;
-}
-.user-form-alert {
-	margin-bottom: 16px;
 }
 .password-dialog-heading {
 	display: flex;

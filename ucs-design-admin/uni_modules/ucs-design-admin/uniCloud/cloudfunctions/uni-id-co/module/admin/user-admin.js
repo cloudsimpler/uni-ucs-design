@@ -35,7 +35,7 @@ const equalSet = (a = [], b = []) => JSON.stringify([...a].sort()) === JSON.stri
 // 未限制应用与禁止全部应用（空数组）含义不同。
 const equalApps = (a, b) => (Array.isArray(a) && Array.isArray(b) ? equalSet(a, b) : a === b)
 const allowsApp = (apps, appId) => apps == null || (Array.isArray(apps) && (apps.includes('*') || apps.includes(appId)))
-const { actorName, updateFields, deleteFields, restoreFields } = require('ucs-admin-common').recordMetadata
+const { actorName, deleteFields, restoreFields } = require('ucs-admin-common').recordMetadata
 
 const fields = Object.fromEntries(
   [
@@ -225,7 +225,7 @@ function createUserAdmin({ db, uid, appId, accountType = ACCOUNT_TYPE.SYSTEM }) 
           fail('原部门已失效，无法恢复')
       }
       await target.update({
-        ...(restore ? restoreFields(db) : deleteFields(auth)),
+        ...(restore ? restoreFields(auth) : deleteFields(auth)),
         token: [], valid_token_date: Date.now()
       })
       await transaction.commit()
@@ -336,7 +336,7 @@ function createUserAdmin({ db, uid, appId, accountType = ACCOUNT_TYPE.SYSTEM }) 
       const [roles, apps, departments] = await Promise.all([
         all('uni-id-roles', {}, { role_id: true, role_name: true }),
         all('ucsdb-app-list', {}, { appid: true, name: true }),
-        all('ucsdb-department', {}, { _id: true, name: true, code: true, parent_id: true, sort: true, enabled: true })
+        all('ucsdb-department', {}, { _id: true, name: true, department_code: true, parent_id: true, sort: true, enabled: true })
       ])
       return {
         errCode: 0,

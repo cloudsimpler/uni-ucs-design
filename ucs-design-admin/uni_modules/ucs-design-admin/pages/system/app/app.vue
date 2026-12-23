@@ -14,7 +14,9 @@
 			<el-button v-if="auth.create" type="primary" :disabled="loading || busy" @click="edit()">
 				新增应用
 			</el-button>
-			<el-button :icon="Refresh" :loading="loading" :disabled="busy" aria-label="刷新应用" @click="load" />
+			<RecycleTools :allowed="!!auth.delete" kind="app" label="应用" @restored="load()">
+				<el-button :icon="Refresh" :loading="loading" :disabled="busy" aria-label="刷新应用" @click="load" />
+			</RecycleTools>
 		</template>
 		<el-alert v-if="error" :title="error" type="error" show-icon :closable="false" />
 		<el-table
@@ -112,7 +114,7 @@
 		:close-on-press-escape="!saving && !uploading"
 		:show-close="!saving && !uploading"
 	>
-		<el-alert v-if="saveError" :title="saveError" type="error" show-icon :closable="false" class="save-error" />
+
 		<el-form
 			ref="formRef"
 			:model="form"
@@ -193,6 +195,8 @@
 </template>
 
 <script setup>
+import { showOperationError } from '../../../common/operation-error.js';
+import RecycleTools from '../../../components/ucs-admin-recycle-bin/RecycleTools.vue';
 import { PAGE_SIZE, PAGE_SIZES, PAGER_COUNT } from '../../../common/pagination.js';
 import { importTenantAdmin } from '../../../common/tenant-session.js';
 import '../../../common/styles/dialog.css';
@@ -236,7 +240,6 @@ const keyword = ref(''),
 const visible = ref(false),
 	saving = ref(false),
 	deleting = ref(false),
-	saveError = ref(''),
 	formRef = ref();
 const uploading = ref(false),
 	uploadError = ref(''),
@@ -313,7 +316,6 @@ async function edit(row) {
 	Object.assign(form, emptyForm());
 	if (row) for (const key of Object.keys(emptyForm())) if (row[key] != null) form[key] = row[key];
 	iconPreview.value = previews.value[form.icon_url] || '';
-	saveError.value = '';
 	uploadError.value = '';
 	visible.value = true;
 	await nextTick();
@@ -364,14 +366,13 @@ async function uploadIcon({ file, onProgress }) {
 async function save() {
 	if (busy.value || !(await formRef.value.validate().catch(() => false))) return;
 	saving.value = true;
-	saveError.value = '';
 	try {
 		await call('saveApp', { ...form });
 		visible.value = false;
 		ElMessage.success(form._id ? '应用已更新' : '应用已创建');
 		await load();
 	} catch (e) {
-		saveError.value = message(e);
+		showOperationError(message(e));
 	} finally {
 		saving.value = false;
 	}
@@ -389,7 +390,7 @@ async function remove(row) {
 		ElMessage.success('应用已删除');
 		await load();
 	} catch (e) {
-		if (e !== 'cancel' && e !== 'close') ElMessage.error(message(e));
+		if (e !== 'cancel' && e !== 'close') showOperationError(message(e));
 	} finally {
 		deleting.value = false;
 	}
@@ -455,9 +456,6 @@ onBeforeUnmount(() => {
 .upload-error {
 	font-size: 12px;
 	color: var(--el-color-danger);
-}
-.save-error {
-	margin-bottom: 16px;
 }
 .app-uploader :deep(.el-upload) {
 	border: 1px dashed var(--el-border-color);

@@ -271,5 +271,33 @@
       ],
       "MgoIsUnique": false
     }
+  },
+  {
+    "IndexName": "recycle_date",
+    "MgoKeySchema": {
+      "MgoIndexKeys": [
+        {
+          "Name": "tenant_id",
+          "Direction": "1",
+          "Type": "varchar"
+        },
+        {
+          "Name": "account_type",
+          "Direction": "1",
+          "Type": "int"
+        },
+        {
+          "Name": "is_deleted",
+          "Direction": "1",
+          "Type": "bool"
+        },
+        {
+          "Name": "delete_date",
+          "Direction": "-1",
+          "Type": "long"
+        }
+      ],
+      "MgoIsUnique": false
+    }
   }
 ]

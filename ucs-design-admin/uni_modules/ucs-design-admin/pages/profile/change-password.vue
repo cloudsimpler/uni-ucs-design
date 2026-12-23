@@ -44,6 +44,7 @@
 	</el-form>
 </template>
 <script setup>
+import { showOperationError } from '../../common/operation-error.js';
 import { computed, reactive, ref, watch } from 'vue';
 import { ElButton, ElForm, ElFormItem, ElInput, ElMessage, ElText } from 'element-plus';
 import 'element-plus/es/components/button/style/css.mjs';
@@ -86,7 +87,7 @@ async function changePassword() {
 		ElMessage.success('密码已修改，请重新登录');
 		uni.reLaunch({ url: getLoginRedirectUrl() });
 	} catch (e) {
-		ElMessage.error(describeRequestError(e, '修改密码失败').message);
+		showOperationError(describeRequestError(e, '修改密码失败').message);
 	} finally {
 		saving.value = false;
 	}

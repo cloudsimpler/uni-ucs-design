@@ -1,9 +1,7 @@
 const {
   findUser
 } = require('../../lib/utils/account')
-const {
-  ERROR
-} = require('../../common/error')
+const { accountConflict } = require('../../lib/utils/admin-conflict')
 const {
   userCollection
 } = require('../../common/constants')
@@ -134,9 +132,8 @@ module.exports = async function (params = {}) {
         uniqueAccountType: accountTypeOf(old),
         tenantId: this.adminDb.tenantActor.tenantId
       })
-      if (userMatched.some(user => user._id !== uid)) {
-        throw { errCode: ERROR.ACCOUNT_EXISTS }
-      }
+      const conflict = userMatched.find(user => user._id !== uid)
+      if (conflict) throw accountConflict(conflict, { ...identifiers, mobile }, authorized)
     }
   }
   if (password) {
@@ -160,7 +157,7 @@ module.exports = async function (params = {}) {
   if (email !== undefined && email !== old.email) realData.email_confirmed = email ? 1 : 0
   const sessionInvalidated = admin.sessionChanged(params, old)
   if (sessionInvalidated) realData.token = []
-  await require('./root-admin').updateRootAware({ db: this.adminDb, uid, data: { ...realData, ...updateFields(authorized) }, current: old })
+  await require('./root-admin').updateRootAware({ db: this.adminDb, uid, data: { ...realData, ...updateFields(authorized) }, current: old, auth: authorized })
 
   return {
     errCode: 0,

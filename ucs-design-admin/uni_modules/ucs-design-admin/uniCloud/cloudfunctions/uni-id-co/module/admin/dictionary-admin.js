@@ -1,5 +1,5 @@
 const { accessContext, fail } = require('ucs-admin-common').adminAccess;
-const { createFields, updateFields } = require('ucs-admin-common').recordMetadata;
+const { createFields, updateFields, deleteFields } = require('ucs-admin-common').recordMetadata;
 const { DIRECTORY, DICTIONARY } = require('./tenant-catalog');
 const TYPES = 'ucsdb-dict-types', ITEMS = 'ucsdb-dict-items', SUFFIX = 'UCSDB_DICT';
 const one = result => Array.isArray(result.data) ? result.data[0] : result.data;
@@ -29,7 +29,7 @@ function createDictionaryAdmin({db, uid, appId}) {
    await ensure('ucsdb-admin-menus','menu_id',{menu_id:DICTIONARY,name:'系统字典',icon:'Collection',url:'/uni_modules/ucs-design-admin/pages/platform/dictionary/dictionary',parent_id:DIRECTORY,feature_scope:'platform',sort:4,menu_type:1,client_type:['pc'],enable:true,app_url:'',app_icon:''});
    return {errCode:0,changed};
   },
-  async types() { const auth=await authorize('read'); if(auth.isAdmin) { const permission=require('./permission-catalog').find(x=>x.permission_id==='DELETE_UCSDB_DICT'); const table=db.collection('uni-id-permissions'); if(!one(await table.where({permission_id:permission.permission_id}).limit(1).get())) { try { await table.add({...permission,...createFields(auth)}); } catch(e) { if(!one(await table.where({permission_id:permission.permission_id}).limit(1).get())) throw e; } } } const data=await ctx.all(TYPES); data.sort((a,b)=>a.sort-b.sort||a.code.localeCompare(b.code)); return {errCode:0,data,auth:ctx.capabilities(auth,SUFFIX)}; },
+  async types() { const auth=await authorize('read'); if(auth.isAdmin) { const permission=require('./permission-catalog').find(x=>x.permission_id==='DELETE_UCSDB_DICT'); const table=db.collection('uni-id-permissions'); if(!one(await table.where({permission_id:permission.permission_id}).limit(1).get())) { try { await table.add({...permission,...createFields(auth)}); } catch(e) { if(e.errCode !== 'PERMISSION_ID_RECYCLED' && !one(await table.where({permission_id:permission.permission_id}).limit(1).get())) throw e; } } } const data=await ctx.all(TYPES); data.sort((a,b)=>a.sort-b.sort||a.dict_code.localeCompare(b.dict_code)); return {errCode:0,data,auth:ctx.capabilities(auth,SUFFIX)}; },
   async items({dict_id,keyword='',current=1,size=20}={}) {
    await authorize('read'); await find(TYPES,dict_id);
    if(![20,40,60,80,100].includes(size)||!Number.isInteger(current)||current<1||current>100000) fail('分页参数不正确');
@@ -42,9 +42,8 @@ function createDictionaryAdmin({db, uid, appId}) {
   async saveType(params={}) {
    const auth=await authorize(params._id?'update':'create'); const data={...fields(params),name:str(params.name,50)};
    if(typeof params.description!=='string'||params.description.length>300) fail('说明最多300字'); data.description=params.description.trim();
-   if(params._id) { const old=await find(TYPES,params._id); if(params.code!==old.code) fail('字典编码不可修改'); await db.collection(TYPES).doc(old._id).update({...data,...updateFields(auth)}); }
-   else { data.code=str(params.code,80); if(!/^[a-zA-Z][a-zA-Z0-9_]*$/.test(data.code)) fail('编码须以字母开头，仅含字母、数字、下划线');
-    if(one(await db.collection(TYPES).where({code:data.code}).limit(1).get())) fail('字典编码已存在');
+   if(params._id) { const old=await find(TYPES,params._id); if(params.dict_code!==old.dict_code) fail('字典编码不可修改'); await db.collection(TYPES).doc(old._id).update({...data,...updateFields(auth)}); }
+   else { data.dict_code=str(params.dict_code,80); if(!/^[a-zA-Z][a-zA-Z0-9_]*$/.test(data.dict_code)) fail('编码须以字母开头，仅含字母、数字、下划线');
     await db.collection(TYPES).add({...data,...createFields(auth)}); }
    return {errCode:0};
   },
@@ -55,32 +54,31 @@ function createDictionaryAdmin({db, uid, appId}) {
    const old=params._id ? await find(ITEMS,params._id) : null;
    if(old && old.dict_id!==type._id) fail('所属字典不可修改');
    if(!old && !type.enabled) fail('请先启用字典类型');
-   const duplicate=one(await db.collection(ITEMS).where({dict_id:type._id,value:data.value}).limit(1).get());
-   if(duplicate && duplicate._id!==old?._id) fail('此字典内的存储值已存在');
-   if(old) await db.collection(ITEMS).doc(old._id).update({...data,...updateFields(auth)});
+   if(old) await db.writeUnique(ITEMS, {dict_id:type._id,value:data.value}, old._id,
+    () => db.collection(ITEMS).doc(old._id).update({...data,...updateFields(auth)}));
    else await db.collection(ITEMS).add({...data,dict_id:type._id,...createFields(auth)});
    return {errCode:0};
   },
   async removeType({_id}={}) {
-   await authorize('delete');
+   const auth = await authorize('delete');
    const type=await find(TYPES,_id);
    if(one(await db.collection(ITEMS).where({dict_id:type._id}).limit(1).get())) fail('此字典包含字典项，请先清空字典项再删除');
-   await db.collection(TYPES).doc(type._id).remove();
+   await db.collection(TYPES).doc(type._id).update(deleteFields(auth));
    return {errCode:0};
   },
   async removeItem({_id}={}) {
-   await authorize('delete');
+   const auth = await authorize('delete');
    const item=await find(ITEMS,_id);
-   await db.collection(ITEMS).doc(item._id).remove();
+   await db.collection(ITEMS).doc(item._id).update(deleteFields(auth));
    return {errCode:0};
   },
   // Business consumers load dictionaries once per page; disabled entries remain available for historical labels.
   async options({codes=[]}={}) {
    await ctx.actor(); if(!Array.isArray(codes)||!codes.length||codes.length>20||codes.some(x=>typeof x!=='string'||!x||x.length>80)) fail('字典编码参数不正确');
-   const types=await ctx.all(TYPES,{code:db.command.in([...new Set(codes)])});
+   const types=await ctx.all(TYPES,{dict_code:db.command.in([...new Set(codes)])});
    const items=types.length?await ctx.all(ITEMS,{dict_id:db.command.in(types.map(x=>x._id))}):[];
    const data={}; for(const code of codes) data[code]=[];
-   for(const type of types) data[type.code]=items.filter(x=>x.dict_id===type._id).sort((a,b)=>a.sort-b.sort).map(x=>({label:x.label,value:x.value,color:x.color||'',enabled:type.enabled&&x.enabled}));
+   for(const type of types) data[type.dict_code]=items.filter(x=>x.dict_id===type._id).sort((a,b)=>a.sort-b.sort).map(x=>({label:x.label,value:x.value,color:x.color||'',enabled:type.enabled&&x.enabled}));
    return {errCode:0,data};
   }
  };

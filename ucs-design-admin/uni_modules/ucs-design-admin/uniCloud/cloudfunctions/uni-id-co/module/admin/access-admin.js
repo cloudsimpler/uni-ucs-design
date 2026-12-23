@@ -12,7 +12,7 @@ const text = (value, label, max, required = false) => {
 	if (typeof value !== 'string' || value.length > max || (required && !value.trim())) fail(`${label}格式不正确`);
 	return value.trim();
 };
-const { createFields, updateFields } = require('ucs-admin-common').recordMetadata;
+const { createFields, updateFields, deleteFields } = require('ucs-admin-common').recordMetadata;
 
 function createAccessAdmin(context) {
 	const { db, uid } = context;
@@ -66,7 +66,6 @@ function createAccessAdmin(context) {
 			if (auth.tenantId === PLATFORM_TENANT_ID) fail('平台超级管理员为内置角色，不可维护');
 			if (params.permission !== undefined || params.menu_ids !== undefined) fail('企业管理员的权限由租户产品包决定');
 		}
-		if (!old && (await db.collection(tables[kind]).where({ [key]: id }).limit(1).get()).data.length) fail(label + '标识已存在');
 		const value = {
 			[key]: id,
 			[`${kind}_name`]: text(
@@ -130,14 +129,7 @@ function createAccessAdmin(context) {
 		}
 		let resultId = old?._id;
 		if (old) await db.collection(tables[kind]).doc(old._id).update({ ...value, ...updateFields(auth) });
-		else {
-			try {
-				resultId = (await db.collection(tables[kind]).add({ ...value, ...createFields(auth) })).id;
-			} catch (e) {
-				if (/duplicate|E11000/i.test(e.message || e.errMsg || '')) fail(label + '标识已存在');
-				throw e;
-			}
-		}
+		else resultId = (await db.collection(tables[kind]).add({ ...value, ...createFields(auth) })).id;
 		const authorizationChanged = kind === 'role' && Boolean(old) && !roleDetailsOnly && ['permission', 'menu_ids'].some(key =>
 			JSON.stringify([...(old[key] || [])].sort()) !== JSON.stringify([...(value[key] || [])].sort()));
 		let requireLogin = false;
@@ -164,10 +156,11 @@ function createAccessAdmin(context) {
 			if ((await db.collection('uni-id-users').where({ role: db.command.in([old.role_id]) }).limit(1).get()).data.length)
 				fail('角色已分配给用户，请先解除绑定');
 		} else {
-			if ((await db.collection('uni-id-roles').where({ permission: db.command.in([old.permission_id]) }).limit(1).get()).data.length)
+			if (db.authorizationInUse ? await db.authorizationInUse('permission', old.permission_id)
+				: (await db.collection('uni-id-roles').where({ permission: db.command.in([old.permission_id]) }).limit(1).get()).data.length)
 				fail('权限仍被角色引用，请先解除引用');
 		}
-		await db.collection(tables[kind]).doc(old._id).remove();
+		await db.collection(tables[kind]).doc(old._id).update(deleteFields(auth));
 		return { errCode: 0 };
 	};
 	return {

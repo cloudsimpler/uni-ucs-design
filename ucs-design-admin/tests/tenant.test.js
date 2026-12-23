@@ -31,6 +31,81 @@ test('部门负责人候选和分页总数排除初始超级管理员', async ()
   assert.equal((await departments.managers({ keyword: '初始管理员' })).total, 0)
 })
 
+test('部门编码查重包含回收站，按租户和删除权限提示', async () => {
+  const db = memoryDatabase()
+  const { createDepartmentAdmin } = require(path.join(root, 'module/admin/department-admin'))
+  const save = (tenantId, permissions) => createDepartmentAdmin({
+    db: scopedDatabase(db, { tenantId, permissions, uid: 'operator' })
+  }).save({ name: '云简科技', department_code: 'YJKJ', enabled: true, sort: 0 })
+  const rights = ['CREATE_UCSDB_DEPARTMENT', 'DELETE_UCSDB_DEPARTMENT']
+  await db.collection('ucsdb-department').add({ tenant_id: 'a', department_code: 'YJKJ', is_deleted: true })
+  await assert.rejects(save('a', rights), { errCode: 'DEPARTMENT_CODE_RECYCLED', errMsg: /YJKJ.*回收站/ })
+  await assert.rejects(save('a', rights.slice(0, 1)), { errCode: 'DEPARTMENT_CODE_EXISTS' })
+  await save('b', rights)
+  await assert.rejects(save('b', rights), { errCode: 'DEPARTMENT_CODE_EXISTS' })
+})
+
+test('角色标识冲突区分已删除、正常、无回收站权限及其他租户', async () => {
+  const db = memoryDatabase()
+  const { createAccessAdmin } = require(path.join(root, 'module/admin/access-admin'))
+  const save = (tenantId, permissions) => createAccessAdmin({
+    db: scopedDatabase(db, { tenantId, permissions, uid: 'operator', menuIds: [] })
+  }).saveRole({ role_name: '测试', role_id: 'TS' })
+  const rights = ['CREATE_UNI_ID_ROLES', 'DELETE_UNI_ID_ROLES']
+  await db.collection('uni-id-roles').add({ tenant_id: 'a', role_id: 'TS', is_deleted: true })
+  await assert.rejects(save('a', rights), { errCode: 'ROLE_ID_RECYCLED', errMsg: /TS.*回收站/ })
+  await assert.rejects(save('a', rights.slice(0, 1)), { errCode: 'ROLE_ID_EXISTS' })
+  await save('b', rights)
+  await assert.rejects(save('b', rights), { errCode: 'ROLE_ID_EXISTS' })
+})
+
+test('管理表唯一字段覆盖回收站、作用域、编辑及并发冲突', async () => {
+  const source = memoryDatabase()
+  const { guardUniqueWrites } = require(path.join(root, 'module/admin/unique-write'))
+  const actor = { tenantId: '00000', isAdmin: true }
+  const db = guardUniqueWrites(source, source, actor)
+  for (const [table, data] of [
+    ['ucsdb-app-list', { appid: 'demo' }],
+    ['ucsdb-asset-groups', { name: '图片' }],
+    ['ucsdb-admin-menus', { menu_id: 'reports' }],
+    ['uni-id-permissions', { permission_id: 'READ_REPORTS' }],
+    ['ucsdb-dict-types', { dict_code: 'color' }],
+    ['ucsdb-dict-items', { dict_id: 'colors', value: 'red' }],
+    ['ucsdb-tenants', { tenant_no: '10001' }],
+    ['ucsdb-product-packages', { package_code: 'A0001' }]
+  ]) {
+    await source.collection(table).add({ ...data, is_deleted: true })
+    await assert.rejects(db.collection(table).add(data), { errMsg: /回收站/ })
+  }
+  const foreign = guardUniqueWrites(source, source, { tenantId: 'other', isAdmin: true })
+  await assert.rejects(foreign.collection('ucsdb-app-list').add({ appid: 'demo' }), { errCode: 'APP_ID_EXISTS' })
+  const item = { dict_id: 'another', value: 'red' }
+  const { id } = await db.collection('ucsdb-dict-items').add(item)
+  await assert.rejects(db.collection('ucsdb-dict-items').add(item), { errCode: 'DICT_VALUE_EXISTS' })
+  assert.equal(await db.writeUnique('ucsdb-dict-items', item, id, async () => true), true)
+  await assert.rejects(db.writeUnique('ucsdb-asset-groups', { name: '视频' }, 'edit', async () => {
+    await source.collection('ucsdb-asset-groups').add({ name: '视频', is_deleted: true })
+    throw { errMsg: 'document is already exists' }
+  }), { errCode: 'GROUP_NAME_RECYCLED' })
+  await assert.rejects(db.writeUnique('ucsdb-asset-groups', { name: '文件' }, 'edit', async () => {
+    throw new Error('timeout')
+  }), /timeout/)
+})
+
+test('分组编号迁移默认预览，包含回收站且跳过其他租户和已有编号', async () => {
+  const { migrateGroupCodes } = require(path.join(root, 'lib/utils/group-code-migration'))
+  const db = memoryDatabase()
+  const groups = db.collection('ucsdb-asset-groups')
+  await groups.add({ tenant_id: 'a', group_code: 'GROUP_00001' })
+  await groups.add({ tenant_id: 'a', is_deleted: true })
+  await groups.add({ tenant_id: 'b' })
+  const options = { tenantId: 'a', actor: { uid: 'root', name: '管理员' } }
+  const plan = await migrateGroupCodes(db, options)
+  assert.deepEqual(plan.map(row => row.group_code), ['GROUP_00002'])
+  assert.deepEqual(await migrateGroupCodes(db, { ...options, preview: false }), plan)
+  assert.deepEqual(await migrateGroupCodes(db, options), [])
+})
+
 function memoryDatabase() {
   const tables = new Map()
   let sequence = 0
@@ -466,10 +541,10 @@ test('系统用户操作按令牌授权，旧角色授权不拦截操作', async
   await community.restoreAccount({ uid: 'archived' })
   const restored = await community.getUser('archived')
   assert.equal(restored.status, 1)
-  assert.equal(restored.update_name, '原修改人')
+  assert.equal(restored.update_name, removed.delete_name)
   assert.equal(restored.is_deleted, false)
   assert.ok(revoked(restored, { iat: 1 }))
-  for (const key of ['delete_id', 'delete_name', 'delete_date']) assert.equal(Object.hasOwn(restored, key), false)
+  for (const key of ['delete_id', 'delete_name', 'delete_date']) assert.equal(restored[key], removed[key])
   await system.restoreAccount({ uid: 'target' })
   assert.equal((await system.getUser('target')).is_deleted, false)
 })
@@ -507,7 +582,7 @@ test('普通角色管理员可以维护含有旧授权的角色，新增授权�
   await assert.rejects(admin.deleteRole({ _id: role._id }), { errMsg: '角色已分配给用户，请先解除绑定' })
   await users.doc('assigned-user').remove()
   await admin.deleteRole({ _id: role._id })
-  assert.equal((await roles.doc(role._id).get()).data.length, 0)
+  assert.equal((await roles.doc(role._id).get()).data[0].is_deleted, true)
 })
 
 test('租户手动创建 admin 后只获得本租户产品包权限', async () => {
@@ -558,6 +633,19 @@ test('首次注册同事务建立平台、管理员和实际应用类型', async
   const [app] = (await db.collection('ucsdb-app-list').where({ appid: 'test' }).get()).data
   assert.equal(app.app_type, 1)
   assert.equal(app.tenant_id, '00000')
+})
+
+test('用户查重按字段和回收站权限提示，不返回原用户资料', () => {
+  const conflict = require(path.join(root, 'lib/utils/admin-conflict')).accountConflict
+  const row = { _id: 'private', username: 'test', mobile: '13800000000', is_deleted: true }
+  const auth = { recycle: true, restore: true }
+  assert.deepEqual(conflict(row, { username: 'test', mobile: row.mobile }, auth), {
+    errCode: 'ADMIN_USERNAME_RECYCLED', errMsg: '账号「test」和该手机号对应的用户已被删除。请前往回收站恢复原用户。'
+  })
+  assert.equal(conflict(row, { username: 'test' }, auth).errMsg, '账号「test」已被删除。请前往回收站恢复原用户。')
+  assert.match(conflict(row, { mobile: row.mobile }, { recycle: true }).errMsg, /手机号.*回收站.*联系/)
+  assert.doesNotMatch(conflict(row, { username: 'test' }, {}).errMsg, /删除|回收站/)
+  assert.equal(conflict({ ...row, is_deleted: false }, { username: 'test' }, auth).errCode, 'ADMIN_USERNAME_EXISTS')
 })
 
 test('签名权限按租户隔离，新的签发读取最新的产品包', async t => {
@@ -617,7 +705,7 @@ test('签名权限按租户隔离，新的签发读取最新的产品包', async
   await permissions.add({ menu_id: 'system_users', permission_id: 'READ_UNI_ID_USERS' })
   await permissions.add({ menu_id: 'system_users', permission_id: 'CREATE_UNI_ID_USERS' })
   const { id: pkg } = await run('saveProductPackage', 'root', {
-    package_no: ' erp01 ', name: '系统人员', remark: '  用于人员管理  ', menu_ids: ['system_users']
+    package_code: ' erp01 ', name: '系统人员', remark: '  用于人员管理  ', menu_ids: ['system_users']
   })
   const packageData = await run('listProductPackages', 'root')
   assert.equal(packageData.auth.delete, true)
@@ -627,11 +715,11 @@ test('签名权限按租户隔离，新的签发读取最新的产品包', async
   assert.deepEqual(packageAuthorization.menus.map(row => row.menu_id).sort(), ['system', 'system_users'])
   assert.equal(Object.hasOwn(packageAuthorization, 'permissions'), false)
   const savedPackage = packageData.data.find(row => row._id === pkg)
-  assert.equal(savedPackage.package_no, 'ERP01')
-  for (const package_no of [undefined, '123', 'A-01', 'A'.repeat(17), 'erp01']) {
-    await assert.rejects(run('saveProductPackage', 'root', { package_no, name: '重复或无效' }), { errCode: 'TENANT_INVALID' })
+  assert.equal(savedPackage.package_code, 'ERP01')
+  for (const package_code of [undefined, '123', 'A-01', 'A'.repeat(17), 'erp01']) {
+    await assert.rejects(run('saveProductPackage', 'root', { package_code, name: '重复或无效' }), { errCode: 'TENANT_INVALID' })
   }
-  await assert.rejects(run('saveProductPackage', 'root', { _id: pkg, package_no: 'NEW1', name: '改号' }), { errCode: 'TENANT_INVALID' })
+  await assert.rejects(run('saveProductPackage', 'root', { _id: pkg, package_code: 'NEW1', name: '改号' }), { errCode: 'TENANT_INVALID' })
   assert.deepEqual((await run('listProductPackages', 'root', { keyword: 'erp01' })).data.map(row => row._id), [pkg])
   assert.deepEqual(savedPackage.menu_ids, ['system_users'])
   assert.equal(Object.hasOwn(savedPackage, 'permission_ids'), false)
@@ -662,8 +750,8 @@ test('签名权限按租户隔离，新的签发读取最新的产品包', async
   const packagePage = await run('listProductPackages', 'root', { keyword: '运营', size: 1 })
   assert.deepEqual(packagePage.data.map(row => row._id), [operationsPackage])
   assert.deepEqual(packagePage.pagination, { current: 1, size: 1, count: 1 })
-  await run('saveProductPackage', 'root', { _id: operationsPackage, package_no: 'OPS1' })
-  await assert.rejects(run('saveProductPackage', 'root', { _id: operationsPackage, package_no: 'OPS2' }), { errCode: 'TENANT_INVALID' })
+  await run('saveProductPackage', 'root', { _id: operationsPackage, package_code: 'OPS1' })
+  await assert.rejects(run('saveProductPackage', 'root', { _id: operationsPackage, package_code: 'OPS2' }), { errCode: 'TENANT_INVALID' })
   const byPackageId = await run('listProductPackages', 'root', { keyword: ' ' + pkg + ' ' })
   assert.deepEqual(byPackageId.data.map(row => row._id), [pkg])
   await assert.rejects(run('deleteProductPackage', 'operator', { _id: pkg }), { errCode: 'TENANT_ACCESS_FORBIDDEN' })
@@ -672,7 +760,7 @@ test('签名权限按租户隔离，新的签发读取最新的产品包', async
   const { id: a } = await run('createTenant', 'root', { tenant_no: '00001', name: '企业甲' })
   const { id: b } = await run('createTenant', 'root', { tenant_no: '00002', name: '企业乙' })
   const { id: addOn } = await run('saveProductPackage', 'root', {
-    package_no: '0001', name: '增值包', menu_ids: ['system_users']
+    package_code: '0001', name: '增值包', menu_ids: ['system_users']
   })
   const page = await run('listTenants', 'root', { tenant_no: '0000', name: '企业', current: 2, size: 1 })
   assert.deepEqual(page.pagination, { current: 2, size: 1, count: 2 })
@@ -709,11 +797,11 @@ test('签名权限按租户隔离，新的签发读取最新的产品包', async
   assert.equal(packageOptions.pagination.current, 2)
   assert.equal(packageOptions.data.length, 1)
   const filteredOptions = await run('getProductPackageOptions', 'root', { _id: a, keyword: '增值包' })
-  assert.equal(filteredOptions.data[0].package_no, '0001')
+  assert.equal(filteredOptions.data[0].package_code, '0001')
   assert.deepEqual(filteredOptions.data.map(item => item._id), [addOn])
   for (const _id of [a, b]) await run('addTenantPackages', 'root', { _id, product_package_ids: [pkg] })
   const addedPackages = await run('addTenantPackages', 'root', { _id: a, product_package_ids: [pkg, addOn, addOn] })
-  assert.deepEqual((await run('listTenantPackages', 'root', { _id: a })).data.map(row => row.package_no), ['ERP01', '0001'])
+  assert.deepEqual((await run('listTenantPackages', 'root', { _id: a })).data.map(row => row.package_code), ['ERP01', '0001'])
   assert.deepEqual(addedPackages.product_package_ids, [pkg, addOn])
   await assert.rejects(run('addTenantPackages', 'root', { _id: a, product_package_ids: [] }), { errCode: 'TENANT_INVALID' })
   await assert.rejects(run('removeTenantPackage', 'root', { _id: a }), { errCode: 'TENANT_INVALID' })
@@ -721,9 +809,9 @@ test('签名权限按租户隔离，新的签发读取最新的产品包', async
   assert.deepEqual(assigned.data[0].product_package_ids, [pkg, addOn])
   assert.deepEqual((await db.collection('ucsdb-tenants').doc(a).get()).data[0].product_package_ids, [pkg, addOn])
   await assert.rejects(run('deleteProductPackage', 'root', { _id: addOn }), { errCode: 'PRODUCT_PACKAGE_IN_USE' })
-  const { id: unusedPackage } = await run('saveProductPackage', 'root', { package_no: 'TEMP', name: '待删除产品包' })
+  const { id: unusedPackage } = await run('saveProductPackage', 'root', { package_code: 'TEMP', name: '待删除产品包' })
   await run('deleteProductPackage', 'root', { _id: unusedPackage })
-  assert.equal((await db.collection('ucsdb-product-packages').doc(unusedPackage).get()).data.length, 0)
+  assert.equal((await db.collection('ucsdb-product-packages').doc(unusedPackage).get()).data[0].is_deleted, true)
   await assert.rejects(run('addTenantPackages', 'root', { _id: b, product_package_ids: [unusedPackage] }), { errCode: 'TENANT_INVALID' })
   assert.deepEqual((await db.collection('ucsdb-tenants').doc(b).get()).data[0].product_package_ids, [pkg])
   assert.equal(await resolveEntryTenant(db, '00001'), a)
@@ -772,8 +860,8 @@ test('签名权限按租户隔离，新的签发读取最新的产品包', async
     getMethodName: () => 'addUser', hooks: {}, config: {}
   }, params)
   await createSystemUser(createAdmin)
-  await assert.rejects(createSystemUser({ ...createAdmin, mobile: '13800000001', email: 'another@example.com' }), { errCode: 'uni-id-account-exists' })
-  await assert.rejects(createSystemUser({ ...createAdmin, mobile: '13800000001', username: 'another_employee' }), { errCode: 'uni-id-account-exists' })
+  await assert.rejects(createSystemUser({ ...createAdmin, mobile: '13800000001', email: 'another@example.com' }), { errCode: 'ADMIN_USERNAME_EXISTS' })
+  await assert.rejects(createSystemUser({ ...createAdmin, mobile: '13800000001', username: 'another_employee' }), { errCode: 'ADMIN_EMAIL_EXISTS' })
   await assert.rejects(createSystemUser({ ...createAdmin, username: 'another_employee', email: 'another@example.com' }), {
     errCode: 'SYSTEM_MOBILE_EXISTS'
   })
@@ -931,7 +1019,16 @@ test('签名权限按租户隔离，新的签发读取最新的产品包', async
   await methods.addTenantPackages.call(editor, { _id: editableTenant, product_package_ids: [pkg] })
   await methods.setTenantStatus.call(editor, { _id: editableTenant, enabled: false })
   assert.equal((await getLoginTenantInfo(db, '00028')).login_status, 'disabled')
-  assert.equal(Object.hasOwn(methods, 'deleteTenant'), false)
+  await assert.rejects(methods.deleteTenant.call(readOnlyOperator, { _id: editableTenant }), { errCode: 'TENANT_ACCESS_FORBIDDEN' })
+  await assert.rejects(run('deleteTenant', 'root', { _id: '00000' }))
+  await run('deleteTenant', 'root', { _id: editableTenant })
+  await assert.rejects(resolveEntryTenant(db, '00028'))
+  const recycle = require(path.join(root, 'module/admin/business-recycle'))
+  const operatorContext = { adminScope: await resolveTenantScope(db, 'root', 'test') }
+  const deletedTenants = await recycle.listDeletedRecords.call(operatorContext, { kind: 'tenant' })
+  assert.deepEqual(deletedTenants.data.map(row => row._id), [editableTenant])
+  await recycle.restoreRecord.call(operatorContext, { kind: 'tenant', _id: editableTenant })
+  assert.equal((await getLoginTenantInfo(db, '00028')).login_status, 'disabled')
   await assert.rejects(methods.createTenant.call(readOnlyOperator, { tenant_no: '00003', name: '企业丙' }), {
     errCode: 'TENANT_ACCESS_FORBIDDEN'
   })
@@ -940,9 +1037,9 @@ test('签名权限按租户隔离，新的签发读取最新的产品包', async
   }
   await assert.rejects(methods.listTenants.call(withoutOperationsPermission), { errCode: 'TENANT_ACCESS_FORBIDDEN' })
   assert.deepEqual((await resolveTenantScope(db, 'b-admin', 'test')).menuIds, [])
-  const type = { code: 'status', name: '状态', description: '', enabled: true, sort: 0 }
+  const type = { dict_code: 'status', name: '状态', description: '', enabled: true, sort: 0 }
   await dictionaryMethods.saveDictionaryType.call(platformDictionary, type)
-  const [savedType] = (await db.collection('ucsdb-dict-types').where({ code: type.code }).get()).data
+  const [savedType] = (await db.collection('ucsdb-dict-types').where({ dict_code: type.dict_code }).get()).data
   assert.equal(Object.hasOwn(savedType, 'tenant_id'), false)
   await dictionaryMethods.saveDictionaryItem.call(platformDictionary, {
     dict_id: savedType._id, label: '平台选项', value: 'platform', enabled: true, sort: 0
@@ -954,7 +1051,7 @@ test('签名权限按租户隔离，新的签发读取最新的产品包', async
   const { data: options } = await dictionaryMethods.getDictionaryOptions.call(tenantDictionary, { codes: ['status'] })
   assert.deepEqual(options.status.map(option => option.value), ['platform'])
   await assert.rejects(dictionaryMethods.saveDictionaryType.call(tenantDictionary, {
-    ...type, code: 'tenant_status'
+    ...type, dict_code: 'tenant_status'
   }), { errCode: 'ADMIN_ACCESS_FORBIDDEN' })
 
   const rootMenus = createMenuAdmin({ db: platformDictionary.adminDb, uid: 'root', appId: 'test' })
@@ -1019,11 +1116,11 @@ test('签名权限按租户隔离，新的签发读取最新的产品包', async
   assert.equal(roleOptions.menus.some(row => row.menu_id === 'custom_ops_public'), false)
   await assert.rejects(rootAccess.saveRole({ role_id: 'builtin_test', role_name: '内置页面测试', menu_ids: ['custom_ops_public'] }),
     { errMsg: '所选页面不存在或不可分配，请刷新后重新选择' })
-  await assert.rejects(run('saveProductPackage', 'root', { package_no: 'TEST01', name: '内置页面测试', menu_ids: ['custom_ops_public'] }),
+  await assert.rejects(run('saveProductPackage', 'root', { package_code: 'TEST01', name: '内置页面测试', menu_ids: ['custom_ops_public'] }),
     { errCode: 'TENANT_INVALID' })
   const tenantPage = menuEditorRows.find(row => row.menu_id === 'platform_tenants')
   await rootMenus.update({ _id: tenantPage._id, feature_scope: 'product' })
-  const changedPackage = await run('saveProductPackage', 'root', { package_no: 'TEST02', name: '按页面归属选配', menu_ids: ['platform_tenants'] })
+  const changedPackage = await run('saveProductPackage', 'root', { package_code: 'TEST02', name: '按页面归属选配', menu_ids: ['platform_tenants'] })
   assert.equal(changedPackage.errCode, 0)
   await rootMenus.update({ _id: tenantPage._id, feature_scope: 'platform' })
   await assert.rejects(run('saveProductPackage', 'root', {
@@ -1492,4 +1589,110 @@ test('历史数据迁移保留 ID，预览不写入，禁止改写已有租户�
   assert.equal(saved.tenant_id, '00000')
   assert.equal(saved.update_id, 'root')
   await assert.rejects(migrateTenantRecords(db, { ...input, assignments: [{ ...input.assignments[0], tenant_id: 'other' }] }), /已有其他租户归属/)
+})
+
+test('业务回收站限制权限、租户和父记录，素材恢复保留文件与删除痕迹', async t => {
+  const db = memoryDatabase()
+  const previous = global.uniCloud
+  global.uniCloud = { database: () => db }
+  t.after(() => { global.uniCloud = previous })
+  const recycle = require(path.join(root, 'module/admin/business-recycle'))
+  const { createAssetAdmin } = require(path.join(root, 'module/admin/asset-admin'))
+  function context(tenantId, permissions) {
+    const adminScope = { uid: 'manager', name: '管理员', tenantId, permissions }
+    return { adminScope, adminDb: scopedDatabase(db, adminScope) }
+  }
+  const rights = ['DELETE_UCSDB_ASSETS', 'UPDATE_UCSDB_ASSETS']
+  const owner = context('one', rights)
+  const foreign = context('two', rights)
+  const admin = createAssetAdmin({ db: owner.adminDb, uid: 'manager', appId: 'test' })
+  await db.collection('ucsdb-asset-groups').add({ _id: 'group', tenant_id: 'one', name: '照片' })
+  await assert.rejects(admin.saveGroup({ name: '缺少编号' }), { errMsg: '请输入分组编号' })
+  await assert.rejects(admin.saveGroup({ name: '非法编号', group_code: 'a b' }), { errMsg: /分组编号/ })
+  await admin.saveGroup({ _id: 'group', name: '照片', group_code: 'PHOTO' })
+  await assert.rejects(admin.saveGroup({ _id: 'group', name: '照片', group_code: 'OTHER' }), { errMsg: /不可修改/ })
+  await assert.rejects(admin.saveGroup({ name: '封面', group_code: 'PHOTO' }), { errCode: 'GROUP_CODE_EXISTS' })
+  await createAssetAdmin({ db: foreign.adminDb }).saveGroup({ name: '照片', group_code: 'PHOTO' })
+  const files = db.collection('ucsdb-assets')
+  await files.add({ _id: 'file', name: '封面', state: 'ready', group_id: 'group', tenant_id: 'one', file_id: 'https://example.org/file' })
+  await admin.remove({ _id: 'file' })
+  assert.equal((await owner.adminDb.collection('ucsdb-assets').doc('file').get()).data.length, 0)
+  const params = { kind: 'asset', _id: 'file' }
+  await assert.rejects(recycle.listDeletedRecords.call(context('one', []), params))
+  await assert.rejects(recycle.listDeletedRecords.call(owner, { kind: '__proto__' }))
+  assert.equal((await recycle.listDeletedRecords.call(foreign, params)).pagination.count, 0)
+  await assert.rejects(recycle.restoreRecord.call(foreign, params))
+  const list = await recycle.listDeletedRecords.call(owner, params)
+  assert.equal(list.data[0].delete_name, '管理员')
+  assert.equal(list.data[0].file_id, undefined)
+  assert.equal(list.data[0].group_name, '照片')
+  assert.equal(list.data[0].group_code, 'PHOTO')
+  assert.equal(list.data[0].group_state, 'active')
+  await admin.deleteGroup({ _id: 'group' })
+  await assert.rejects(admin.saveGroup({ name: '封面', group_code: 'PHOTO' }), { errCode: 'GROUP_CODE_RECYCLED' })
+  const archived = await recycle.listDeletedRecords.call(owner, params)
+  assert.equal(archived.data[0].group_name, '照片')
+  assert.equal(archived.data[0].group_code, 'PHOTO')
+  assert.equal(archived.data[0].group_state, 'deleted')
+  await assert.rejects(recycle.restoreRecord.call(owner, params))
+  await recycle.restoreRecord.call(owner, { kind: 'group', _id: 'group' })
+  await recycle.restoreRecord.call(owner, params)
+  await assert.rejects(recycle.restoreRecord.call(owner, params))
+  const row = (await files.doc('file').get()).data[0]
+  assert.equal(row.file_id, 'https://example.org/file')
+  assert.equal(row.is_deleted, false)
+  assert.equal(row.delete_date, list.data[0].delete_date)
+})
+
+test('部门、角色、应用及版本、字典、菜单权限和产品包均可删除和恢复', async t => {
+  const db = memoryDatabase()
+  const previous = global.uniCloud
+  global.uniCloud = { database: () => db }
+  t.after(() => { global.uniCloud = previous })
+  const adminScope = { uid: 'root', tenantId: '00000', isAdmin: true, name: '管理员', permissions: [] }
+  const context = { adminScope, middleware: { async auth() {} }, adminDb: scopedDatabase(db, adminScope), authInfo: { uid: 'root' },
+    getUniversalClientInfo: () => ({ appId: 'admin' }) }
+  const api = { ...methods }
+  for (const file of ['department-methods', 'access-methods', 'menu-methods', 'dictionary-methods',
+    'business-recycle', 'app-methods', 'version-methods']) {
+    Object.assign(api, require(path.join(root, 'module/admin', file)))
+  }
+  const run = (name, params) => api[name].call(context, params)
+  const rows = [
+    ['department', 'ucsdb-department', 'deleteDepartment', { department_code: 'D', name: '研发' }],
+    ['role', 'uni-id-roles', 'deleteRole', { role_id: 'dev', role_name: '研发人员' }],
+    ['version', 'ucsdb-app-versions', 'deleteAppVersion', { appid: 'client', version: '1.0.0' }, 'client'],
+    ['app', 'ucsdb-app-list', 'deleteApp', { appid: 'client', name: '客户端' }],
+    ['item', 'ucsdb-dict-items', 'deleteDictionaryItem', { dict_id: 'dictionary', label: '蓝色', value: 'blue' }, 'dictionary'],
+    ['dictionary', 'ucsdb-dict-types', 'deleteDictionaryType', { dict_code: 'color', name: '颜色' }],
+    ['permission', 'uni-id-permissions', 'deletePermission', { permission_id: 'VIEW', menu_id: 'page' }, 'page'],
+    ['product', 'ucsdb-product-packages', 'deleteProductPackage', { package_code: 'TEST', name: '产品包', menu_ids: ['page'] }],
+    ['menu', 'ucsdb-admin-menus', 'deleteMenu', { menu_type: 1, menu_id: 'page', feature_scope: 'product' }]
+  ]
+  for (const [kind, table, , fields] of rows)
+    await db.collection(table).add({ _id: kind, tenant_id: '00000', ...fields })
+  await assert.rejects(run('deleteApp', { _id: 'app' }))
+  await assert.rejects(run('deleteDictionaryType', { _id: 'dictionary' }))
+  await db.collection('uni-id-roles').add({ _id: 'external', tenant_id: 'other', permission: ['VIEW'] })
+  await assert.rejects(run('deletePermission', { _id: 'permission' }))
+  await db.collection('uni-id-roles').doc('external').update({ is_deleted: true })
+  for (const [kind, table, method, fields, parent] of rows) {
+    if (kind === 'product') await assert.rejects(run('deleteMenu', { _id: 'menu' }))
+    await run(method, { _id: kind, appid: fields.appid })
+    const row = (await db.collection(table).doc(kind).get()).data[0]
+    assert.equal(row.is_deleted, true, kind)
+    assert.equal(row.delete_id, 'root', kind)
+    const list = await run('listDeletedRecords', { kind, parent })
+    assert.deepEqual(list.data.map(item => item._id), [kind])
+    const expectedCode = fields.department_code ?? fields.dict_code ?? fields.package_code
+    if (expectedCode) assert.equal(list.data[0].code, expectedCode)
+  }
+  await assert.rejects(run('restoreRecord', { kind: 'product', _id: 'product' }))
+  for (const [kind, table, , , parent] of rows.reverse()) {
+    await run('restoreRecord', { kind, parent, _id: kind })
+    const row = (await db.collection(table).doc(kind).get()).data[0]
+    assert.equal(row.is_deleted, false)
+    assert.equal(row.update_id, 'root')
+    assert.ok(row.delete_date)
+  }
 })

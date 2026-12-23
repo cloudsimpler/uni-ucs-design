@@ -13,6 +13,10 @@
     "delete": false
   },
   "properties": {
+    "is_deleted": {"bsonType":"bool","defaultValue":false,"description":"是否已删除"},
+    "delete_id": {"bsonType":"string","description":"删除人账号 ID"},
+    "delete_name": {"bsonType":"string","description":"删除人姓名"},
+    "delete_date": {"bsonType":"timestamp","description":"删除时间"},
     "width": { "bsonType": "int", "description": "图片宽度，单位像素", "minimum": 1, "maximum": 1000000 },
     "height": { "bsonType": "int", "description": "图片高度，单位像素", "minimum": 1, "maximum": 1000000 },
     "cover_file_id": {

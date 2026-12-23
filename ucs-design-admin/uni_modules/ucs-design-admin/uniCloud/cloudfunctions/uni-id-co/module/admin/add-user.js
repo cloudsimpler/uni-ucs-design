@@ -1,9 +1,7 @@
 const {
   findUser
 } = require('../../lib/utils/account')
-const {
-  ERROR
-} = require('../../common/error')
+const { accountConflict } = require('../../lib/utils/admin-conflict')
 const PasswordUtils = require('../../lib/utils/password')
 const { createUserAdmin } = require('./user-admin')
 const { ACCOUNT_TYPE } = require('ucs-admin-common').accountTypes
@@ -85,11 +83,7 @@ module.exports = async function (params = {}) {
     uniqueAccountType: accountType,
     tenantId: this.adminDb.tenantActor.tenantId
   })
-  if (userMatched.length) {
-    throw {
-      errCode: ERROR.ACCOUNT_EXISTS
-    }
-  }
+  if (userMatched.length) throw accountConflict(userMatched[0], { username, email, mobile }, authorized)
   const passwordUtils = new PasswordUtils({
     clientInfo: this.getUniversalClientInfo(),
     passwordSecret: this.config.passwordSecret
@@ -136,7 +130,7 @@ module.exports = async function (params = {}) {
   const record = { ...userRecord, ...createFields(authorized, data.register_date) }
   if (record.mobile) {
     const tenantId = this.adminDb.tenantActor.tenantId
-    await writeSystemMobile({ db: uniCloud.database(), tenantId, mobile: record.mobile },
+    await writeSystemMobile({ db: uniCloud.database(), tenantId, mobile: record.mobile, auth: authorized },
       users => users.add({ ...record, tenant_id: tenantId }))
   } else {
     await this.adminDb.collection('uni-id-users').add(record)

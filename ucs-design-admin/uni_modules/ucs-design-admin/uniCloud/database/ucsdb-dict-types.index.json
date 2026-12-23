@@ -1,15 +1,33 @@
 [
   {
-    "IndexName": "code",
+    "IndexName": "dict_code",
     "MgoKeySchema": {
       "MgoIndexKeys": [
         {
-          "Name": "code",
+          "Name": "dict_code",
           "Direction": "1",
           "Type": "varchar"
         }
       ],
       "MgoIsUnique": true
+    }
+  },
+  {
+    "IndexName": "recycle_date",
+    "MgoKeySchema": {
+      "MgoIndexKeys": [
+        {
+          "Name": "is_deleted",
+          "Direction": "1",
+          "Type": "bool"
+        },
+        {
+          "Name": "delete_date",
+          "Direction": "-1",
+          "Type": "long"
+        }
+      ],
+      "MgoIsUnique": false
     }
   }
 ]

@@ -27,7 +27,8 @@ const permissions = [
   [PACKAGE_MENU, packageRights.read, '查看产品包'],
   [PACKAGE_MENU, packageRights.create, '新增产品包'],
   [PACKAGE_MENU, packageRights.update, '编辑产品包'],
-  [PACKAGE_MENU, packageRights.delete, '删除产品包']
+  [PACKAGE_MENU, packageRights.delete, '删除产品包'],
+  [TENANT_MENU, tenantRights.delete, '删除租户']
 ].map(([menu_id, permission_id, permission_name], index) => ({ menu_id, permission_id, permission_name, sort: index + 1 }))
 
 module.exports = { DIRECTORY, TENANT_MENU, MENU_MANAGEMENT, DICTIONARY, menus, permissions, tenantRights, packageRights }

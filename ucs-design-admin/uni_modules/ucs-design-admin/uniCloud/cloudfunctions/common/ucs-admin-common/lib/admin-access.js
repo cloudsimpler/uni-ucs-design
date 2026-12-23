@@ -28,7 +28,7 @@ function accessContext({ db, uid, appId }) {
 			fail('当前账号已停用或无权登录此应用', 'ADMIN_ACCESS_FORBIDDEN');
 		const tenantId = user.tenant_id ?? PLATFORM_TENANT_ID;
 		const isAdmin = tenantId === PLATFORM_TENANT_ID && (user.role || []).includes('admin');
-		const roles = !isAdmin && user.role?.length ? await all('uni-id-roles', { tenant_id: tenantId, role_id: db.command.in(user.role) }) : [];
+		const roles = !isAdmin && user.role?.length ? await all('uni-id-roles', { is_deleted: db.command.neq(true), tenant_id: tenantId, role_id: db.command.in(user.role) }) : [];
 		const permissions = [...new Set(roles.flatMap((role) => role.permission || []))];
 		const menuIds = [...new Set(roles.flatMap((role) => role.menu_ids || []))];
 		return { uid, tenantId, name: actorName(user), isAdmin, permissions, menuIds, apps, role: user.role || [] };

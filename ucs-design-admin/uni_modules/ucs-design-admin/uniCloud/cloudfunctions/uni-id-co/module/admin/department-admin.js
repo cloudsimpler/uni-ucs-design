@@ -1,6 +1,6 @@
 const { accessContext, fail } = require('ucs-admin-common').adminAccess;
 const { hasManagementIdentity } = require('ucs-admin-common').accountTypes;
-const { createFields, updateFields } = require('ucs-admin-common').recordMetadata;
+const { createFields, updateFields, deleteFields } = require('ucs-admin-common').recordMetadata;
 const TABLE = 'ucsdb-department', SUFFIX = 'UCSDB_DEPARTMENT';
 const one = result => Array.isArray(result.data) ? result.data[0] : result.data;
 function effectiveEnabled(rows, id) {
@@ -65,11 +65,11 @@ function createDepartmentAdmin({ db, uid, appId }) {
    const auth = await authorize(params._id ? 'update' : 'create');
    const rows = await ctx.all(TABLE), old = params._id ? rows.find(row => row._id === params._id) : null;
    if (params._id && !old) fail('部门不存在，请刷新');
-   const name = text(params.name, 50), parent_id = text(params.parent_id || ''), code = text(params.code || '', 80), manager_uid = text(params.manager_uid || '');
+   const name = text(params.name, 50), parent_id = text(params.parent_id || ''), department_code = text(params.department_code || '', 80), manager_uid = text(params.manager_uid || '');
    if (!name) fail('请输入部门名称');
-   if (!code) fail('请输入部门编码');
-   if (!/^[a-zA-Z][a-zA-Z0-9_-]*$/.test(code)) fail('编码须以字母开头，仅含字母、数字、下划线或短横线');
-   if (old?.code && code !== old.code) fail('部门编码创建后不可修改');
+   if (!department_code) fail('请输入部门编码');
+   if (!/^[a-zA-Z][a-zA-Z0-9_-]*$/.test(department_code)) fail('编码须以字母开头，仅含字母、数字、下划线或短横线');
+   if (old?.department_code && department_code !== old.department_code) fail('部门编码创建后不可修改');
    if (typeof params.enabled !== 'boolean' || !Number.isInteger(params.sort) || params.sort < 0 || params.sort > 999999) fail('状态或排序不正确');
    const description = text(params.description || '', 300);
    let id = parent_id, level = 1; const visited = new Set(old ? [old._id] : []);
@@ -80,16 +80,18 @@ function createDepartmentAdmin({ db, uid, appId }) {
     if ((!old || parent_id !== (old.parent_id || '')) && parent.enabled === false) fail('不能移入已停用的部门');
     id = parent.parent_id; level++;
    }
-   if (rows.some(row => row._id !== old?._id && (row.parent_id || '') === parent_id && row.name === name)) fail('同级部门名称已存在');
-   if (code && rows.some(row => row._id !== old?._id && row.code === code)) fail('部门编码已存在');
+   if (rows.some(row => row._id !== old?._id && row.department_code !== department_code && (row.parent_id || '') === parent_id && row.name === name)) fail('同级部门名称已存在');
+
    if (manager_uid) {
     const user = one(await db.collection('uni-id-users').doc(manager_uid).get());
     if (!user || user.is_deleted || !hasManagementIdentity(user) || (user.status || 0) !== 0) fail('负责人必须是正常状态的系统用户');
    }
-   const data = { name, parent_id, code, manager_uid, level, sort: params.sort, enabled: params.enabled, description };
+   const data = { name, parent_id, department_code, manager_uid, level, sort: params.sort, enabled: params.enabled, description };
    if (old) {
     const metadata = updateFields(auth);
-    await db.collection(TABLE).doc(old._id).update({ ...data, ...metadata });
+    const update = () => db.collection(TABLE).doc(old._id).update({ ...data, ...metadata });
+    if (!old.department_code) await db.writeUnique(TABLE, data, old._id, update);
+    else await update();
     // Recalculate descendant levels after reparenting; relations remain based on parent_id.
     const updateChildren = async (parent, depth, seen = new Set()) => {
      if (seen.has(parent)) return; seen.add(parent);
@@ -100,11 +102,11 @@ function createDepartmentAdmin({ db, uid, appId }) {
    return { errCode: 0 };
   },
   async remove({ _id } = {}) {
-   await authorize('delete'); _id = text(_id);
+   const auth = await authorize('delete'); _id = text(_id);
    if (!one(await db.collection(TABLE).doc(_id).get())) fail('部门不存在');
    if (one(await db.collection(TABLE).where({ parent_id: _id }).limit(1).get())) fail('此部门有下级部门，请先迁移或删除下级');
    if (one(await db.collection('uni-id-users').where({ department_id: _id }).limit(1).get())) fail('此部门有关联用户，请先调整人员归属');
-   await db.collection(TABLE).doc(_id).remove(); return { errCode: 0 };
+   await db.collection(TABLE).doc(_id).update(deleteFields(auth)); return { errCode: 0 };
   }
  };
 }

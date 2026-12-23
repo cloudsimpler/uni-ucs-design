@@ -42,5 +42,28 @@
       ],
       "MgoIsUnique": true
     }
+  },
+  {
+    "IndexName": "recycle_date",
+    "MgoKeySchema": {
+      "MgoIndexKeys": [
+        {
+          "Name": "tenant_id",
+          "Direction": "1",
+          "Type": "varchar"
+        },
+        {
+          "Name": "is_deleted",
+          "Direction": "1",
+          "Type": "bool"
+        },
+        {
+          "Name": "delete_date",
+          "Direction": "-1",
+          "Type": "long"
+        }
+      ],
+      "MgoIsUnique": false
+    }
   }
 ]

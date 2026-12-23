@@ -1,6 +1,6 @@
 const crypto = require('crypto');
 const { accessContext, fail } = require('ucs-admin-common').adminAccess;
-const { actorName, createFields, updateFields } = require('ucs-admin-common').recordMetadata;
+const { actorName, createFields, updateFields, deleteFields } = require('ucs-admin-common').recordMetadata;
 const ASSETS = 'ucsdb-assets', GROUPS = 'ucsdb-asset-groups', REFERENCES = 'ucsdb-asset-references';
 const formats = {
  jpg: ['image', 'image/jpeg'], jpeg: ['image', 'image/jpeg'], png: ['image', 'image/png'], webp: ['image', 'image/webp'], gif: ['image', 'image/gif'],
@@ -16,7 +16,7 @@ const text = (value, max = 100) => {
 };
 const one = result => Array.isArray(result.data) ? result.data[0] : result.data;
 const escapeRegex = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-function createAssetAdmin({ db, uid, appId, storage }) {
+function createAssetAdmin({ db, uid, appId }) {
  const ctx = accessContext({ db, uid, appId });
  const authorize = async action => {
   const auth = await ctx.actor();
@@ -31,7 +31,7 @@ function createAssetAdmin({ db, uid, appId, storage }) {
   return row;
  };
  const group = async id => { if (id) await find(GROUPS, id); return id || ''; };
- const removeOne = async (_id) => {
+ const removeOne = async (_id, auth) => {
    const row = await find(ASSETS, _id);
    if (row.state !== 'ready') fail('素材暂不可删除');
    const checks = [
@@ -40,9 +40,7 @@ function createAssetAdmin({ db, uid, appId, storage }) {
     ['uni-id-users', { avatar: row.file_id }]
    ];
    for (const [table, where] of checks) if (one(await db.collection(table).where(where).field({ _id: true }).limit(1).get())) fail('素材正在使用中，请先解除引用');
-   const result = await storage.deleteFile({ fileList: [row.file_id, row.cover_file_id].filter(Boolean) });
-   if (result?.errCode || result?.fileList?.some(item => item.code && item.code !== 'SUCCESS' || item.errCode)) fail('云端文件删除失败，请重试');
-   await db.collection(ASSETS).doc(_id).remove(); return { errCode: 0 };
+   await db.collection(ASSETS).doc(_id).update(deleteFields(auth)); return { errCode: 0 };
  };
  return {
   async install() {
@@ -107,21 +105,32 @@ function createAssetAdmin({ db, uid, appId, storage }) {
    return { errCode: 0, data, total, page, pageSize };
   },
   async groups() { await authorize('read'); return { errCode: 0, data: await ctx.all(GROUPS) }; },
-  async saveGroup({ _id, name } = {}) {
-   const auth = await authorize('update'); name = text(name, 40); if (!name) fail('请输入分组名称');
-   if (_id) await find(GROUPS, _id);
-   const duplicate = one(await db.collection(GROUPS).where({ name }).limit(1).get());
-   if (duplicate && duplicate._id !== _id) fail('分组名称已存在');
-   if (_id) await db.collection(GROUPS).doc(_id).update({ name, ...updateFields(auth) });
-   else { const result = await db.collection(GROUPS).add({ name, ...createFields(auth) }); _id = result.id; }
+  async saveGroup({ _id, name, group_code } = {}) {
+   const auth = await authorize('update');
+   name = text(name, 40);
+   if (!name) fail('请输入分组名称');
+   if (typeof group_code !== 'string' || !group_code.trim()) fail('请输入分组编号');
+   group_code = group_code.trim();
+   if (!/^[A-Za-z0-9_-]{1,32}$/.test(group_code)) fail('分组编号须为 1 至 32 位字母、数字、下划线或短横线');
+   const data = { name, group_code };
+   if (_id) {
+    const old = await find(GROUPS, _id);
+    if (old.group_code && old.group_code !== group_code) fail('分组编号创建后不可修改');
+    const target = db.collection(GROUPS).where({ _id, group_code: old.group_code === undefined ? db.command.exists(false) : old.group_code });
+    const result = await db.writeUnique(GROUPS, data, _id, () => target.update({ ...data, ...updateFields(auth) }));
+    if (!result.updated) fail('分组已变更，请刷新后重试');
+   } else {
+    const result = await db.collection(GROUPS).add({ ...data, ...createFields(auth) });
+    _id = result.id;
+   }
    return { errCode: 0, id: _id };
   },
   async deleteGroup({ _id } = {}) {
-   await authorize('update'); await find(GROUPS, _id);
+   const auth = await authorize('update'); await find(GROUPS, _id);
    // 上传中的记录也占用分组，不能只检查已完成素材。
    const used = one(await db.collection(ASSETS).where({ group_id: _id }).limit(1).get());
    if (used) fail('分组内还有素材或上传记录，请先移出素材');
-   await db.collection(GROUPS).doc(_id).remove(); return { errCode: 0 };
+   await db.collection(GROUPS).doc(_id).update(deleteFields(auth)); return { errCode: 0 };
   },
   async prepare({ name, size, group_id = '' } = {}) {
    const auth = await authorize('create'); name = text(name, 200);
@@ -170,16 +179,16 @@ function createAssetAdmin({ db, uid, appId, storage }) {
    await db.collection(ASSETS).doc(_id).update({ name, group_id, ...updateFields(auth) });
    return { errCode: 0 };
   },
-  async remove({ _id } = {}) { await authorize('delete'); return removeOne(_id); },
+  async remove({ _id } = {}) { const auth = await authorize('delete'); return removeOne(_id, auth); },
   async removeBatch({ ids } = {}) {
-   await authorize('delete');
+   const auth = await authorize('delete');
    if (!Array.isArray(ids) || !ids.length || ids.length > 100 || ids.some(id => typeof id !== 'string' || !id.trim() || id.length > 100)) fail('请选择 1 至 100 个有效素材');
    const pending = [...new Set(ids)], deleted = [], failed = [];
    let cursor = 0;
    await Promise.all(Array.from({ length: Math.min(4, pending.length) }, async () => {
     while (cursor < pending.length) {
      const id = pending[cursor++];
-     try { await removeOne(id); deleted.push(id); }
+     try { await removeOne(id, auth); deleted.push(id); }
      catch (error) { failed.push({ id, errMsg: error.errMsg || error.message || '删除失败，请重试' }); }
     }
    }));
