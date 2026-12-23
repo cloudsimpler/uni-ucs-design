@@ -19,43 +19,10 @@ function assertRootChange(user, patch) {
   }
 }
 
-// One-time upgrade explicitly selects the existing admin operations account.
-// After marking it, renaming the account never changes its protected identity.
-async function initializeLegacyRoot(db, appId) {
-  const users = db.collection('uni-id-users')
-  const existing = await users.where({ is_root: true }).limit(1).get()
-  if (existing.data.length) return existing.data[0]
-  const candidates = await users.where({ username: 'admin', account_type: 0 }).limit(2).get()
-  if (!candidates.data.length) return null // Fresh installations use registerAdmin.
-  if (candidates.data.length !== 1) fail('初始管理员账号不唯一，请检查数据')
-  const transaction = await db.startTransaction()
-  try {
-    const collection = transaction.collection('uni-id-users')
-    const { data } = await collection.doc(candidates.data[0]._id).get()
-    const user = Array.isArray(data) ? data[0] : data
-    if (!user || user.username !== 'admin' || !hasAccountType(user, 0) || !user.role?.includes('admin') ||
-      (user.status || 0) !== 0 || (user.dcloud_appid != null && !user.dcloud_appid.includes('*') && !user.dcloud_appid.includes(appId)))
-      fail('指定的初始管理员必须是可正常登录后台的系统超级管理员')
-    await collection.doc(user._id).update({ is_root: true })
-    await transaction.commit()
-    return { ...user, is_root: true }
-  } catch (error) {
-    await transaction.rollback().catch(() => {})
-    // A concurrent initialization of the same account is already sufficient.
-    const { data } = await users.where({ is_root: true }).limit(1).get()
-    if (data.length) return data[0]
-    throw error
-  }
-}
-
 async function updateRootAware({ db, uid, data, current, auth }) {
   const users = db.collection('uni-id-users')
   let user = current || (await users.doc(uid).get()).data[0]
   if (!user) fail('账号不存在或已被删除')
-  if (!user.is_root && (!user.tenant_id || user.tenant_id === '00000') && user.username === 'admin' && hasAccountType(user, 0)) {
-    const root = await initializeLegacyRoot(db, user.dcloud_appid?.find(id => id !== '*'))
-    if (root?._id === uid) user = root
-  }
   const patch = typeof data === 'function' ? data(user) : data
   assertRootChange(user, patch)
   if (patch.mobile && hasAccountType(user, 0)) {
@@ -77,4 +44,4 @@ async function updateRootAware({ db, uid, data, current, auth }) {
   }
   return result
 }
-module.exports = { rejectRootInput, assertRootChange, initializeLegacyRoot, updateRootAware }
+module.exports = { rejectRootInput, assertRootChange, updateRootAware }

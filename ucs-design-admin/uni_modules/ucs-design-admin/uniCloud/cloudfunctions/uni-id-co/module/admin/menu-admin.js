@@ -1,4 +1,4 @@
-const { actorName, createFields, updateFields, deleteFields } = require('ucs-admin-common').recordMetadata;
+const { createFields, updateFields, deleteFields } = require('ucs-admin-common').recordMetadata;
 const { PLATFORM_TENANT_ID } = require('ucs-admin-common').platformTenant;
 const { classifyPages, isPageScope } = require('ucs-admin-common').menuScope;
 const fail = (errMsg, errCode = 'MENU_ADMIN_INVALID') => {
@@ -6,9 +6,8 @@ const fail = (errMsg, errCode = 'MENU_ADMIN_INVALID') => {
 };
 const table = 'ucsdb-admin-menus';
 const MENU_TYPE = require('./menu-types');
-const { accountTypeOf, hasManagementIdentity, hasAccountType } = require('ucs-admin-common').accountTypes;
+const { accessContext } = require('ucs-admin-common').adminAccess;
 const actions = ['read', 'create', 'update', 'delete'];
-const permissionFor = (action) => `${action.toUpperCase()}_UCSDB_ADMIN_MENUS`;
 const sortMenus = (rows) => rows.sort((a, b) => (a.sort || 0) - (b.sort || 0) || a.menu_id.localeCompare(b.menu_id));
 // Existing menus predate terminal configuration and belong to PC only.
 const clientsFor = (row) =>
@@ -79,39 +78,14 @@ function createMenuAdmin({ db, uid, appId }) {
 		}
 		fail('数据超过 5000 条，请联系管理员整理');
 	};
+	const ctx = accessContext({ db, uid, appId });
 	const authorize = async (action) => {
-		if (db.tenantActor) {
-			const scope = db.tenantActor;
-			const rights = Object.fromEntries(actions.map(key => [key, scope.isAdmin || scope.permissions.includes(permissionFor(key))]));
-			const managesPermissions = actions.some(key => scope.permissions.includes(key.toUpperCase() + '_UNI_ID_PERMISSIONS'));
-			if (action === 'read' ? !Object.values(rights).some(Boolean) && !managesPermissions : action && !rights[action])
-				fail('没有此项菜单管理权限', 'MENU_ADMIN_FORBIDDEN');
-			return { ...scope, ...rights };
-		}
-		if (!uid) fail('请先登录', 'MENU_ADMIN_UNAUTHORIZED');
-		const { data } = await db.collection('uni-id-users').doc(uid).get();
-		const user = Array.isArray(data) ? data[0] : data;
-		const apps = user?.dcloud_appid;
-		if (
-			!user || !hasManagementIdentity(user) ||
-			(user.status || 0) !== 0 ||
-			(apps != null && (!Array.isArray(apps) || (!apps.includes('*') && !apps.includes(appId))))
-		)
-			fail('当前账号已停用或无权登录此应用', 'MENU_ADMIN_FORBIDDEN');
-		const tenantId = user.tenant_id ?? PLATFORM_TENANT_ID;
-		const isAdmin = tenantId === PLATFORM_TENANT_ID && Array.isArray(user.role) && user.role.includes('admin');
-		const roles = !isAdmin && user.role?.length ? await all('uni-id-roles', { tenant_id: tenantId, role_id: db.command.in(user.role) }) : [];
-		const permissions = [...new Set(roles.flatMap((role) => role.permission || []))];
-		const auth = {
-			uid, name: actorName(user), isAdmin,
-			menuIds: [...new Set(roles.flatMap((role) => role.menu_ids || []))],
-			permissions,
-			...Object.fromEntries(actions.map((key) => [key, isAdmin || permissions.includes(permissionFor(key))]))
-		};
-		const managesPermissions = actions.some((key) => permissions.includes(`${key.toUpperCase()}_UNI_ID_PERMISSIONS`));
-		if (action === 'read' ? !actions.some((key) => auth[key]) && !managesPermissions : action && !auth[action])
+		const scope = await ctx.actor('MENU_ADMIN');
+		const rights = ctx.capabilities(scope, 'UCSDB_ADMIN_MENUS');
+		const managePermissions = Object.values(ctx.capabilities(scope, 'UNI_ID_PERMISSIONS')).some(Boolean);
+		if (action === 'read' ? !Object.values(rights).some(Boolean) && !managePermissions : action && !rights[action])
 			fail('没有此项菜单管理权限', 'MENU_ADMIN_FORBIDDEN');
-		return auth;
+		return { ...scope, ...rights, managePermissions };
 	};
 	const validate = async (params, rows, old) => {
 		if (!params || typeof params !== 'object' || Array.isArray(params)) fail('菜单参数不正确');
@@ -252,8 +226,7 @@ function createMenuAdmin({ db, uid, appId }) {
 				data: sortMenus(rows),
 				auth: {
 					...Object.fromEntries(actions.map((key) => [key, auth[key]])),
-					managePermissions:
-						auth.isAdmin || actions.some((key) => auth.permissions.includes(`${key.toUpperCase()}_UNI_ID_PERMISSIONS`))
+					managePermissions: auth.managePermissions
 				},
 				permissions: permissions.map(({ permission_id, permission_name, menu_id }) => ({
 					permission_id,

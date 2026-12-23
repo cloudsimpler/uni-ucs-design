@@ -2,6 +2,7 @@
   "bsonType": "object",
   "description": "部门表",
   "required": [
+    "tenant_id",
     "name",
     "department_code"
   ],
@@ -47,8 +48,9 @@
     "department_code": {
       "bsonType": "string",
       "description": "部门编码，必填，保存后固定",
-      "maxLength": 80,
-      "minLength": 1
+      "maxLength": 32,
+      "minLength": 1,
+      "pattern": "^[A-Z][A-Z0-9_-]{0,31}$"
     },
     "enabled": {
       "bsonType": "bool",
@@ -61,6 +63,7 @@
       "description": "部门说明"
     },
     "tenant_id": {
+      "minLength": 1,
       "bsonType": "string",
       "description": "所属租户 ID，引用租户表的 _id"
     },

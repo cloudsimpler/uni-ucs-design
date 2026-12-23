@@ -4,14 +4,6 @@ const PACKAGE_MENU = 'platform_product_packages'
 const MENU_MANAGEMENT = 'platform_menus'
 const DICTIONARY = 'platform_dictionaries'
 
-const pageRoot = '/uni_modules/ucs-design-admin/pages/platform'
-const menus = [
-  { menu_id: DIRECTORY, name: '系统运维', menu_type: 0, parent_id: '', url: '', icon: 'OfficeBuilding', sort: 3 },
-  { menu_id: TENANT_MENU, name: '租户管理', menu_type: 1, feature_scope: 'platform', parent_id: DIRECTORY, url: pageRoot + '/tenant/tenant', icon: 'OfficeBuilding', sort: 1 },
-  { menu_id: PACKAGE_MENU, name: '租户产品包', menu_type: 1, feature_scope: 'platform', parent_id: DIRECTORY, url: pageRoot + '/package/package', icon: 'Box', sort: 2 },
-  { menu_id: MENU_MANAGEMENT, name: '菜单管理', menu_type: 1, feature_scope: 'platform', parent_id: DIRECTORY, url: pageRoot + '/menu/menu', icon: 'Menu', sort: 3 }
-].map(row => ({ ...row, ...(row.menu_type === 1 ? { client_type: ['pc'] } : {}), enable: true }))
-
 const { tenantRights } = require('ucs-admin-common').tenantRights
 const packageRights = {
   read: 'READ_UCSDB_PRODUCT_PACKAGES',
@@ -31,4 +23,4 @@ const permissions = [
   [TENANT_MENU, tenantRights.delete, '删除租户']
 ].map(([menu_id, permission_id, permission_name], index) => ({ menu_id, permission_id, permission_name, sort: index + 1 }))
 
-module.exports = { DIRECTORY, TENANT_MENU, MENU_MANAGEMENT, DICTIONARY, menus, permissions, tenantRights, packageRights }
+module.exports = { DIRECTORY, TENANT_MENU, MENU_MANAGEMENT, DICTIONARY, permissions, tenantRights, packageRights }

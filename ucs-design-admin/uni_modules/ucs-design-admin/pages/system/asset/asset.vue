@@ -83,8 +83,8 @@
    <el-form-item label="分组名称" prop="name">
     <el-input v-model="groupForm.name" maxlength="40" placeholder="请输入分组名称" />
    </el-form-item>
-   <el-form-item label="分组编号" prop="group_code">
-    <el-input v-model="groupForm.group_code" maxlength="32" :disabled="codeLocked" placeholder="请输入字母、数字、下划线或短横线" />
+   <el-form-item label="分组编码" prop="group_code">
+    <el-input :model-value="groupForm.group_code" maxlength="32" :disabled="!!groupForm._id" :placeholder="codePlaceholder" @input="groupForm.group_code = uppercaseCode($event)" />
    </el-form-item>
   </el-form>
   <template #footer>
@@ -95,7 +95,7 @@
  <el-dialog v-model="groupInfoVisible" title="分组信息" width="520px" align-center class="asset-dialog admin-form-dialog">
   <el-descriptions v-if="groupInfo" :column="1" border class="group-info">
    <el-descriptions-item label="分组名称">{{ groupInfo.name }}</el-descriptions-item>
-   <el-descriptions-item label="分组编号">{{ groupInfo.group_code || '待补录' }}</el-descriptions-item>
+   <el-descriptions-item label="分组编码">{{ groupInfo.group_code }}</el-descriptions-item>
    <el-descriptions-item label="分组 ID"><span class="group-id">{{ groupInfo._id }}</span></el-descriptions-item>
    <el-descriptions-item label="创建时间">{{ groupInfo.create_date != null ? dateLabel(groupInfo.create_date, true) : '—' }}</el-descriptions-item>
   </el-descriptions>
@@ -149,6 +149,7 @@
 </template>
 
 <script setup>
+import { codePlaceholder, codePattern, codeHint, uppercaseCode } from '../../../common/business-code.js';
 import { showOperationError } from '../../../common/operation-error.js';
 import RecycleBin from '../../../components/ucs-admin-recycle-bin/ucs-admin-recycle-bin.vue';
 import RecycleTools from '../../../components/ucs-admin-recycle-bin/RecycleTools.vue';
@@ -161,8 +162,6 @@ import 'element-plus/es/components/checkbox/style/css.mjs';
 import { ArrowDown, ArrowRight, Delete, Document, Folder, Grid, Headset, MoreFilled, Picture, Plus, Refresh, Search, Upload, UploadFilled, VideoPlay } from '@element-plus/icons-vue';
 import { resolveFileUrls } from '../../../common/storage.js';
 import { createVideoCover } from '../../../common/video-cover.js';
-import store from '../../../common/store.js';
-import { loadNavigation } from '../../../common/navigation.js';
 import 'element-plus/es/components/alert/style/css.mjs';
 import 'element-plus/es/components/button/style/css.mjs';
 import 'element-plus/es/components/descriptions/style/css.mjs';
@@ -249,19 +248,18 @@ async function copyGroupId() {
  try { await uni.setClipboardData({ data: groupInfo.value._id, showToast: false }); ElMessage.success('分组 ID 已复制'); }
  catch (e) { showOperationError(message(e)); }
 }
-const groupEditor = ref(false), groupFormRef = ref(), codeLocked = ref(false);
+const groupEditor = ref(false), groupFormRef = ref();
 const groupForm = reactive({ _id: '', name: '', group_code: '' });
 const groupRules = {
  name: [{ required: true, whitespace: true, message: '请输入分组名称', trigger: 'blur' }],
  group_code: [
-  { required: true, whitespace: true, message: '请输入分组编号', trigger: 'blur' },
-  { pattern: /^[A-Za-z0-9_-]{1,32}$/, message: '编号仅支持字母、数字、下划线或短横线', trigger: 'blur' }
+  { required: true, whitespace: true, message: '请输入分组编码', trigger: 'blur' },
+  { pattern: codePattern, message: codeHint, trigger: 'blur' }
  ]
 };
 function editGroup(row) {
  if (busy.value) return;
  Object.assign(groupForm, { _id: row?._id || '', name: row?.name || '', group_code: row?.group_code || '' });
- codeLocked.value = !!row?.group_code;
  groupFormRef.value?.clearValidate();
  groupEditor.value = true;
 }
@@ -417,9 +415,6 @@ async function downloadFile(row) {
   downloading.value = false;
  }
 }
-function hasAssetMenu(menus) {
- return menus.some(item => item.menu_id === 'system_assets' || hasAssetMenu(item.children || []));
-}
 function selectAsset(id, checked) {
  if (busy.value || loading.value) return;
  selectedIds.value = checked ? [...new Set([...selectedIds.value, id])] : selectedIds.value.filter(value => value !== id);
@@ -444,16 +439,7 @@ async function removeSelected() {
  } catch (e) { if (e !== 'cancel' && e !== 'close') { showOperationError(message(e)); await load(); } }
  finally { deleting.value = false; }
 }
-async function ensureAssetMenu() {
- try {
-  // 复用布局已请求的导航；正常进入页面不再安装菜单或使全局导航失效。
-  const navigation = await loadNavigation();
-  if (!navigation.isAdmin || hasAssetMenu(navigation.data || [])) return;
-  const result = await call('installAssetManagement');
-  if (result.changed) store.menuVersion++;
- } catch (e) { showOperationError(`素材菜单检查失败：${message(e)}`); }
-}
-onMounted(() => { refresh(); ensureAssetMenu(); });
+onMounted(() => refresh());
 onBeforeUnmount(() => { sequence++; });
 </script>
 

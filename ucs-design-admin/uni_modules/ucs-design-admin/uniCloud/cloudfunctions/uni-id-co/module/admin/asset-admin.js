@@ -1,3 +1,4 @@
+const businessCode = require('./business-code')
 const crypto = require('crypto');
 const { accessContext, fail } = require('ucs-admin-common').adminAccess;
 const { actorName, createFields, updateFields, deleteFields } = require('ucs-admin-common').recordMetadata;
@@ -43,31 +44,6 @@ function createAssetAdmin({ db, uid, appId }) {
    await db.collection(ASSETS).doc(_id).update(deleteFields(auth)); return { errCode: 0 };
  };
  return {
-  async install() {
-   const auth = await ctx.actor();
-   if (!auth.isAdmin) fail('仅超级管理员可安装素材菜单', 'ADMIN_ACCESS_FORBIDDEN');
-   const menus = db.collection('ucsdb-admin-menus');
-   const parent = one(await menus.where({ menu_id: 'system' }).limit(1).get());
-   if (!parent || parent.menu_type !== 0) fail('请先建立系统管理目录');
-   let changed = false;
-   const insertMissing = async (table, key, record) => {
-    if (one(await db.collection(table).where({ [key]: record[key] }).limit(1).get())) return;
-    try { await db.collection(table).add({ ...record, ...createFields(auth) }); changed = true; }
-    catch (error) {
-     // 同时打开多个窗口时，唯一索引使安装保持幂等；其他错误继续上抛。
-     if (!one(await db.collection(table).where({ [key]: record[key] }).limit(1).get())) throw error;
-    }
-   };
-   for (const permission of require('./permission-catalog').filter(item => item.menu_id === 'system_assets')) {
-    await insertMissing('uni-id-permissions', 'permission_id', { ...permission });
-   }
-   await insertMissing('ucsdb-admin-menus', 'menu_id', {
-    menu_id: 'system_assets', name: '素材管理', parent_id: 'system', menu_type: 1, feature_scope: 'product',
-    client_type: ['pc'], url: '/uni_modules/ucs-design-admin/pages/system/asset/asset', icon: 'Folder',
-    app_url: '', app_icon: '', sort: 26, enable: true
-   });
-   return { errCode: 0, changed };
-  },
   async list({ keyword = '', group_id, type = '', page = 1, pageSize = 20 } = {}) {
    const auth = await authorize('read');
    page = Math.max(1, Math.min(10000, Math.trunc(Number(page)) || 1));
@@ -109,14 +85,12 @@ function createAssetAdmin({ db, uid, appId }) {
    const auth = await authorize('update');
    name = text(name, 40);
    if (!name) fail('请输入分组名称');
-   if (typeof group_code !== 'string' || !group_code.trim()) fail('请输入分组编号');
-   group_code = group_code.trim();
-   if (!/^[A-Za-z0-9_-]{1,32}$/.test(group_code)) fail('分组编号须为 1 至 32 位字母、数字、下划线或短横线');
+   group_code = businessCode(group_code, '分组编码');
    const data = { name, group_code };
    if (_id) {
     const old = await find(GROUPS, _id);
-    if (old.group_code && old.group_code !== group_code) fail('分组编号创建后不可修改');
-    const target = db.collection(GROUPS).where({ _id, group_code: old.group_code === undefined ? db.command.exists(false) : old.group_code });
+    if (old.group_code !== group_code) fail('分组编码创建后不可修改');
+    const target = db.collection(GROUPS).doc(_id);
     const result = await db.writeUnique(GROUPS, data, _id, () => target.update({ ...data, ...updateFields(auth) }));
     if (!result.updated) fail('分组已变更，请刷新后重试');
    } else {

@@ -1,6 +1,6 @@
+const businessCode = require('./business-code')
 const { accessContext, fail } = require('ucs-admin-common').adminAccess;
 const { createFields, updateFields, deleteFields } = require('ucs-admin-common').recordMetadata;
-const { DIRECTORY, DICTIONARY } = require('./tenant-catalog');
 const TYPES = 'ucsdb-dict-types', ITEMS = 'ucsdb-dict-items', SUFFIX = 'UCSDB_DICT';
 const one = result => Array.isArray(result.data) ? result.data[0] : result.data;
 function createDictionaryAdmin({db, uid, appId}) {
@@ -13,23 +13,7 @@ function createDictionaryAdmin({db, uid, appId}) {
   return {enabled:params.enabled,sort:params.sort};
  };
  return {
-  async install() {
-   const auth=await ctx.actor(); if(!auth.isAdmin) fail('仅超级管理员可安装字典菜单');
-   const menuTable=db.collection('ucsdb-admin-menus');
-   const parent=one(await menuTable.where({menu_id:DIRECTORY}).limit(1).get());
-   if(!parent) fail('请先建立系统运维目录');
-   let changed=false;
-   const ensure=async(table,key,data)=>{
-    if(one(await db.collection(table).where({[key]:data[key]}).limit(1).get())) return;
-    try { await db.collection(table).add({...data,...createFields(auth)}); changed=true; } catch(e) { if(!one(await db.collection(table).where({[key]:data[key]}).limit(1).get())) throw e; }
-   };
-   for(const row of require('./permission-catalog').filter(x=>x.menu_id===DICTIONARY)) {
-    await ensure('uni-id-permissions','permission_id',row);
-   }
-   await ensure('ucsdb-admin-menus','menu_id',{menu_id:DICTIONARY,name:'系统字典',icon:'Collection',url:'/uni_modules/ucs-design-admin/pages/platform/dictionary/dictionary',parent_id:DIRECTORY,feature_scope:'platform',sort:4,menu_type:1,client_type:['pc'],enable:true,app_url:'',app_icon:''});
-   return {errCode:0,changed};
-  },
-  async types() { const auth=await authorize('read'); if(auth.isAdmin) { const permission=require('./permission-catalog').find(x=>x.permission_id==='DELETE_UCSDB_DICT'); const table=db.collection('uni-id-permissions'); if(!one(await table.where({permission_id:permission.permission_id}).limit(1).get())) { try { await table.add({...permission,...createFields(auth)}); } catch(e) { if(e.errCode !== 'PERMISSION_ID_RECYCLED' && !one(await table.where({permission_id:permission.permission_id}).limit(1).get())) throw e; } } } const data=await ctx.all(TYPES); data.sort((a,b)=>a.sort-b.sort||a.dict_code.localeCompare(b.dict_code)); return {errCode:0,data,auth:ctx.capabilities(auth,SUFFIX)}; },
+  async types() { const auth=await authorize('read'); const data=await ctx.all(TYPES); data.sort((a,b)=>a.sort-b.sort||a.dict_code.localeCompare(b.dict_code)); return {errCode:0,data,auth:ctx.capabilities(auth,SUFFIX)}; },
   async items({dict_id,keyword='',current=1,size=20}={}) {
    await authorize('read'); await find(TYPES,dict_id);
    if(![20,40,60,80,100].includes(size)||!Number.isInteger(current)||current<1||current>100000) fail('分页参数不正确');
@@ -42,8 +26,8 @@ function createDictionaryAdmin({db, uid, appId}) {
   async saveType(params={}) {
    const auth=await authorize(params._id?'update':'create'); const data={...fields(params),name:str(params.name,50)};
    if(typeof params.description!=='string'||params.description.length>300) fail('说明最多300字'); data.description=params.description.trim();
-   if(params._id) { const old=await find(TYPES,params._id); if(params.dict_code!==old.dict_code) fail('字典编码不可修改'); await db.collection(TYPES).doc(old._id).update({...data,...updateFields(auth)}); }
-   else { data.dict_code=str(params.dict_code,80); if(!/^[a-zA-Z][a-zA-Z0-9_]*$/.test(data.dict_code)) fail('编码须以字母开头，仅含字母、数字、下划线');
+   if(params._id) { const old=await find(TYPES,params._id); if(businessCode(params.dict_code,'字典编码')!==old.dict_code) fail('字典编码不可修改'); await db.collection(TYPES).doc(old._id).update({...data,...updateFields(auth)}); }
+   else { data.dict_code=businessCode(params.dict_code,'字典编码');
     await db.collection(TYPES).add({...data,...createFields(auth)}); }
    return {errCode:0};
   },
@@ -75,10 +59,12 @@ function createDictionaryAdmin({db, uid, appId}) {
   // Business consumers load dictionaries once per page; disabled entries remain available for historical labels.
   async options({codes=[]}={}) {
    await ctx.actor(); if(!Array.isArray(codes)||!codes.length||codes.length>20||codes.some(x=>typeof x!=='string'||!x||x.length>80)) fail('字典编码参数不正确');
-   const types=await ctx.all(TYPES,{dict_code:db.command.in([...new Set(codes)])});
+   const keys=codes.map(code=>businessCode(code,'字典编码'));
+   const types=await ctx.all(TYPES,{dict_code:db.command.in([...new Set(keys)])});
    const items=types.length?await ctx.all(ITEMS,{dict_id:db.command.in(types.map(x=>x._id))}):[];
-   const data={}; for(const code of codes) data[code]=[];
-   for(const type of types) data[type.dict_code]=items.filter(x=>x.dict_id===type._id).sort((a,b)=>a.sort-b.sort).map(x=>({label:x.label,value:x.value,color:x.color||'',enabled:type.enabled&&x.enabled}));
+   const byCode=new Map();
+   for(const type of types) byCode.set(type.dict_code, items.filter(x=>x.dict_id===type._id).sort((a,b)=>a.sort-b.sort).map(x=>({label:x.label,value:x.value,color:x.color||'',enabled:type.enabled&&x.enabled})));
+   const data=Object.fromEntries(codes.map((code,i)=>[code,byCode.get(keys[i])||[]]));
    return {errCode:0,data};
   }
  };

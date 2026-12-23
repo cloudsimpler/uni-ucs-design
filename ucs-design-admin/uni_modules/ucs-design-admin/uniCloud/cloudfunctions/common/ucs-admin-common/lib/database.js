@@ -1,4 +1,4 @@
-const { first, fail, ownerOf } = require('./tenant-scope')
+const { first, fail } = require('./tenant-scope')
 const { createFields, updateFields } = require('./record-metadata')
 
 function tenantDatabase(db, scope, { tables, condition = { tenant_id: scope.tenantId }, shared, actor }) {
@@ -39,7 +39,7 @@ function tenantDatabase(db, scope, { tables, condition = { tenant_id: scope.tena
         const within = async () => {
           const result = await ref.get()
           const row = first(result)
-          return row && (actor ? row.tenant_id : ownerOf(row)) === scope.tenantId ? result : { data: [] }
+          return row && row.tenant_id === scope.tenantId ? result : { data: [] }
         }
         return {
           get: within,

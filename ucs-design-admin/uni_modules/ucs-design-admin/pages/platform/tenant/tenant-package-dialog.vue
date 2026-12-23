@@ -12,7 +12,7 @@
 				</el-empty>
 			</template>
 			<el-table-column type="index" label="序号" width="70" align="center" />
-			<el-table-column prop="package_code" label="产品包编号" min-width="180" show-overflow-tooltip />
+			<el-table-column prop="package_code" label="产品包编码" min-width="180" show-overflow-tooltip />
 			<el-table-column prop="name" label="产品包名称" min-width="180" show-overflow-tooltip />
 			<el-table-column prop="remark" label="备注" min-width="160" show-overflow-tooltip />
 			<el-table-column label="操作" width="90" align="center">
@@ -23,7 +23,7 @@
 		</el-table>
 	</el-dialog>
 	<ucs-admin-picker-dialog v-model="assigning" title="添加产品包"
-		placeholder="产品包编号或名称" :loading="packagesLoading" :saving="busy" :confirm-disabled="!packagesReady || !packageDraft.size"
+		placeholder="产品包编码或名称" :loading="packagesLoading" :saving="busy" :confirm-disabled="!packagesReady || !packageDraft.size"
 		:page="packagePage.current" :page-size="packagePage.size" :total="packagePage.count"
 		@search="searchPackages" @update:page="loadPackages" @update:page-size="resizePackages" @confirm="savePackages">
 		<el-table v-loading="packagesLoading || busy" :data="packages" row-key="_id" height="100%"
@@ -36,7 +36,7 @@
 					</span>
 				</template>
 			</el-table-column>
-			<el-table-column prop="package_code" label="产品包编号" min-width="180" show-overflow-tooltip />
+			<el-table-column prop="package_code" label="产品包编码" min-width="180" show-overflow-tooltip />
 			<el-table-column prop="name" label="产品包名称" min-width="180" show-overflow-tooltip />
 			<el-table-column prop="remark" label="备注" min-width="200" show-overflow-tooltip />
 		</el-table>

@@ -14,7 +14,7 @@ module.exports = async function () {
   const threshold = this.config?.tokenExpiresThreshold
   const db = uniCloud.database()
   const user = await readDoc(db, 'uni-id-users', initial.uid)
-  if (revoked(user, initial) || (user.status || 0) !== 0)
+  if (!user?.tenant_id || revoked(user, initial) || (user.status || 0) !== 0)
     fail('当前账号不可用', 'uni-id-check-token-failed')
   this.authenticatedUser = user
   this.entryTenantId = ownerOf(user)

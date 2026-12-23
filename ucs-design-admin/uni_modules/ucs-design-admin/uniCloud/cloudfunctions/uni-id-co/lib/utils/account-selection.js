@@ -44,7 +44,7 @@ async function consumeSelection(context, { selectionTicket, uid }, purpose) {
   const result = await userCollection.doc(uid).get()
   const user = Array.isArray(result.data) ? result.data[0] : result.data
   if (!user || ownerOf(user) !== (context.entryTenantId || PLATFORM_TENANT_ID) ||
-    (proof.tenant_id || PLATFORM_TENANT_ID) !== ownerOf(user) || !canEnter(context, user) ||
+    proof.tenant_id !== ownerOf(user) || !canEnter(context, user) ||
     user.is_deleted || (user.status || 0) !== 0 || accountTypeOf(user) !== candidate.type || digest(user.password) !== candidate.password) fail()
   for (const [key, value] of Object.entries(proof.contact)) {
     if (user[key] !== value || user[`${key}_confirmed`] !== 1) fail()

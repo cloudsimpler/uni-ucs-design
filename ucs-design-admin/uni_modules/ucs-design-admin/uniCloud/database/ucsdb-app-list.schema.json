@@ -2,6 +2,7 @@
   "bsonType": "object",
   "description": "应用表",
   "required": [
+    "tenant_id",
     "appid",
     "name"
   ],
@@ -366,6 +367,7 @@
       }
     },
     "tenant_id": {
+      "minLength": 1,
       "bsonType": "string",
       "description": "应用归属的租户 ID",
       "foreignKey": "ucsdb-tenants._id"

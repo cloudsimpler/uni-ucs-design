@@ -1,4 +1,3 @@
-// Legacy records without a flag are active.
 const tables = new Set([
   "ucsdb-department",
   "uni-id-roles",
@@ -14,7 +13,7 @@ const tables = new Set([
   "ucsdb-dict-items"
 ])
 function activeWhere(db, where = {}) {
-  return db.command.and([where, { is_deleted: db.command.neq(true) }])
+  return db.command.and([where, { is_deleted: false }])
 }
 function activeDatabase(db) {
   return {

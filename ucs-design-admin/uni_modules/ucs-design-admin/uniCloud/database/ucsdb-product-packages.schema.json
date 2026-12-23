@@ -21,9 +21,11 @@
       "description": "文档 ID"
     },
     "package_code": {
-      "description": "产品包编号",
+      "description": "产品包编码",
       "bsonType": "string",
-      "pattern": "^[A-Z0-9]{4,16}$"
+      "pattern": "^[A-Z][A-Z0-9_-]{0,31}$",
+      "minLength": 1,
+      "maxLength": 32
     },
     "name": {
       "description": "产品包名称",

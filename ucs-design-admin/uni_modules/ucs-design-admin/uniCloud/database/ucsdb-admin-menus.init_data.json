@@ -1,5 +1,6 @@
 [
   {
+    "is_deleted": false,
     "menu_id": "home",
     "name": "首页",
     "icon": "House",
@@ -13,6 +14,7 @@
     "app_icon": ""
   },
   {
+    "is_deleted": false,
     "menu_id": "home_index",
     "feature_scope": "product",
     "name": "主页面",
@@ -30,6 +32,7 @@
     "app_icon": ""
   },
   {
+    "is_deleted": false,
     "menu_id": "home_test",
     "feature_scope": "product",
     "name": "测试页面",
@@ -47,6 +50,7 @@
     "app_icon": ""
   },
   {
+    "is_deleted": false,
     "menu_id": "system",
     "name": "系统管理",
     "icon": "Setting",
@@ -60,6 +64,7 @@
     "app_icon": ""
   },
   {
+    "is_deleted": false,
     "menu_id": "system_users",
     "feature_scope": "product",
     "name": "系统用户",
@@ -77,6 +82,7 @@
     "app_icon": ""
   },
   {
+    "is_deleted": false,
     "menu_id": "system_customers",
     "feature_scope": "product",
     "name": "社区用户",
@@ -93,6 +99,7 @@
     "app_icon": ""
   },
   {
+    "is_deleted": false,
     "menu_id": "system_departments",
     "feature_scope": "product",
     "name": "部门管理",
@@ -109,6 +116,7 @@
     "app_icon": ""
   },
   {
+    "is_deleted": false,
     "menu_id": "system_roles",
     "feature_scope": "product",
     "name": "角色管理",
@@ -126,6 +134,7 @@
     "app_icon": ""
   },
   {
+    "is_deleted": false,
     "menu_id": "system_apps",
     "feature_scope": "product",
     "name": "应用管理",
@@ -142,6 +151,7 @@
     "app_icon": ""
   },
   {
+    "is_deleted": false,
     "menu_id": "system_assets",
     "feature_scope": "product",
     "name": "素材管理",
@@ -158,6 +168,7 @@
     "app_icon": ""
   },
   {
+    "is_deleted": false,
     "menu_id": "platform",
     "name": "系统运维",
     "menu_type": 0,
@@ -168,6 +179,7 @@
     "enable": true
   },
   {
+    "is_deleted": false,
     "menu_id": "platform_tenants",
     "feature_scope": "platform",
     "name": "租户管理",
@@ -182,6 +194,7 @@
     "enable": true
   },
   {
+    "is_deleted": false,
     "menu_id": "platform_product_packages",
     "feature_scope": "platform",
     "name": "租户产品包",
@@ -196,6 +209,7 @@
     "enable": true
   },
   {
+    "is_deleted": false,
     "menu_id": "platform_menus",
     "feature_scope": "platform",
     "name": "菜单管理",
@@ -213,6 +227,7 @@
     "app_icon": ""
   },
   {
+    "is_deleted": false,
     "menu_id": "platform_dictionaries",
     "feature_scope": "platform",
     "name": "系统字典",

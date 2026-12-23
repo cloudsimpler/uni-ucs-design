@@ -1,7 +1,6 @@
 const {createDictionaryAdmin}=require('./dictionary-admin');
 
 const actions = {
-  installDictionaryManagement: 'install',
   listDictionaryTypes: 'types',
   listDictionaryItems: 'items',
   saveDictionaryType: 'saveType',

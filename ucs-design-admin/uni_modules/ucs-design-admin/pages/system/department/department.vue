@@ -116,7 +116,7 @@
 				<el-input v-model="form.name" maxlength="50" placeholder="请输入部门名称" />
 			</el-form-item>
 			<el-form-item label="部门编码" required>
-				<el-input v-model="form.department_code" :disabled="codeLocked" maxlength="80" placeholder="请输入部门编码" />
+				<el-input :model-value="form.department_code" :disabled="!!form._id" maxlength="32" :placeholder="codePlaceholder" @input="form.department_code = uppercaseCode($event)" />
 			</el-form-item>
 			<el-form-item label="负责人">
 				<ucs-admin-picker-input
@@ -164,6 +164,7 @@
 	/>
 </template>
 <script setup>
+import { codePlaceholder, codePattern, codeHint, uppercaseCode } from '../../../common/business-code.js';
 import { showOperationError } from '../../../common/operation-error.js';
 import RecycleTools from '../../../components/ucs-admin-recycle-bin/RecycleTools.vue';
 import { importTenantAdmin } from '../../../common/tenant-session.js';
@@ -217,8 +218,7 @@ const auth = reactive({ create: false, update: false, delete: false }),
 	saving = ref(false),
 	deleting = ref(''),
 	form = reactive({});
-const codeLocked = ref(false),
-	managerName = ref(''),
+const managerName = ref(''),
 	managerVisible = ref(false);
 let request = 0;
 const message = (e) => e?.errMsg || e?.message || '操作失败，请重试';
@@ -317,7 +317,6 @@ function edit(row, parent = '') {
 		enabled: row?.enabled !== false,
 		description: row?.description || ''
 	});
-	codeLocked.value = !!row?.department_code;
 	managerName.value = row?.manager_name || (row?.manager_uid ? '原负责人（请核实）' : '');
 	visible.value = true;
 }
@@ -338,7 +337,7 @@ function onManagerConfirm(user) {
 async function save() {
 	if (saving.value) return;
 	if (!form.name.trim()) return ElMessage.warning('请输入部门名称');
-	if (!form.department_code.trim()) return ElMessage.warning('请输入部门编码');
+	if (!codePattern.test(form.department_code)) return ElMessage.warning(codeHint);
 	saving.value = true;
 	try {
 		await call('saveDepartment', { ...form, parent_id: form.parent_id || '', manager_uid: form.manager_uid || '' });

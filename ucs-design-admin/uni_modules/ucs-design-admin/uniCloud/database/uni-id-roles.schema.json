@@ -2,6 +2,7 @@
 	"bsonType": "object",
 	"description": "角色表",
 	"required": [
+		"tenant_id",
 		"role_id",
 		"role_name"
 	],
@@ -56,6 +57,7 @@
 			"trim": "both"
 		},
 		"tenant_id": {
+			"minLength": 1,
 			"bsonType": "string",
 			"description": "所属租户 ID，引用租户表的 _id"
 		},

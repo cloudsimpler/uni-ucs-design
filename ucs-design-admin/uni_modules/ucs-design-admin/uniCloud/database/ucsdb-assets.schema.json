@@ -2,6 +2,7 @@
   "bsonType": "object",
   "description": "素材表，记录文件信息和上传状态",
   "required": [
+    "tenant_id",
     "name",
     "state",
     "cloud_path"
@@ -60,6 +61,7 @@
       "description": "文件字节数"
     },
     "tenant_id": {
+      "minLength": 1,
       "bsonType": "string",
       "description": "所属租户 ID，引用租户表的 _id"
     },

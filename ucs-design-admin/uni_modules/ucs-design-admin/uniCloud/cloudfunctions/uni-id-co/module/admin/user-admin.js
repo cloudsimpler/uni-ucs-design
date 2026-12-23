@@ -1,5 +1,5 @@
 const { ACCOUNT_TYPE, accountTypeOf, hasManagementIdentity, hasAccountType } = require('ucs-admin-common').accountTypes
-const { rejectRootInput, assertRootChange, initializeLegacyRoot } = require('./root-admin')
+const { rejectRootInput, assertRootChange } = require('./root-admin')
 const { canEnter } = require('ucs-admin-common').userDelegation
 const { PLATFORM_TENANT_ID } = require('ucs-admin-common').platformTenant
 const fail = (errMsg, errCode = 'USER_ADMIN_INVALID') => {
@@ -70,7 +70,7 @@ function createUserAdmin({ db, uid, appId, accountType = ACCOUNT_TYPE.SYSTEM }) 
   const getUser = async (id) => {
     const { data } = await users.doc(id).get()
     const row = Array.isArray(data) ? data[0] : data
-    return row?.is_deleted ? null : row
+    return row?.is_deleted === false ? row : null
   }
   const all = async (name, where = {}, projection) => {
     const result = []
@@ -88,13 +88,12 @@ function createUserAdmin({ db, uid, appId, accountType = ACCOUNT_TYPE.SYSTEM }) 
     if (!uid) fail('请先登录', 'USER_ADMIN_UNAUTHORIZED')
     const scope = db.tenantActor
     const user = scope?.user || await getUser(uid)
-    if (!user || user.is_deleted || !hasManagementIdentity(user) || (user.status || 0) !== 0 || !allowsApp(user.dcloud_appid, appId))
+    const tenantId = scope?.tenantId ?? user?.tenant_id
+    if (!tenantId || !user || user.is_deleted || !hasManagementIdentity(user) || (user.status || 0) !== 0 || !allowsApp(user.dcloud_appid, appId))
       fail('当前账号已停用或无权登录此应用', 'USER_ADMIN_FORBIDDEN')
-    const tenantId = scope?.tenantId ?? user.tenant_id ?? PLATFORM_TENANT_ID
     const isPlatform = tenantId === PLATFORM_TENANT_ID
     const isAdmin = scope ? scope.isAdmin : isPlatform && (user.role || []).includes('admin')
-    if (!scope && isAdmin && !user.is_root) await initializeLegacyRoot(db, appId)
-    const roles = !scope && !isAdmin && user.role?.length ? await all('uni-id-roles', { tenant_id: tenantId, role_id: cmd.in(user.role) }) : []
+    const roles = !scope && !isAdmin && user.role?.length ? await all('uni-id-roles', { is_deleted: false, tenant_id: tenantId, role_id: cmd.in(user.role) }) : []
     const permissions = scope?.permissions || [...new Set(roles.flatMap(role => role.permission || []))]
     const auth = { uid, name: scope?.name ?? actorName(user), isAdmin, isPlatform, permissions,
       canManageAdmin: isAdmin || (!isPlatform && scope?.packageAdministrator === true),

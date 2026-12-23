@@ -621,7 +621,6 @@ async function loadLoginLogs() {
 	const id = ++logsRequestId;
 	logsLoading.value = true;
 	logsError.value = '';
-	logsError.value = '';
 	try {
 		const result = await call(detailMethod.value, {
 			uid: logsUid.value,

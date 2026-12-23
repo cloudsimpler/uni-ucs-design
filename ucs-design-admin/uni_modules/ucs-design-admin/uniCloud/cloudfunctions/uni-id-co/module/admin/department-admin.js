@@ -1,3 +1,4 @@
+const businessCode = require('./business-code')
 const { accessContext, fail } = require('ucs-admin-common').adminAccess;
 const { hasManagementIdentity } = require('ucs-admin-common').accountTypes;
 const { createFields, updateFields, deleteFields } = require('ucs-admin-common').recordMetadata;
@@ -17,19 +18,6 @@ function createDepartmentAdmin({ db, uid, appId }) {
  const authorize = async action => { const auth = await ctx.actor(); action === 'read' ? ctx.requireRead(auth, SUFFIX) : ctx.requirePermission(auth, `${action.toUpperCase()}_${SUFFIX}`); return auth; };
  const text = (value, max = 100) => { if (typeof value !== 'string' || value.length > max) fail('字段格式或长度不正确'); return value.trim(); };
  return {
-  async install() {
-   const auth = await ctx.actor(); if (!auth.isAdmin) fail('仅超级管理员可安装部门管理');
-   if (!one(await db.collection('ucsdb-admin-menus').where({ menu_id: 'system' }).limit(1).get())) fail('请先建立系统管理目录');
-   let changed = false;
-   const ensure = async (table, key, data) => {
-    const query = () => db.collection(table).where({ [key]: data[key] }).limit(1).get();
-    if (one(await query())) return;
-    try { await db.collection(table).add({ ...data, ...createFields(auth) }); changed = true; } catch (e) { if (!one(await query())) throw e; }
-   };
-   for (const row of require('./permission-catalog').filter(row => row.menu_id === 'system_departments')) await ensure('uni-id-permissions', 'permission_id', row);
-   await ensure('ucsdb-admin-menus', 'menu_id', { menu_id: 'system_departments', name: '部门管理', icon: 'OfficeBuilding', url: '/uni_modules/ucs-design-admin/pages/system/department/department', parent_id: 'system', sort: 23, menu_type: 1, feature_scope: 'product', client_type: ['pc'], enable: true, app_url: '', app_icon: '' });
-   return { errCode: 0, changed };
-  },
   async list() {
    const auth = await authorize('read');
    const rows = await ctx.all(TABLE);
@@ -65,11 +53,9 @@ function createDepartmentAdmin({ db, uid, appId }) {
    const auth = await authorize(params._id ? 'update' : 'create');
    const rows = await ctx.all(TABLE), old = params._id ? rows.find(row => row._id === params._id) : null;
    if (params._id && !old) fail('部门不存在，请刷新');
-   const name = text(params.name, 50), parent_id = text(params.parent_id || ''), department_code = text(params.department_code || '', 80), manager_uid = text(params.manager_uid || '');
+   const name = text(params.name, 50), parent_id = text(params.parent_id || ''), department_code = businessCode(params.department_code, '部门编码'), manager_uid = text(params.manager_uid || '');
    if (!name) fail('请输入部门名称');
-   if (!department_code) fail('请输入部门编码');
-   if (!/^[a-zA-Z][a-zA-Z0-9_-]*$/.test(department_code)) fail('编码须以字母开头，仅含字母、数字、下划线或短横线');
-   if (old?.department_code && department_code !== old.department_code) fail('部门编码创建后不可修改');
+   if (old && department_code !== old.department_code) fail('部门编码创建后不可修改');
    if (typeof params.enabled !== 'boolean' || !Number.isInteger(params.sort) || params.sort < 0 || params.sort > 999999) fail('状态或排序不正确');
    const description = text(params.description || '', 300);
    let id = parent_id, level = 1; const visited = new Set(old ? [old._id] : []);
@@ -89,9 +75,7 @@ function createDepartmentAdmin({ db, uid, appId }) {
    const data = { name, parent_id, department_code, manager_uid, level, sort: params.sort, enabled: params.enabled, description };
    if (old) {
     const metadata = updateFields(auth);
-    const update = () => db.collection(TABLE).doc(old._id).update({ ...data, ...metadata });
-    if (!old.department_code) await db.writeUnique(TABLE, data, old._id, update);
-    else await update();
+    await db.collection(TABLE).doc(old._id).update({ ...data, ...metadata });
     // Recalculate descendant levels after reparenting; relations remain based on parent_id.
     const updateChildren = async (parent, depth, seen = new Set()) => {
      if (seen.has(parent)) return; seen.add(parent);

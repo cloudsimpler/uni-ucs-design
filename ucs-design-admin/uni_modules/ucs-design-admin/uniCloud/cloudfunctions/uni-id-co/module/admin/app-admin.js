@@ -1,12 +1,11 @@
 const { accessContext, fail } = require('ucs-admin-common').adminAccess;
 const { createFields, updateFields, deleteFields } = require('ucs-admin-common').recordMetadata;
-const { PLATFORM_TENANT_ID } = require('ucs-admin-common').platformTenant;
 const table = 'ucsdb-app-list';
 const suffix = 'UCSDB_APP_LIST';
 const fields = ['appid', 'name', 'app_type', 'icon_url', 'description'];
 const publicApp = (row, tenantNo) => ({
 	...Object.fromEntries(['_id', ...fields, 'create_date'].map((key) => [key, row[key]])),
-	tenant_id: row.tenant_id || PLATFORM_TENANT_ID,
+	tenant_id: row.tenant_id,
 	tenant_no: tenantNo
 });
 
@@ -94,7 +93,7 @@ function createAppAdmin({ db, referenceDb = db, uid, appId }) {
 			return withAppTransaction(referenceDb, old, async (_transaction, parent) => {
 				if (await referenced('uni-id-users', { dcloud_appid: old.appid }))
 					fail('有用户已授权此应用，请先调整用户的应用授权');
-				if (await referenced('ucsdb-app-versions', { appid: old.appid, is_deleted: db.command.neq(true) })) fail('应用存在版本记录，不能删除');
+				if (await referenced('ucsdb-app-versions', { appid: old.appid, is_deleted: false })) fail('应用存在版本记录，不能删除');
 				await parent.update(deleteFields(auth));
 				return { errCode: 0 };
 			});

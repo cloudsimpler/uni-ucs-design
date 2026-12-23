@@ -24,7 +24,10 @@
     },
     "dict_code": {
       "description": "系统字典编码，全局唯一",
-      "bsonType": "string"
+      "bsonType": "string",
+      "minLength": 1,
+      "maxLength": 32,
+      "pattern": "^[A-Z][A-Z0-9_-]{0,31}$"
     },
     "description": {
       "description": "系统字典的用途说明",

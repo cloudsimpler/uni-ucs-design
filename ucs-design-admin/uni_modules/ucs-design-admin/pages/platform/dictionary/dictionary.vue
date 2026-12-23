@@ -189,10 +189,11 @@
 			</el-form-item>
 			<el-form-item :label="editingItem ? '存储值' : '字典编码'" required>
 				<el-input
-					v-model="form.inputValue"
+					:model-value="form.inputValue"
+					@input="form.inputValue = editingItem ? $event : uppercaseCode($event)"
 					:disabled="!!form._id && !editingItem"
-					:maxlength="editingItem ? 100 : 80"
-					:placeholder="editingItem ? '请输入存储值（value）' : '请输入字典编码'"
+					:maxlength="editingItem ? 100 : 32"
+					:placeholder="editingItem ? '请输入存储值（value）' : codePlaceholder"
 				/>
 			</el-form-item>
 			<el-form-item v-if="!editingItem" label="说明">
@@ -234,6 +235,7 @@
 	</el-dialog>
 </template>
 <script setup>
+import { codePlaceholder, codePattern, codeHint, uppercaseCode } from '../../../common/business-code.js';
 import { showOperationError } from '../../../common/operation-error.js';
 import RecycleTools from '../../../components/ucs-admin-recycle-bin/RecycleTools.vue';
 import { PAGE_SIZE, PAGE_SIZES, PAGER_COUNT } from '../../../common/pagination.js';
@@ -452,6 +454,7 @@ async function deleteItem(row) {
 async function save() {
 	if (saving.value) return;
 	if (!form.name.trim() || !form.inputValue.trim()) return ElMessage.warning('请填写名称和编码/存储值');
+	if (!editingItem.value && !codePattern.test(form.inputValue)) return ElMessage.warning(codeHint);
 	saving.value = true;
 	try {
 		await call(

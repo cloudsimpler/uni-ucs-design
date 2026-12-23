@@ -12,7 +12,7 @@ const rules = {
   'ucsdb-dict-types': ['dict_code', '字典', '编码', 'DELETE_UCSDB_DICT', 'DICT_CODE'],
   'ucsdb-dict-items': ['value', '字典项', '存储值', 'DELETE_UCSDB_DICT', 'DICT_VALUE'],
   'ucsdb-tenants': ['tenant_no', '租户', '号', 'DELETE_UCSDB_TENANTS', 'TENANT_NO'],
-  'ucsdb-product-packages': ['package_code', '产品包', '编号', 'DELETE_UCSDB_PRODUCT_PACKAGES', 'PACKAGE_CODE']
+  'ucsdb-product-packages': ['package_code', '产品包', '编码', 'DELETE_UCSDB_PRODUCT_PACKAGES', 'PACKAGE_CODE']
 }
 
 function isDuplicate(error) {
@@ -33,7 +33,7 @@ function guardUniqueWrites(db, source, actor) {
       const { data: [row] } = await source.collection(table).where(where)
         .field({ _id: true, is_deleted: true, tenant_id: true }).limit(1).get()
       if (!row || (ownId && row._id === ownId)) return
-      const local = scope !== 'global' || (row.tenant_id ?? PLATFORM_TENANT_ID) === actor.tenantId
+      const local = scope !== 'global' || row.tenant_id === actor.tenantId
       const delegatedApp = scope === 'global' && (actor.sessionId || actor.userDelegationId)
       const title = label + '「' + value + '」'
       if (row.is_deleted && local && !delegatedApp && (actor.isAdmin || actor.permissions?.includes(right))) {
@@ -45,7 +45,7 @@ function guardUniqueWrites(db, source, actor) {
     const check = async () => {
       await checkField(rules[table])
       if (table === 'ucsdb-asset-groups' && data.group_code) {
-        await checkField(['group_code', '素材分组', '编号', 'UPDATE_UCSDB_ASSETS', 'GROUP_CODE', 'tenant'])
+        await checkField(['group_code', '素材分组', '编码', 'UPDATE_UCSDB_ASSETS', 'GROUP_CODE', 'tenant'])
       }
     }
     await check()
@@ -54,7 +54,7 @@ function guardUniqueWrites(db, source, actor) {
     } catch (error) {
       if (!isDuplicate(error)) throw error
       await check()
-      fail(entity + '数据已存在，请刷新后重试。')
+      fail(rules[table][1] + '数据已存在，请刷新后重试。')
     }
   }
 
@@ -64,16 +64,15 @@ function guardUniqueWrites(db, source, actor) {
     collection(table) {
       const collection = db.collection(table)
       if (!Object.hasOwn(rules, table)) return collection
-      const [key, , , , , scope] = rules[table]
+      const [key, entity, field, , , scope] = rules[table]
       if (!scope && actor.tenantId !== PLATFORM_TENANT_ID) return collection
       return {
         ...collection,
         add(data) {
-          // Preserve immediate tenant validation and legacy writes without an identifier.
-          if (data[key] === undefined ||
-              (scope && Object.hasOwn(data, 'tenant_id') && data.tenant_id !== actor.tenantId)) {
+          if (scope && Object.hasOwn(data, 'tenant_id') && data.tenant_id !== actor.tenantId) {
             return collection.add(data)
           }
+          if (data[key] === undefined) fail((key === 'appid' ? field : entity + field) + '不能为空')
           return writeUnique(table, data, null, () => collection.add(data))
         }
       }

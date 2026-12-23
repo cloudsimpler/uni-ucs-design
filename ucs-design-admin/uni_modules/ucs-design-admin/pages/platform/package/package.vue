@@ -3,7 +3,7 @@
 		<template #header>
 			<el-form class="platform-search" inline @submit.prevent="search">
 				<el-form-item>
-					<el-input v-model="keyword" :prefix-icon="Search" aria-label="产品包编号或名称" placeholder="请输入产品包编号或名称" maxlength="80" clearable @clear="search" />
+					<el-input v-model="keyword" :prefix-icon="Search" aria-label="产品包编码或名称" placeholder="请输入产品包编码或名称" maxlength="80" clearable @clear="search" />
 				</el-form-item>
 				<el-form-item>
 					<el-button type="primary" native-type="submit" :loading="loading">查询</el-button>
@@ -22,7 +22,7 @@
 				<template #empty><el-empty :image-size="100" :description="error ? '产品包加载失败，请刷新重试' : '暂无符合条件的产品包'" /></template>
 				<el-table-column type="index" label="序号" width="64" align="center"
 					:index="(index) => (pagination.current - 1) * pagination.size + index + 1" />
-				<el-table-column prop="package_code" label="产品包编号" width="190" align="center" show-overflow-tooltip />
+				<el-table-column prop="package_code" label="产品包编码" width="190" align="center" show-overflow-tooltip />
 				<el-table-column prop="name" label="产品包名称" min-width="180" align="center" show-overflow-tooltip />
 				<el-table-column prop="remark" label="备注" min-width="260" align="center" show-overflow-tooltip>
 					<template #default="{ row }">{{ row.remark || '—' }}</template>
@@ -46,10 +46,9 @@
 		<el-form id="platform-package-form" label-position="top" :disabled="saving" @submit.prevent="save">
 			<template v-if="!editingPermissions">
 				<el-form-item label="产品包名称" required><el-input v-model.trim="draft.name" maxlength="80" placeholder="请输入产品包名称" /></el-form-item>
-				<el-form-item label="产品包编号" required>
-					<el-input :model-value="draft.package_code" :disabled="codeLocked" maxlength="16"
-						placeholder="请输入 4～16 位英文字母或数字"
-						@input="draft.package_code = $event.replace(/[a-z]/g, c => c.toUpperCase())" />
+				<el-form-item label="产品包编码" required>
+					<el-input :model-value="draft.package_code" :disabled="!!draft._id" maxlength="32"
+						:placeholder="codePlaceholder" @input="draft.package_code = uppercaseCode($event)" />
 				</el-form-item>
 				<el-form-item label="备注">
 					<el-input v-model="draft.remark" type="textarea" :rows="2" maxlength="500" placeholder="请输入备注" />
@@ -88,6 +87,7 @@
 </template>
 
 <script setup>
+import { codePlaceholder, codePattern, codeHint, uppercaseCode } from '../../../common/business-code.js';
 import { showOperationError } from '../../../common/operation-error.js';
 import RecycleTools from '../../../components/ucs-admin-recycle-bin/RecycleTools.vue';
 import { computed, onMounted, reactive, ref } from 'vue';
@@ -107,7 +107,6 @@ const deletingId = ref('');
 const loadingAuthorization = ref(false), authorizationLoaded = ref(false);
 let authorizationRequest = 0;
 const editingPermissions = ref(false);
-const codeLocked = ref(false);
 const draft = reactive({ _id: '', package_code: '', name: '', remark: '' });
 const treeVersion = ref(0);
 const checkedKeys = ref(new Set());
@@ -138,7 +137,6 @@ const message = e => e?.errMsg || e?.message || '操作失败，请重试';
 async function open(row, permissionsOnly = false) {
 	const id = ++authorizationRequest;
 	editingPermissions.value = permissionsOnly;
-	codeLocked.value = !!row?.package_code;
 	Object.assign(draft, {
 		package_code: row?.package_code || '',
 		_id: row?._id || '', name: row?.name || '', remark: row?.remark || ''
@@ -173,8 +171,8 @@ async function save() {
 	try {
 		const { _id, name, remark } = draft;
 		let fields = { _id, name, remark };
-		if (!editingPermissions.value && !codeLocked.value) {
-			if (!/^[A-Z0-9]{4,16}$/.test(draft.package_code)) throw new Error('产品包编号须为 4～16 位英文字母或数字');
+		if (!editingPermissions.value && !draft._id) {
+			if (!codePattern.test(draft.package_code)) throw new Error(codeHint);
 			fields.package_code = draft.package_code;
 		}
 		if (editingPermissions.value) {

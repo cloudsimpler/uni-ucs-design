@@ -25,23 +25,20 @@ async function registerRootWithApp(db, user, clientInfo, applicationName, applic
   try {
     // The user collection's primary key prevents concurrent first registrations.
     const result = await transaction.collection('uni-id-users').add({
-      ...user, _id: initialRootId, tenant_id: PLATFORM_TENANT_ID, account_type: 0
+      ...user, is_deleted: false, _id: initialRootId, tenant_id: PLATFORM_TENANT_ID, account_type: 0
     })
     const audit = createFields({ uid: result.id, name: actorName(user) })
     if (!await readDoc(transaction, TENANTS, PLATFORM_TENANT_ID))
-      await transaction.collection(TENANTS).add({ ...platformTenant, ...audit })
+      await transaction.collection(TENANTS).add({ ...platformTenant, is_deleted: false, ...audit })
     const apps = transaction.collection('ucsdb-app-list')
     if (!data.length) {
       await apps.add({
-        appid,
+        appid, is_deleted: false,
         name,
         app_type: applicationType,
         tenant_id: PLATFORM_TENANT_ID,
         ...audit
       })
-    } else {
-      const existing = await readDoc(transaction, 'ucsdb-app-list', data[0]._id)
-      if (existing && !existing.tenant_id) await apps.doc(existing._id).update({ tenant_id: PLATFORM_TENANT_ID })
     }
     await transaction.commit()
     return result

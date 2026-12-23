@@ -2,6 +2,7 @@
 	"bsonType": "object",
 	"description": "用户表",
 	"required": [
+		"tenant_id",
 		"account_type"
 	],
 	"permission": {
@@ -520,6 +521,7 @@
 			}
 		},
 		"tenant_id": {
+			"minLength": 1,
 			"bsonType": "string",
 			"description": "所属租户 ID，引用租户表的 _id"
 		},

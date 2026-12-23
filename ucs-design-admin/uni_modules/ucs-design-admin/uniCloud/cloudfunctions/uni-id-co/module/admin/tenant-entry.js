@@ -4,8 +4,8 @@ const { fail, first, readDoc, readByIds, tenantPackageIds, tenantExpiry, assertT
 async function findEntryTenant(db, tenantNo) {
   if (typeof tenantNo !== 'string' || !/^\d{5}$/.test(tenantNo)) fail('请输入租户号', 'TENANT_INVALID')
   if (tenantNo === PLATFORM_TENANT_ID) return platformTenant
-  const tenant = first(await db.collection(TENANTS).where({ tenant_no: tenantNo }).limit(1).get())
-  if (!tenant?.is_deleted && tenant?.type === 'enterprise') return tenant
+  const tenant = first(await db.collection(TENANTS).where({ tenant_no: tenantNo, is_deleted: false }).limit(1).get())
+  if (tenant?.type === 'enterprise') return tenant
 }
 
 function tenantBrand(tenant, defaults = {}) {

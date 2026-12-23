@@ -36,7 +36,7 @@ const directLoginAppMethods = new Set([
 const globalMenuMethods = new Set(['listMenus', 'createMenu', 'updateMenu', 'deleteMenu',
   'listPermissions', 'savePermission', 'deletePermission', 'initializeMenuPermissions', ...dictionaryManagementMethods])
 const platformOnlyMethods = new Set([
-  'installAssetManagement', 'installDepartmentManagement', ...dictionaryManagementMethods,
+  ...dictionaryManagementMethods,
   'createMenu', 'updateMenu', 'deleteMenu', 'savePermission', 'deletePermission', 'initializeMenuPermissions',
   'authorizeAppLogin', 'removeAuthorizedApp', 'setAuthorizedApp'
 ])

@@ -35,13 +35,13 @@ async function preBind ({
 } = {}) {
   const { data } = await userCollection.doc(uid).get()
   const owner = Array.isArray(data) ? data[0] : data
-  if (!owner) throw { errCode: ERROR.ACCOUNT_NOT_EXISTS }
+  if (!owner?.tenant_id) throw { errCode: ERROR.ACCOUNT_NOT_EXISTS }
   const {
     userMatched
   } = await findUser({
     userQuery: bindAccount,
     uniqueAccountType: accountTypeOf(owner),
-    tenantId: owner.tenant_id || '00000'
+    tenantId: owner.tenant_id
   })
   if (userMatched.some(user => user._id !== uid)) {
     await this.middleware.uniIdLog({

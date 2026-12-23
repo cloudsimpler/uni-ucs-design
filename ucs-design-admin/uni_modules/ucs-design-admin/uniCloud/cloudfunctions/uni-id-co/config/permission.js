@@ -2,13 +2,11 @@
 module.exports = {
   enterUserManagement: { auth: true },
   exitUserManagement: { auth: true },
-  installDepartmentManagement: { auth: true },
   listDepartments: { auth: true },
   searchDepartmentManagers: { auth: true },
   saveDepartment: { auth: true },
   listDeletedRecords: { auth: true }, restoreRecord: { auth: true }, deleteTenant: { auth: true },
   deleteDepartment: { auth: true },
-  installDictionaryManagement: { auth: true },
   listDictionaryTypes: { auth: true },
   listDictionaryItems: { auth: true },
   saveDictionaryType: { auth: true },
@@ -17,7 +15,6 @@ module.exports = {
   deleteDictionaryType: { auth: true },
   getDictionaryOptions: { auth: true },
 
-  installAssetManagement: { auth: true },
   listAssets: { auth: true },
   listAssetReferences: { auth: true },
   listAssetGroups: { auth: true },
