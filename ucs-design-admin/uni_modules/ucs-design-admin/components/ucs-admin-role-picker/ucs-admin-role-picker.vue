@@ -15,7 +15,7 @@
 		<el-table
 			:data="rows"
 			row-key="role_id"
-			:height="PICKER_TABLE_HEIGHT"
+			height="100%"
 			:row-class-name="({ row }) => (locked(row) ? 'is-locked' : draft.has(row.role_id) ? 'is-picked' : '')"
 			@row-click="toggle"
 		>
@@ -40,7 +40,6 @@
 
 <script setup>
 import { PAGE_SIZE } from '../../common/pagination.js';
-import { PICKER_TABLE_HEIGHT } from '../../common/picker.js';
 import { computed, ref } from 'vue';
 import { ElCheckbox, ElTable, ElTableColumn, ElEmpty } from 'element-plus';
 import 'element-plus/es/components/empty/style/css.mjs';

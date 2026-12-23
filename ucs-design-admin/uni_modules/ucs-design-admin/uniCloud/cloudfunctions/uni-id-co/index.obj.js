@@ -159,7 +159,7 @@ module.exports = {
   adminCompleteAccountLogin: require('./lib/utils/account-selection').completeAccountLogin,
   adminBeginAccountRecovery: require('./lib/utils/contact-auth').beginAdminAccountRecovery,
   adminCompleteAccountRecovery: require('./lib/utils/account-selection').completeAccountRecovery,
-  deleteUser: require('./module/admin/delete-user'),
+  ...require('./module/admin/recycle-methods'),
   completeAccountLogin: require('./lib/utils/account-selection').completeAccountLogin,
   beginAccountRecovery: require('./lib/utils/contact-auth').beginAccountRecovery,
   completeAccountRecovery: require('./lib/utils/account-selection').completeAccountRecovery,

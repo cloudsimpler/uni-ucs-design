@@ -3,4 +3,6 @@
 	--admin-action-gap: 6px;
 	--admin-search-width: 240px;
 	--admin-dialog-inset: 24px;
+	--admin-dialog-form-max-height: min(85dvh, 900px);
+	--admin-dialog-table-height: min(70dvh, 720px);
 }

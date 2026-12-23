@@ -20,14 +20,6 @@
 				</el-form-item>
 				<el-form-item>
 					<el-button type="primary" :loading="loading" native-type="submit">查询</el-button>
-					<el-button
-						@click="
-							keyword = '';
-							search();
-						"
-					>
-						重置
-					</el-button>
 				</el-form-item>
 			</el-form>
 		</template>

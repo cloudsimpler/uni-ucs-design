@@ -1,0 +1,15 @@
+[
+  {
+    "IndexName": "package_no",
+    "MgoKeySchema": {
+      "MgoIndexKeys": [
+        {
+          "Name": "package_no",
+          "Direction": "1",
+          "Type": "varchar"
+        }
+      ],
+      "MgoIsUnique": true
+    }
+  }
+]

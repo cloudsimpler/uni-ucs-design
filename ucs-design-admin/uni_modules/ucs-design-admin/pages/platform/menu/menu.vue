@@ -4,7 +4,7 @@
 			<el-form inline class="menu-search" @submit.prevent="search">
 				<el-form-item>
 					<el-input
-						v-model="filters.keyword"
+						v-model="keyword"
 						:prefix-icon="Search"
 						aria-label="菜单名称或菜单标识"
 						placeholder="菜单名称或菜单标识"
@@ -14,15 +14,7 @@
 					/>
 				</el-form-item>
 				<el-form-item>
-					<el-select v-model="filters.enable" :empty-values="[null, undefined]" placeholder="全部状态" @change="search">
-						<el-option label="全部状态" value="" />
-						<el-option label="启用" :value="true" />
-						<el-option label="停用" :value="false" />
-					</el-select>
-				</el-form-item>
-				<el-form-item>
 					<el-button type="primary" native-type="submit" :loading="loading">查询</el-button>
-					<el-button @click="reset">重置</el-button>
 				</el-form-item>
 			</el-form>
 		</template>
@@ -403,10 +395,10 @@ const rows = ref([]),
 	loading = ref(false),
 	error = ref('');
 const auth = reactive({ create: false, update: false, delete: false, managePermissions: false });
-const filters = reactive({ keyword: '', enable: '' }),
-	applied = reactive({ keyword: '', enable: '' });
+const keyword = ref('');
+const appliedKeyword = ref('');
 const tableKey = ref(0);
-const isSearching = computed(() => Boolean(applied.keyword.trim()) || applied.enable !== '');
+const isSearching = computed(() => Boolean(appliedKeyword.value));
 const editorLoading = ref(false), editorReady = ref(false);
 const editorVisible = ref(false),
 	editing = ref(false),
@@ -500,7 +492,7 @@ async function uploadAppIcon({ file, onProgress }) {
 	}
 }
 const tree = computed(() => menuTree(rows.value));
-const rootRows = computed(() => filterTree(tree.value, applied.keyword, applied.enable));
+const rootRows = computed(() => filterTree(tree.value, appliedKeyword.value));
 const hasInvalidType = computed(() =>
 	rows.value.some((row) => !MENU_TYPE_OPTIONS.some((item) => item.value === row.menu_type))
 );
@@ -596,12 +588,8 @@ async function load() {
 	}
 }
 function search() {
-	Object.assign(applied, filters);
+	appliedKeyword.value = keyword.value.trim();
 	tableKey.value++;
-}
-function reset() {
-	Object.assign(filters, { keyword: '', enable: '' });
-	search();
 }
 async function openEditor(row, parent = '') {
 	const session = ++editorSession;
@@ -818,9 +806,6 @@ onBeforeUnmount(() => {
 }
 .menu-search :deep(.el-input) {
 	width: 230px;
-}
-.menu-search :deep(.el-select) {
-	width: 130px;
 }
 .menu-content {
 	display: flex;

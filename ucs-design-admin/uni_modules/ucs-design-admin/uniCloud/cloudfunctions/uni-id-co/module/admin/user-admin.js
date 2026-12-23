@@ -35,7 +35,7 @@ const equalSet = (a = [], b = []) => JSON.stringify([...a].sort()) === JSON.stri
 // 未限制应用与禁止全部应用（空数组）含义不同。
 const equalApps = (a, b) => (Array.isArray(a) && Array.isArray(b) ? equalSet(a, b) : a === b)
 const allowsApp = (apps, appId) => apps == null || (Array.isArray(apps) && (apps.includes('*') || apps.includes(appId)))
-const { actorName, updateFields } = require('ucs-admin-common').recordMetadata
+const { actorName, updateFields, deleteFields, restoreFields } = require('ucs-admin-common').recordMetadata
 
 const fields = Object.fromEntries(
   [
@@ -69,7 +69,8 @@ function createUserAdmin({ db, uid, appId, accountType = ACCOUNT_TYPE.SYSTEM }) 
   const users = db.collection('uni-id-users')
   const getUser = async (id) => {
     const { data } = await users.doc(id).get()
-    return Array.isArray(data) ? data[0] : data
+    const row = Array.isArray(data) ? data[0] : data
+    return row?.is_deleted ? null : row
   }
   const all = async (name, where = {}, projection) => {
     const result = []
@@ -87,7 +88,7 @@ function createUserAdmin({ db, uid, appId, accountType = ACCOUNT_TYPE.SYSTEM }) 
     if (!uid) fail('请先登录', 'USER_ADMIN_UNAUTHORIZED')
     const scope = db.tenantActor
     const user = scope?.user || await getUser(uid)
-    if (!user || !hasManagementIdentity(user) || (user.status || 0) !== 0 || !allowsApp(user.dcloud_appid, appId))
+    if (!user || user.is_deleted || !hasManagementIdentity(user) || (user.status || 0) !== 0 || !allowsApp(user.dcloud_appid, appId))
       fail('当前账号已停用或无权登录此应用', 'USER_ADMIN_FORBIDDEN')
     const tenantId = scope?.tenantId ?? user.tenant_id ?? PLATFORM_TENANT_ID
     const isPlatform = tenantId === PLATFORM_TENANT_ID
@@ -101,10 +102,12 @@ function createUserAdmin({ db, uid, appId, accountType = ACCOUNT_TYPE.SYSTEM }) 
       create: isAdmin || permissions.includes(`CREATE_${suffix}`),
       update: isAdmin || permissions.includes(`UPDATE_${suffix}`),
       delete: isAdmin || permissions.includes(`DELETE_${suffix}`),
+      recycle: isAdmin || permissions.includes('READ_' + suffix + '_RECYCLE'),
+      restore: isAdmin || permissions.includes('RESTORE_' + suffix),
       readLogs: isAdmin || permissions.includes(customer ? 'READ_CUSTOMER_LOG' : 'READ_UNI_ID_USERS') }
     auth.resetPassword = !customer && auth.update
     if (customer) {
-      auth.create = auth.delete = false
+      auth.create = false
       auth.status = isAdmin || permissions.includes('UPDATE_CUSTOMER_STATUS')
     }
     auth.delegate = !customer && Boolean(canEnter(scope))
@@ -127,7 +130,7 @@ function createUserAdmin({ db, uid, appId, accountType = ACCOUNT_TYPE.SYSTEM }) 
     if ((old?.role?.includes('admin') || Array.isArray(params.role) && params.role.includes('admin')) && !auth.canManageAdmin)
       fail('没有维护管理员账号或授予管理员角色的权限', 'USER_ADMIN_FORBIDDEN')
     if (params.uid && params.password !== undefined && !auth.resetPassword) fail('没有重置密码权限', 'USER_ADMIN_FORBIDDEN')
-    if (params.uid && !old) fail('用户不存在或已被删除', 'USER_ADMIN_NOT_FOUND')
+    if (params.uid && (!old || old.is_deleted)) fail('用户不存在或已被删除', 'USER_ADMIN_NOT_FOUND')
     assertAccountType(old)
     if (old) assertRootChange(old, { role: params.role, status: params.status, dcloud_appid: params.authorizedApp, mobile: params.mobile, email: params.email })
     if (params.status !== undefined) {
@@ -199,33 +202,46 @@ function createUserAdmin({ db, uid, appId, accountType = ACCOUNT_TYPE.SYSTEM }) 
     (params.role !== undefined && !equalSet(params.role, old.role)) ||
     (params.authorizedApp !== undefined && !equalApps(params.authorizedApp, old.dcloud_appid))
 
+  async function recycle({ uid: targetId } = {}, restore = false) {
+    if (typeof targetId !== 'string' || !targetId || targetId.length > 100) fail('用户 ID 不正确')
+    const auth = await authorize(restore ? 'restore' : 'delete')
+    if (targetId === uid) fail('不能删除当前登录的账号', 'USER_ADMIN_FORBIDDEN')
+    if (!restore && !customer && (await all('ucsdb-department', { manager_uid: targetId })).length)
+      fail('该用户是部门负责人，请先更换负责人')
+    const transaction = await db.startTransaction()
+    try {
+      const target = transaction.collection('uni-id-users').doc(targetId)
+      const { data } = await target.get()
+      const user = Array.isArray(data) ? data[0] : data
+      if (!user || user.is_deleted !== restore) fail('账号不存在或状态已变更', 'USER_ADMIN_NOT_FOUND')
+      assertAccountType(user)
+      if (user.is_root) fail('初始超级管理员不可删除', 'USER_ADMIN_FORBIDDEN')
+      if (restore && !customer) {
+        const roles = (user.role || []).filter(id => !auth.isPlatform || id !== 'admin')
+        if (user.role?.includes('admin') && !auth.canManageAdmin) fail('没有恢复管理员的权限', 'USER_ADMIN_FORBIDDEN')
+        if (roles.length && (await all('uni-id-roles', { role_id: cmd.in(roles) })).length !== roles.length)
+          fail('原角色已失效，无法恢复')
+        if (user.department_id && !(await all('ucsdb-department', { _id: user.department_id })).length)
+          fail('原部门已失效，无法恢复')
+      }
+      await target.update({
+        ...(restore ? restoreFields(db) : deleteFields(auth)),
+        token: [], valid_token_date: Date.now()
+      })
+      await transaction.commit()
+      return { errCode: 0, deleted: !restore }
+    } catch (error) {
+      await transaction.rollback().catch(() => {})
+      throw error
+    }
+  }
   return {
     authorize,
     getUser,
     validateChange,
     sessionChanged,
-    async removeAccount({ uid: targetId } = {}) {
-      if (typeof targetId !== 'string' || !targetId || targetId.length > 100) fail('用户 ID 不正确')
-      const auth = await authorize('delete')
-      if (targetId === uid) fail('不能删除当前登录的账号', 'USER_ADMIN_FORBIDDEN')
-      if (accountType === 0 && (await all('ucsdb-department', { manager_uid: targetId })).length) fail('该用户是部门负责人，请先更换负责人')
-      const transaction = await db.startTransaction()
-      try {
-        const target = transaction.collection('uni-id-users').doc(targetId)
-        const { data } = await target.get()
-        const user = Array.isArray(data) ? data[0] : data
-        if (!user) fail('账号不存在或已被删除', 'USER_ADMIN_NOT_FOUND')
-        assertAccountType(user)
-        if (user.is_root) fail('初始超级管理员不可删除', 'USER_ADMIN_FORBIDDEN')
-        const result = await target.remove()
-        if (!result.deleted) fail('账号不存在或已被删除', 'USER_ADMIN_NOT_FOUND')
-        await transaction.commit()
-        return { errCode: 0, deleted: true }
-      } catch (error) {
-        await transaction.rollback().catch(() => {})
-        throw error
-      }
-    },
+    removeAccount: params => recycle(params),
+    restoreAccount: params => recycle(params, true),
     async detail({ uid: targetId, view, current = 1, size = 20 } = {}) {
       const auth = await authorize()
       if (typeof targetId !== 'string' || !targetId || targetId.length > 100) fail('用户 ID 不正确')
@@ -273,15 +289,15 @@ function createUserAdmin({ db, uid, appId, accountType = ACCOUNT_TYPE.SYSTEM }) 
       })
       return { errCode: 0, data, auth, ...await readLogs() }
     },
-    async list({ current = 1, size = 20, keyword = '', status = '', role = '', department_id = '' } = {}) {
-      const auth = await authorize()
+    async list({ current = 1, size = 20, keyword = '', status = '', role = '', department_id = '' } = {}, deleted = false) {
+      const auth = await authorize(deleted ? 'recycle' : false)
       validatePagination(current, size)
       if (typeof keyword !== 'string' || keyword.length > 80 || typeof role !== 'string' || role.length > 100)
         fail('筛选条件不正确')
-      const filters = [{ account_type: accountType }]
+      const filters = [{ account_type: accountType, is_deleted: deleted }]
       if (keyword.trim()) {
         const regex = new RegExp(keyword.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i')
-        filters.push(customer ? { mobile: regex } : cmd.or([
+        filters.push(customer && !deleted ? { mobile: regex } : cmd.or([
           { username: new RegExp(regex.source) }, { nickname: regex }, { mobile: regex }
         ]))
       }
@@ -303,8 +319,8 @@ function createUserAdmin({ db, uid, appId, accountType = ACCOUNT_TYPE.SYSTEM }) 
       const page = Math.min(current, Math.max(1, Math.ceil(count / size)))
       const { data } = await users
         .where(where)
-        .field(fields)
-        .orderBy('register_date', 'desc')
+        .field(deleted ? { _id: true, username: true, nickname: true, mobile: true, department_id: true, register_date: true, delete_name: true, delete_date: true } : fields)
+        .orderBy(deleted ? 'delete_date' : 'register_date', 'desc')
         .orderBy('_id', 'asc')
         .skip((page - 1) * size)
         .limit(size)

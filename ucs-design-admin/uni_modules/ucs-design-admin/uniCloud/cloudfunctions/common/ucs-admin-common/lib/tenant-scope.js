@@ -23,7 +23,7 @@ function tenantWhere(db, tenantId) {
 async function platformActor(db, uid, appId, user) {
   user ??= await readDoc(db, 'uni-id-users', uid)
   const apps = user?.dcloud_appid
-  if (!user || !hasManagementIdentity(user) || (user.status || 0) !== 0 ||
+  if (!user || user.is_deleted || !hasManagementIdentity(user) || (user.status || 0) !== 0 ||
     (apps != null && (!Array.isArray(apps) || (!apps.includes('*') && !apps.includes(appId)))))
     fail('当前账号已停用或无权登录此应用')
   const tenantId = ownerOf(user)

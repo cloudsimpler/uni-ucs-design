@@ -15,7 +15,7 @@ function signDelegationToken(context, { uid, scope, expiresAt }) {
   if (!Number.isSafeInteger(exp) || exp <= now)
     fail('登录会话已失效，请重新登录', 'uni-id-token-expired')
 
-  const payload = Buffer.from(JSON.stringify({ uid, exp, ucsDelegation: scope })).toString('base64url')
+  const payload = Buffer.from(JSON.stringify({ uid, iat: now, exp, ucsDelegation: scope })).toString('base64url')
   const message = `${format}.${payload}`
   return { token: `${message}.${signature(context, message)}`, tokenExpired: exp * 1000 }
 }

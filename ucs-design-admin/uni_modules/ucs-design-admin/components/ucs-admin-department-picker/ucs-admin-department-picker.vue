@@ -19,7 +19,7 @@
 			:data="tree"
 			row-key="_id"
 			default-expand-all
-			:height="PICKER_TABLE_HEIGHT"
+			height="100%"
 			:row-class-name="rowClass"
 			@row-click="select"
 		>
@@ -42,7 +42,6 @@
 </template>
 
 <script setup>
-import { PICKER_TABLE_HEIGHT } from '../../common/picker.js';
 import { computed, ref } from 'vue';
 import { ElRadio, ElTable, ElTableColumn, ElTag, ElEmpty } from 'element-plus';
 import 'element-plus/es/components/empty/style/css.mjs';

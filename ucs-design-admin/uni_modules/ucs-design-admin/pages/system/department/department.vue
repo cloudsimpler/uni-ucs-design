@@ -6,14 +6,7 @@
 					<el-input v-model="keyword" :prefix-icon="Search" placeholder="部门名称或编码" clearable @clear="search" />
 				</el-form-item>
 				<el-form-item>
-					<el-select v-model="status" placeholder="全部状态" clearable>
-						<el-option label="启用" value="enabled" />
-						<el-option label="停用" value="disabled" />
-					</el-select>
-				</el-form-item>
-				<el-form-item>
 					<el-button type="primary" native-type="submit" :loading="loading">查询</el-button>
-					<el-button @click="reset">重置</el-button>
 				</el-form-item>
 			</el-form>
 		</template>
@@ -214,8 +207,7 @@ const rows = ref([]),
 	loading = ref(true),
 	error = ref(''),
 	keyword = ref(''),
-	status = ref(''),
-	applied = reactive({ keyword: '', status: '' });
+	appliedKeyword = ref('');
 const auth = reactive({ create: false, update: false, delete: false }),
 	visible = ref(false),
 	saving = ref(false),
@@ -259,9 +251,8 @@ const filteredTree = computed(() => {
 		nodes.flatMap((node) => {
 			const children = filter(node.children),
 				match =
-					(!applied.keyword ||
-						[node.name, node.code || ''].some((text) => text.toLowerCase().includes(applied.keyword))) &&
-					(!applied.status || node.effective_enabled === (applied.status === 'enabled'));
+					!appliedKeyword.value ||
+						[node.name, node.code || ''].some((text) => text.toLowerCase().includes(appliedKeyword.value));
 			return match || children.length ? [{ ...node, children }] : [];
 		});
 	return filter(tree(rows.value));
@@ -308,14 +299,8 @@ async function load() {
 	}
 }
 function search() {
-	applied.keyword = keyword.value.trim().toLowerCase();
-	applied.status = status.value || '';
+	appliedKeyword.value = keyword.value.trim().toLowerCase();
 	load();
-}
-function reset() {
-	keyword.value = '';
-	status.value = '';
-	search();
 }
 function edit(row, parent = '') {
 	Object.assign(form, {
@@ -403,9 +388,6 @@ onBeforeUnmount(() => {
 
 .department-search :deep(.el-input) {
 	width: var(--admin-search-width);
-}
-.department-search :deep(.el-select) {
-	width: 140px;
 }
 .department-content {
 	flex: 1;

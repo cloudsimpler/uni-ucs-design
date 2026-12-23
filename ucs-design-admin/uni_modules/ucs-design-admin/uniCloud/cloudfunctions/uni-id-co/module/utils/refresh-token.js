@@ -1,4 +1,4 @@
-const { checkLoginToken } = require('ucs-admin-common').loginToken
+const { checkLoginToken, revoked } = require('ucs-admin-common').loginToken
 const { TENANTS, PLATFORM_TENANT_ID } = require('ucs-admin-common').platformTenant
 const { ownerOf, readDoc, assertTenantUnexpired } = require('ucs-admin-common').tenantScope
 
@@ -12,7 +12,7 @@ module.exports = async function () {
   if (payload.ucsAdmin) this.issueAdminScope = true
   const { data } = await uniCloud.database().collection('uni-id-users').doc(payload.uid).get()
   const user = Array.isArray(data) ? data[0] : data
-  if (!user) throw { errCode: 'ACCOUNT_NOT_AVAILABLE', errMsg: '账号不存在' }
+  if (revoked(user, payload)) throw { errCode: 'ACCOUNT_NOT_AVAILABLE', errMsg: '账号不存在' }
   if (!this.issueAdminScope && ownerOf(user) !== PLATFORM_TENANT_ID) {
     const tenant = await readDoc(uniCloud.database(), TENANTS, ownerOf(user))
     assertTenantUnexpired(tenant)

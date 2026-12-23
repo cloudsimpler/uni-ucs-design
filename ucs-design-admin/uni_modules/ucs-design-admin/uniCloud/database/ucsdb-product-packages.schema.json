@@ -2,6 +2,7 @@
   "bsonType": "object",
   "description": "租户产品包",
   "required": [
+    "package_no",
     "name",
     "menu_ids"
   ],
@@ -15,8 +16,13 @@
     "_id": {
       "description": "文档 ID"
     },
+    "package_no": {
+      "description": "产品包编号",
+      "bsonType": "string",
+      "pattern": "^[A-Z0-9]{4,16}$"
+    },
     "name": {
-      "description": "租户产品包名称",
+      "description": "产品包名称",
       "bsonType": "string"
     },
     "remark": {

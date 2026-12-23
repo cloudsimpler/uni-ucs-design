@@ -73,7 +73,7 @@ function memoryDatabase() {
           const id = value._id || 'id-' + ++sequence
           if (table.has(id) || (name === 'ucsdb-tenants' && [...table.values()].some(row => row.tenant_no === value.tenant_no)))
             throw new Error('duplicate')
-          table.set(id, structuredClone({ ...value, _id: id }))
+          table.set(id, structuredClone({ ...(name === 'uni-id-users' ? { is_deleted: false } : {}), ...value, _id: id }))
           return { id }
         },
         async update(patch) {
@@ -423,7 +423,7 @@ test('系统用户操作按令牌授权，旧角色授权不拦截操作', async
   await assert.rejects(adminWith(['UPDATE_UNI_ID_USERS']).removeAccount({ uid: 'tenant-admin' }), { errCode: 'USER_ADMIN_FORBIDDEN' })
   await assert.rejects(admin.removeAccount({ uid: 'community-user' }), { errCode: 'USER_ADMIN_FORBIDDEN' })
   assert.equal((await admin.removeAccount({ uid: 'tenant-admin' })).deleted, true)
-  assert.equal((await db.collection('uni-id-users').doc('tenant-admin').get()).data.length, 0)
+  assert.equal((await db.collection('uni-id-users').doc('tenant-admin').get()).data[0].is_deleted, true)
   assert.equal((await db.collection('uni-id-users').doc('community-user').get()).data[0].account_type, 1)
   const platformOperator = createUserAdmin({
     db: scopedDatabase(db, { tenantId: '00000', user: employee, isAdmin: false, permissions: ['DELETE_UNI_ID_USERS'] }),
@@ -437,6 +437,41 @@ test('系统用户操作按令牌授权，旧角色授权不拦截操作', async
   await assert.rejects(delegatedAdmin.removeAccount({ uid: 'initial-admin' }), { errMsg: '初始超级管理员不可删除' })
   assert.ok((await db.collection('uni-id-users').doc('initial-admin').get()).data.length)
   assert.equal((await admin.removeAccount({ uid: 'target' })).deleted, true)
+  await assert.rejects(admin.list({}, true), { errCode: 'USER_ADMIN_FORBIDDEN' })
+  await assert.rejects(admin.restoreAccount({ uid: 'target' }), { errCode: 'USER_ADMIN_FORBIDDEN' })
+  const manager = type => createUserAdmin({
+    db: scopedDatabase(db, { tenantId: 'tenant-a', user: employee, name: '操作员', isAdmin: true }),
+    uid: 'operator', appId: 'test', accountType: type
+  })
+  const system = manager(0), community = manager(1)
+  await users.add({ ...employee, _id: 'archived', account_type: 1, nickname: '回收测试', status: 1,
+    password: 'hidden', token: ['old'], update_name: '原修改人' })
+  await community.removeAccount({ uid: 'archived' })
+  const bin = await community.list({ keyword: '回收', size: 1 }, true)
+  assert.equal(bin.pagination.count, 1)
+  assert.equal(bin.data[0].delete_name, '操作员')
+  assert.equal(bin.data[0].password, undefined)
+  assert.equal(await community.getUser('archived'), null)
+  assert.ok(!(await community.list()).data.some(row => row._id === 'archived'))
+  assert.ok(!(await system.list({}, true)).data.some(row => row._id === 'archived'))
+  await assert.rejects(system.restoreAccount({ uid: 'archived' }), { errCode: 'USER_ADMIN_FORBIDDEN' })
+  await assert.rejects(system.restoreAccount({ uid: 'foreign' }), { errCode: 'USER_ADMIN_NOT_FOUND' })
+  const { revoked } = require(path.join(root, '../common/ucs-admin-common/lib/login-token'))
+  const removed = (await users.doc('archived').get()).data[0]
+  await assert.rejects(community.validateChange({ uid: 'archived', status: 0 }, removed, { status: true }, { statusAction: true }), { errCode: 'USER_ADMIN_NOT_FOUND' })
+  assert.equal(removed.delete_id, 'operator')
+  assert.ok(removed.delete_date > 0)
+  assert.deepEqual(removed.token, [])
+  assert.ok(revoked(removed, { iat: Date.now() }))
+  await community.restoreAccount({ uid: 'archived' })
+  const restored = await community.getUser('archived')
+  assert.equal(restored.status, 1)
+  assert.equal(restored.update_name, '原修改人')
+  assert.equal(restored.is_deleted, false)
+  assert.ok(revoked(restored, { iat: 1 }))
+  for (const key of ['delete_id', 'delete_name', 'delete_date']) assert.equal(Object.hasOwn(restored, key), false)
+  await system.restoreAccount({ uid: 'target' })
+  assert.equal((await system.getUser('target')).is_deleted, false)
 })
 
 test('普通角色管理员可以维护含有旧授权的角色，新增授权限定在令牌范围内', async () => {
@@ -582,7 +617,7 @@ test('签名权限按租户隔离，新的签发读取最新的产品包', async
   await permissions.add({ menu_id: 'system_users', permission_id: 'READ_UNI_ID_USERS' })
   await permissions.add({ menu_id: 'system_users', permission_id: 'CREATE_UNI_ID_USERS' })
   const { id: pkg } = await run('saveProductPackage', 'root', {
-    name: '系统人员', remark: '  用于人员管理  ', menu_ids: ['system_users']
+    package_no: ' erp01 ', name: '系统人员', remark: '  用于人员管理  ', menu_ids: ['system_users']
   })
   const packageData = await run('listProductPackages', 'root')
   assert.equal(packageData.auth.delete, true)
@@ -592,6 +627,12 @@ test('签名权限按租户隔离，新的签发读取最新的产品包', async
   assert.deepEqual(packageAuthorization.menus.map(row => row.menu_id).sort(), ['system', 'system_users'])
   assert.equal(Object.hasOwn(packageAuthorization, 'permissions'), false)
   const savedPackage = packageData.data.find(row => row._id === pkg)
+  assert.equal(savedPackage.package_no, 'ERP01')
+  for (const package_no of [undefined, '123', 'A-01', 'A'.repeat(17), 'erp01']) {
+    await assert.rejects(run('saveProductPackage', 'root', { package_no, name: '重复或无效' }), { errCode: 'TENANT_INVALID' })
+  }
+  await assert.rejects(run('saveProductPackage', 'root', { _id: pkg, package_no: 'NEW1', name: '改号' }), { errCode: 'TENANT_INVALID' })
+  assert.deepEqual((await run('listProductPackages', 'root', { keyword: 'erp01' })).data.map(row => row._id), [pkg])
   assert.deepEqual(savedPackage.menu_ids, ['system_users'])
   assert.equal(Object.hasOwn(savedPackage, 'permission_ids'), false)
   await assert.rejects(run('saveProductPackage', 'root', { _id: pkg, menu_ids: ['system'] }), { errCode: 'TENANT_INVALID' })
@@ -621,6 +662,8 @@ test('签名权限按租户隔离，新的签发读取最新的产品包', async
   const packagePage = await run('listProductPackages', 'root', { keyword: '运营', size: 1 })
   assert.deepEqual(packagePage.data.map(row => row._id), [operationsPackage])
   assert.deepEqual(packagePage.pagination, { current: 1, size: 1, count: 1 })
+  await run('saveProductPackage', 'root', { _id: operationsPackage, package_no: 'OPS1' })
+  await assert.rejects(run('saveProductPackage', 'root', { _id: operationsPackage, package_no: 'OPS2' }), { errCode: 'TENANT_INVALID' })
   const byPackageId = await run('listProductPackages', 'root', { keyword: ' ' + pkg + ' ' })
   assert.deepEqual(byPackageId.data.map(row => row._id), [pkg])
   await assert.rejects(run('deleteProductPackage', 'operator', { _id: pkg }), { errCode: 'TENANT_ACCESS_FORBIDDEN' })
@@ -629,7 +672,7 @@ test('签名权限按租户隔离，新的签发读取最新的产品包', async
   const { id: a } = await run('createTenant', 'root', { tenant_no: '00001', name: '企业甲' })
   const { id: b } = await run('createTenant', 'root', { tenant_no: '00002', name: '企业乙' })
   const { id: addOn } = await run('saveProductPackage', 'root', {
-    name: '增值包', menu_ids: ['system_users']
+    package_no: '0001', name: '增值包', menu_ids: ['system_users']
   })
   const page = await run('listTenants', 'root', { tenant_no: '0000', name: '企业', current: 2, size: 1 })
   assert.deepEqual(page.pagination, { current: 2, size: 1, count: 2 })
@@ -666,9 +709,11 @@ test('签名权限按租户隔离，新的签发读取最新的产品包', async
   assert.equal(packageOptions.pagination.current, 2)
   assert.equal(packageOptions.data.length, 1)
   const filteredOptions = await run('getProductPackageOptions', 'root', { _id: a, keyword: '增值包' })
+  assert.equal(filteredOptions.data[0].package_no, '0001')
   assert.deepEqual(filteredOptions.data.map(item => item._id), [addOn])
   for (const _id of [a, b]) await run('addTenantPackages', 'root', { _id, product_package_ids: [pkg] })
   const addedPackages = await run('addTenantPackages', 'root', { _id: a, product_package_ids: [pkg, addOn, addOn] })
+  assert.deepEqual((await run('listTenantPackages', 'root', { _id: a })).data.map(row => row.package_no), ['ERP01', '0001'])
   assert.deepEqual(addedPackages.product_package_ids, [pkg, addOn])
   await assert.rejects(run('addTenantPackages', 'root', { _id: a, product_package_ids: [] }), { errCode: 'TENANT_INVALID' })
   await assert.rejects(run('removeTenantPackage', 'root', { _id: a }), { errCode: 'TENANT_INVALID' })
@@ -676,7 +721,7 @@ test('签名权限按租户隔离，新的签发读取最新的产品包', async
   assert.deepEqual(assigned.data[0].product_package_ids, [pkg, addOn])
   assert.deepEqual((await db.collection('ucsdb-tenants').doc(a).get()).data[0].product_package_ids, [pkg, addOn])
   await assert.rejects(run('deleteProductPackage', 'root', { _id: addOn }), { errCode: 'PRODUCT_PACKAGE_IN_USE' })
-  const { id: unusedPackage } = await run('saveProductPackage', 'root', { name: '待删除产品包' })
+  const { id: unusedPackage } = await run('saveProductPackage', 'root', { package_no: 'TEMP', name: '待删除产品包' })
   await run('deleteProductPackage', 'root', { _id: unusedPackage })
   assert.equal((await db.collection('ucsdb-product-packages').doc(unusedPackage).get()).data.length, 0)
   await assert.rejects(run('addTenantPackages', 'root', { _id: b, product_package_ids: [unusedPackage] }), { errCode: 'TENANT_INVALID' })
@@ -697,7 +742,7 @@ test('签名权限按租户隔离，新的签发读取最新的产品包', async
   const platform = await operator.uniIdCommon.issuer({ uid: 'operator', role: [], permission: [] })
   credentials.set('token-operator', { ...platform, exp: operator.platformTokenExpires / 1000 })
   const scope = () => authenticateAdmin(actor('operator'), session.delegationToken)
-  global.uniCloud.database = () => { throw new Error('普通鉴权不应读取数据库') }
+  global.uniCloud.database = () => ({ collection(name) { assert.equal(name, 'uni-id-users'); return db.collection(name) } })
   assert.equal((await scope()).tenantId, a)
   await assert.rejects(authenticateAdmin(actor('operator'), session.sessionId), { errCode: 'TENANT_SESSION_INVALID' })
   global.uniCloud.database = () => db
@@ -974,11 +1019,11 @@ test('签名权限按租户隔离，新的签发读取最新的产品包', async
   assert.equal(roleOptions.menus.some(row => row.menu_id === 'custom_ops_public'), false)
   await assert.rejects(rootAccess.saveRole({ role_id: 'builtin_test', role_name: '内置页面测试', menu_ids: ['custom_ops_public'] }),
     { errMsg: '所选页面不存在或不可分配，请刷新后重新选择' })
-  await assert.rejects(run('saveProductPackage', 'root', { name: '内置页面测试', menu_ids: ['custom_ops_public'] }),
+  await assert.rejects(run('saveProductPackage', 'root', { package_no: 'TEST01', name: '内置页面测试', menu_ids: ['custom_ops_public'] }),
     { errCode: 'TENANT_INVALID' })
   const tenantPage = menuEditorRows.find(row => row.menu_id === 'platform_tenants')
   await rootMenus.update({ _id: tenantPage._id, feature_scope: 'product' })
-  const changedPackage = await run('saveProductPackage', 'root', { name: '按页面归属选配', menu_ids: ['platform_tenants'] })
+  const changedPackage = await run('saveProductPackage', 'root', { package_no: 'TEST02', name: '按页面归属选配', menu_ids: ['platform_tenants'] })
   assert.equal(changedPackage.errCode, 0)
   await rootMenus.update({ _id: tenantPage._id, feature_scope: 'platform' })
   await assert.rejects(run('saveProductPackage', 'root', {
@@ -1284,7 +1329,7 @@ test('签名用户代管限制租户和权限，绑定操作者与父会话并�
   const database = global.uniCloud.database
   let active
   try {
-    global.uniCloud.database = () => assert.fail('有效的员工代管令牌无需查询权限')
+    global.uniCloud.database = () => ({ collection(name) { assert.equal(name, 'uni-id-users'); return database().collection(name) } })
     active = await resolveUserDelegation(operator, userDelegationToken)
   } finally {
     global.uniCloud.database = database

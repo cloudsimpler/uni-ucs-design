@@ -4,7 +4,11 @@
 			<el-button v-if="canCreate" type="primary" :disabled="saving || preparing" @click="openEditor()">
 				新增{{ accountLabel }}
 			</el-button>
-			<el-button :icon="Refresh" :loading="loading" :disabled="saving" :aria-label="'刷新' + accountLabel + '列表'" @click="refresh" />
+			<el-button-group>
+				<el-button v-if="auth?.recycle" :icon="Delete" title="回收站" aria-label="回收站"
+					:disabled="saving || preparing" @click="recycling = true" />
+				<el-button :icon="Refresh" title="刷新" :loading="loading" :disabled="saving" :aria-label="'刷新' + accountLabel + '列表'" @click="refresh" />
+			</el-button-group>
 		</template>
 		<template #header>
 			<el-form inline class="user-search" @submit.prevent="search">
@@ -33,7 +37,7 @@
                 <el-form-item v-if="!customer"><el-select v-model="filters.department_id" clearable placeholder="全部部门" @change="search"><el-option v-for="item in departmentOptions" :key="item._id" :value="item._id" :label="item.label" /></el-select></el-form-item>
 				<el-form-item>
 					<el-button type="primary" native-type="submit" :loading="loading">查询</el-button>
-					<el-button @click="resetFilters">重置</el-button>
+					<el-button v-if="!customer && (hasFilters(filters) || hasFilters(applied))" @click="resetFilters">重置</el-button>
 				</el-form-item>
 			</el-form>
 		</template>
@@ -162,7 +166,7 @@
 											{{ (row.status || 0) === 0 ? '禁用账号' : '恢复正常' }}
 										</el-dropdown-item>
 										<el-dropdown-item v-if="canRemoveRow(row)" command="delete" divided style="color: var(--el-color-danger)">
-											移除
+											删除
 										</el-dropdown-item>
 									</el-dropdown-menu>
 								</template>
@@ -173,6 +177,8 @@
 			</div>
 		</div>
 	</ucs-admin-layout>
+	<UserRecycleBin v-if="recycling" :customer="customer" :request="call" :departments="departmentOptions"
+		@closed="recycling = false" @restored="load()" />
 	<UserDetail
 		ref="detailRef"
 		v-model="detailVisible"
@@ -470,10 +476,11 @@ import { exitDelegation, importTenantAdmin, setDelegation } from '../../../commo
 import { getLoginRedirectUrl } from '../../../common/login-tenant.js';
 import { defaultMenuRoute } from '../../../common/navigation.js';
 import '../../../common/styles/dialog.css';
-import { ElAlert, ElAvatar, ElButton, ElCheckbox, ElCheckboxGroup, ElDialog, ElDropdown, ElDropdownItem, ElDropdownMenu, ElEmpty, ElForm, ElFormItem, ElIcon, ElImage, ElInput, ElOption, ElPagination, ElProgress, ElRadio, ElRadioButton, ElRadioGroup, ElSelect, ElTable, ElTableColumn, ElTag, ElUpload, vLoading } from 'element-plus';
+import { ElAlert, ElAvatar, ElButton, ElButtonGroup, ElCheckbox, ElCheckboxGroup, ElDialog, ElDropdown, ElDropdownItem, ElDropdownMenu, ElEmpty, ElForm, ElFormItem, ElIcon, ElImage, ElInput, ElOption, ElPagination, ElProgress, ElRadio, ElRadioButton, ElRadioGroup, ElSelect, ElTable, ElTableColumn, ElTag, ElUpload, vLoading } from 'element-plus';
 import 'element-plus/es/components/alert/style/css.mjs';
 import 'element-plus/es/components/avatar/style/css.mjs';
 import 'element-plus/es/components/button/style/css.mjs';
+import 'element-plus/es/components/button-group/style/css.mjs';
 import 'element-plus/es/components/checkbox/style/css.mjs';
 import 'element-plus/es/components/checkbox-group/style/css.mjs';
 import 'element-plus/es/components/dialog/style/css.mjs';
@@ -503,9 +510,10 @@ import 'element-plus/es/components/message-box/style/css.mjs';
 
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
-import { Plus, Refresh, Search, ArrowDown, Loading, Check, CopyDocument } from '@element-plus/icons-vue';
+import { Delete, Plus, Refresh, Search, ArrowDown, Loading, Check, CopyDocument } from '@element-plus/icons-vue';
 import dayjs from 'dayjs';
 import manifest from '@/manifest.json';
+import UserRecycleBin from './user-recycle-bin.vue';
 import UserDetail from './user-detail.vue';
 import { uploadAvatarImage, resolveUserAvatars } from '../../../common/avatar.js';
 import UcsAdminImageUpload from '../../../components/ucs-admin-image-upload/ucs-admin-image-upload.vue';
@@ -514,7 +522,8 @@ import store from '@/uni_modules/ucs-design-admin/common/store.js';
 const props = defineProps({ customer: Boolean });
 const accountLabel = computed(() => props.customer ? '社区用户' : '系统用户');
 const detailMethod = computed(() => props.customer ? 'getCustomerDetail' : 'getUserDetail');
-const customerMethods = { listUsers: 'listCustomers', getUserOptions: 'getCustomerOptions', updateUser: 'updateCustomer' };
+const customerMethods = { listUsers: 'listCustomers', getUserOptions: 'getCustomerOptions', updateUser: 'updateCustomer',
+	deleteUser: 'deleteCustomer', listDeletedUsers: 'listDeletedCustomers', restoreUser: 'restoreCustomer' };
 const api = importTenantAdmin();
 const statuses = [
 	{ label: '正常', type: 'success' },
@@ -540,7 +549,8 @@ const canChangeStatus = computed(() => props.customer ? auth.value?.status === t
 const canCreate = computed(() => !props.customer && auth.value?.create === true);
 const canResetPassword = computed(() => !props.customer && auth.value?.resetPassword === true);
 const canAssignRoles = computed(() => !props.customer && canWrite.value);
-const canDelete = computed(() => !props.customer && auth.value?.delete === true);
+const recycling = ref(false);
+const canDelete = computed(() => auth.value?.delete === true);
 const canRemoveRow = (row) => canDelete.value && !row.is_root && row._id !== auth.value?.uid;
 const canDelegate = computed(() => !props.customer && !store.delegation?.userDelegationToken && auth.value?.delegate === true);
 const canDelegateRow = (row) => canDelegate.value && (row.status || 0) === 0 &&
@@ -675,6 +685,7 @@ const search = () => {
 	Object.assign(applied, filters);
 	load(1);
 };
+const hasFilters = ({ keyword, role, department_id }) => Boolean(keyword.trim() || role || department_id);
 const resetFilters = () => {
 	Object.assign(filters, { keyword: '', status: '', role: '', department_id: '' });
 	search();
@@ -988,15 +999,15 @@ const onUserAction = async (command, row) => {
 		return;
 	if (command === 'delete') {
 		try {
-			await ElMessageBox.confirm(`确定移除${accountLabel.value}“${row.username || row.nickname || row._id}”吗？此操作会删除该账号。`, '移除' + accountLabel.value, {
-				type: 'warning', confirmButtonText: '移除', cancelButtonText: '取消', confirmButtonClass: 'el-button--danger'
+			await ElMessageBox.confirm(`确定删除${accountLabel.value}“${row.username || row.nickname || row._id}”吗？账号将移入回收站，现有登录会话将失效。`, '删除' + accountLabel.value, {
+				type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消', confirmButtonClass: 'el-button--danger'
 			});
 		} catch { return; }
 		saving.value = true;
 		try {
 			await call('deleteUser', { uid: row._id });
 			if (detailUid.value === row._id) detailVisible.value = false;
-			ElMessage.success(accountLabel.value + '已移除');
+			ElMessage.success(accountLabel.value + '已移入回收站');
 			await load();
 		} catch (e) { ElMessage.error(message(e)); }
 		finally { saving.value = false; }

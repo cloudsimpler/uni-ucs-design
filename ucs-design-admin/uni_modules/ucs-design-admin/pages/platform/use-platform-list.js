@@ -34,10 +34,5 @@ export function usePlatformList(request) {
 		return load({ current: 1 });
 	}
 
-	function reset() {
-		keyword.value = '';
-		return search();
-	}
-
-	return { rows, auth, keyword, loading, error, pagination, load, search, reset, changePage: load };
+	return { rows, auth, keyword, loading, error, pagination, load, search, changePage: load };
 }

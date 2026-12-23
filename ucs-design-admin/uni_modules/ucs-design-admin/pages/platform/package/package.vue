@@ -7,7 +7,6 @@
 				</el-form-item>
 				<el-form-item>
 					<el-button type="primary" native-type="submit" :loading="loading">查询</el-button>
-					<el-button @click="reset">重置</el-button>
 				</el-form-item>
 			</el-form>
 		</template>
@@ -21,7 +20,7 @@
 				<template #empty><el-empty :image-size="100" :description="error ? '产品包加载失败，请刷新重试' : '暂无符合条件的产品包'" /></template>
 				<el-table-column type="index" label="序号" width="64" align="center"
 					:index="(index) => (pagination.current - 1) * pagination.size + index + 1" />
-				<el-table-column prop="_id" label="产品包 ID" width="220" align="center" show-overflow-tooltip />
+				<el-table-column prop="package_no" label="产品包编号" width="190" align="center" show-overflow-tooltip />
 				<el-table-column prop="name" label="产品包名称" min-width="180" align="center" show-overflow-tooltip />
 				<el-table-column prop="remark" label="备注" min-width="260" align="center" show-overflow-tooltip>
 					<template #default="{ row }">{{ row.remark || '—' }}</template>
@@ -45,6 +44,11 @@
 		<el-form id="platform-package-form" label-position="top" :disabled="saving" @submit.prevent="save">
 			<template v-if="!editingPermissions">
 				<el-form-item label="产品包名称" required><el-input v-model.trim="draft.name" maxlength="80" placeholder="请输入产品包名称" /></el-form-item>
+				<el-form-item label="产品包编号" required>
+					<el-input :model-value="draft.package_no" :disabled="numberLocked" maxlength="16"
+						placeholder="请输入 4～16 位英文字母或数字"
+						@input="draft.package_no = $event.replace(/[a-z]/g, c => c.toUpperCase())" />
+				</el-form-item>
 				<el-form-item label="备注">
 					<el-input v-model="draft.remark" type="textarea" :rows="2" maxlength="500" placeholder="请输入备注" />
 				</el-form-item>
@@ -92,7 +96,7 @@ import '../platform-management.css';
 import { usePlatformList } from '../use-platform-list.js';
 
 const api = importTenantAdmin();
-const { rows, auth, keyword, pagination, loading, error, load, search, reset, changePage } = usePlatformList(params => api.listProductPackages(params));
+const { rows, auth, keyword, pagination, loading, error, load, search, changePage } = usePlatformList(params => api.listProductPackages(params));
 const menus = ref([]);
 const saving = ref(false), editor = ref(false);
 const deletingId = ref('');
@@ -100,7 +104,8 @@ const loadingAuthorization = ref(false), authorizationLoaded = ref(false);
 let authorizationRequest = 0;
 const editingPermissions = ref(false);
 const editorError = ref('');
-const draft = reactive({ _id: '', name: '', remark: '' });
+const numberLocked = ref(false);
+const draft = reactive({ _id: '', package_no: '', name: '', remark: '' });
 const treeVersion = ref(0);
 const checkedKeys = ref(new Set());
 const menuKey = id => 'menu:' + id;
@@ -130,7 +135,9 @@ const message = e => e?.errMsg || e?.message || '操作失败，请重试';
 async function open(row, permissionsOnly = false) {
 	const id = ++authorizationRequest;
 	editingPermissions.value = permissionsOnly;
+	numberLocked.value = !!row?.package_no;
 	Object.assign(draft, {
+		package_no: row?.package_no || '',
 		_id: row?._id || '', name: row?.name || '', remark: row?.remark || ''
 	});
 	editorError.value = '';
@@ -165,6 +172,10 @@ async function save() {
 	try {
 		const { _id, name, remark } = draft;
 		let fields = { _id, name, remark };
+		if (!editingPermissions.value && !numberLocked.value) {
+			if (!/^[A-Z0-9]{4,16}$/.test(draft.package_no)) throw new Error('产品包编号须为 4～16 位英文字母或数字');
+			fields.package_no = draft.package_no;
+		}
 		if (editingPermissions.value) {
 			const menu_ids = menus.value.filter(node => node.menu_type === MENU_TYPE.PAGE && checkedKeys.value.has(menuKey(node.menu_id)))
 				.map(node => node.menu_id);

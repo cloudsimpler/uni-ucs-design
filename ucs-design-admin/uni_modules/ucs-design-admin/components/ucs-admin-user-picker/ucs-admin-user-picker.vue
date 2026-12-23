@@ -19,7 +19,7 @@
 			:data="users"
 			v-loading="loading"
 			row-key="_id"
-			:height="PICKER_TABLE_HEIGHT"
+			height="100%"
 			:row-class-name="rowClass"
 			@row-click="selectUser"
 		>
@@ -77,7 +77,6 @@
 </template>
 <script setup>
 import { PAGE_SIZE } from '../../common/pagination.js';
-import { PICKER_TABLE_HEIGHT } from '../../common/picker.js';
 import { ref, computed, watch, onBeforeUnmount } from 'vue';
 import {
 	ElAlert,

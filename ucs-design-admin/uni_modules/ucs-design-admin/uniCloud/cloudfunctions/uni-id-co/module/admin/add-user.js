@@ -130,7 +130,7 @@ module.exports = async function (params = {}) {
     })
   }
 
-  userRecord = { ...normalizeIdentifiers(userRecord), account_type: accountType }
+  userRecord = { ...normalizeIdentifiers(userRecord), is_deleted: false, account_type: accountType }
   if (userRecord.mobile) userRecord.mobile_confirmed = 0
   delete userRecord.is_root
   const record = { ...userRecord, ...createFields(authorized, data.register_date) }

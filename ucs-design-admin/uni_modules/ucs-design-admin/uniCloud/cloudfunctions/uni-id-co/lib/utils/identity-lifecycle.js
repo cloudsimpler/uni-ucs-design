@@ -9,7 +9,7 @@ async function mutateIdentity(db, uid, mutate) {
     const collection = transaction.collection('uni-id-users')
     const result = await collection.doc(uid).get()
     const user = Array.isArray(result.data) ? result.data[0] : result.data
-    if (!user) fail('账号不存在')
+    if (!user || user.is_deleted) fail('账号不存在或已被删除')
     const patch = await mutate(user)
     assertRootChange(user, patch)
     if (Object.keys(patch).length) await collection.doc(uid).update(patch)

@@ -23,7 +23,7 @@ async function contactAuth(params = {}, key, purpose) {
     userQuery: contact, matchAllApps: true, tenantId: this.entryTenantId, accountTypes
   })
   if (userMatched.length > 1) throw { errCode: 'ACCOUNT_DATA_CONFLICT', errMsg: '联系方式对应多个账号，请联系管理员处理' }
-  const users = userMatched.filter(user => canEnter(this, user) && (user.status || 0) === 0)
+  const users = userMatched.filter(user => !user.is_deleted && canEnter(this, user) && (user.status || 0) === 0)
   if (!userMatched.length && purpose === 'login' && accountTypes.includes(1)) {
     // Only the client entry supports sign-up through a verified contact.
     return require('./register').postRegister.call(this, { user: { ...contact, [`${key}_confirmed`]: 1 }, inviteCode: params.inviteCode })

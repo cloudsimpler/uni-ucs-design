@@ -7,7 +7,6 @@
 				</el-form-item>
 				<el-form-item>
 					<el-button type="primary" native-type="submit" :loading="loading">查询</el-button>
-					<el-button @click="reset">重置</el-button>
 				</el-form-item>
 			</el-form>
 		</template>
@@ -308,10 +307,6 @@ async function load() {
 function search() {
 	appliedKeyword.value = keyword.value.trim().toLowerCase();
 	page.value = 1;
-}
-function reset() {
-	keyword.value = '';
-	search();
 }
 async function edit(row) {
 	const session = ++editorSession;

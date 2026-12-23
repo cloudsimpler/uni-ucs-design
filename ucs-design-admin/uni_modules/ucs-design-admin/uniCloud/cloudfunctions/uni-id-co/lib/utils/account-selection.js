@@ -45,7 +45,7 @@ async function consumeSelection(context, { selectionTicket, uid }, purpose) {
   const user = Array.isArray(result.data) ? result.data[0] : result.data
   if (!user || ownerOf(user) !== (context.entryTenantId || PLATFORM_TENANT_ID) ||
     (proof.tenant_id || PLATFORM_TENANT_ID) !== ownerOf(user) || !canEnter(context, user) ||
-    (user.status || 0) !== 0 || accountTypeOf(user) !== candidate.type || digest(user.password) !== candidate.password) fail()
+    user.is_deleted || (user.status || 0) !== 0 || accountTypeOf(user) !== candidate.type || digest(user.password) !== candidate.password) fail()
   for (const [key, value] of Object.entries(proof.contact)) {
     if (user[key] !== value || user[`${key}_confirmed`] !== 1) fail()
   }
@@ -64,7 +64,7 @@ async function completeAccountRecovery(params = {}) {
   const user = await consumeSelection(this, params, 'reset')
   const { passwordHash, version } = new PasswordUtils({ clientInfo: this.getUniversalClientInfo(), passwordSecret: this.config.passwordSecret })
     .generatePasswordHash({ password: params.password })
-  const guard = { _id: user._id }
+  const guard = { _id: user._id, is_deleted: false }
   for (const key of ['password', 'mobile', 'mobile_confirmed', 'email', 'email_confirmed', 'account_type', 'status']) {
     guard[key] = user[key] === undefined ? dbCmd.exists(false) : user[key]
   }

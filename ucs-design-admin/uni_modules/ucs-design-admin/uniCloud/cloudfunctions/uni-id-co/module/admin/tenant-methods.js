@@ -114,7 +114,7 @@ function searchPackages(db, params, fields) {
   const { keyword = '' } = params
   if (typeof keyword !== 'string' || keyword.trim().length > 80) invalid('搜索关键词最多输入 80 字')
   const id = keyword.trim()
-  const where = id ? db.command.or([{ _id: id }, { name: literal(id) }]) : {}
+  const where = id ? db.command.or([{ package_no: id.toUpperCase() }, { _id: id }, { name: literal(id) }]) : {}
   return searchPage(db, PACKAGES, where, 'name', params, fields)
 }
 
@@ -250,7 +250,7 @@ module.exports = {
     const tenant = await otherEnterprise(db, _id, this.adminScope.tenantId)
     const ids = tenantPackageIds(tenant)
     const rows = await readByIds(db, PACKAGES, '_id', ids)
-    const byId = new Map(rows.map(({ _id, name, remark }) => [_id, { _id, name, remark }]))
+    const byId = new Map(rows.map(({ _id, package_no, name, remark }) => [_id, { _id, package_no, name, remark }]))
     return { errCode: 0, data: ids.map(id => byId.get(id) || { _id: id, name: '已失效' }) }
   },
   async addTenantPackages({ _id, product_package_ids } = {}) {
@@ -297,7 +297,7 @@ module.exports = {
     const { db, actor } = await platform(this)
     required(actor, tenantRights.update)
     await otherEnterprise(db, _id, this.adminScope.tenantId)
-    const page = await searchPackages(db, { keyword, current, size }, { _id: true, name: true, remark: true })
+    const page = await searchPackages(db, { keyword, current, size }, { _id: true, package_no: true, name: true, remark: true })
     return { errCode: 0, ...page }
   },
   async getProductPackageAuthorization() {
@@ -307,7 +307,7 @@ module.exports = {
     const { productMenus } = classifyPages(menuRows)
     return { errCode: 0, menus: menuRows.filter(row => productMenus.has(row.menu_id)) }
   },
-  async saveProductPackage({ _id, name, remark, menu_ids } = {}) {
+  async saveProductPackage({ _id, package_no, name, remark, menu_ids } = {}) {
     const { db, actor } = await platform(this)
     required(actor, _id ? packageRights.update : packageRights.create)
     if (remark !== undefined && (typeof remark !== 'string' || remark.trim().length > 500)) invalid('备注最多输入 500 字')
@@ -322,14 +322,37 @@ module.exports = {
       if (menu_ids.some(id => !pages.has(id))) invalid('产品包只允许选择产品功能页面')
       value.menu_ids = [...new Set(menu_ids)]
     }
-    if (_id) {
-      if (!Object.keys(value).length) invalid('请提供要更新的字段')
-      if (typeof _id !== 'string' || !await readDoc(db, PACKAGES, _id)) invalid('产品包不存在')
-      await db.collection(PACKAGES).doc(_id).update({ ...value, ...updateFields(actor) })
-      return { errCode: 0, id: _id }
+    const packages = db.collection(PACKAGES)
+    const current = _id && typeof _id === 'string' ? await readDoc(db, PACKAGES, _id) : null
+    if (_id && !current) invalid('产品包不存在')
+    if (!_id || package_no !== undefined) {
+      const code = typeof package_no === 'string' ? package_no.trim() : ''
+      if (!/^[A-Za-z0-9]{4,16}$/.test(code)) invalid('产品包编号须为 4～16 位英文字母或数字')
+      const normalized = code.toUpperCase()
+      if (current?.package_no && current.package_no !== normalized) invalid('产品包编号不可修改')
+      if (!current?.package_no) {
+        const { data } = await packages.where({ package_no: normalized }).limit(1).get()
+        if (data.length) invalid('产品包编号已存在')
+        value.package_no = normalized
+      }
     }
-    const { id } = await db.collection(PACKAGES).add({ ...value, ...createFields(actor) })
-    return { errCode: 0, id }
+    try {
+      if (_id) {
+        if (!Object.keys(value).length) invalid('请提供要更新的字段')
+        // 历史记录只允许补录一次，避免并发编辑覆盖已保存的编号。
+        const target = value.package_no
+          ? packages.where({ _id, package_no: current.package_no === undefined ? db.command.exists(false) : current.package_no })
+          : packages.doc(_id)
+        const { updated } = await target.update({ ...value, ...updateFields(actor) })
+        if (value.package_no && !updated) invalid('产品包已变更，请刷新后重试')
+        return { errCode: 0, id: _id }
+      }
+      const { id } = await packages.add({ ...value, ...createFields(actor) })
+      return { errCode: 0, id }
+    } catch (error) {
+      if (duplicate(error)) invalid('产品包编号已存在')
+      throw error
+    }
   },
   async deleteProductPackage({ _id } = {}) {
     const { db, actor } = await platform(this)

@@ -169,6 +169,7 @@ async function verifyPasswordRecord (params, userRecord) {
 }
 
 function checkLoginUserRecord (user) {
+  if (user.is_deleted) throw { errCode: ERROR.ACCOUNT_CLOSED }
   switch (user.status) {
     case undefined:
     case 0:

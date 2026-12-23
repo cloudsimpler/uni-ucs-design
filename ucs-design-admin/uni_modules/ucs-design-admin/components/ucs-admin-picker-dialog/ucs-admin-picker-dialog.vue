@@ -5,7 +5,7 @@
 		:width="width"
 		align-center
 		append-to-body
-		class="admin-form-dialog admin-picker-dialog"
+		class="admin-form-dialog admin-table-dialog admin-picker-dialog"
 		body-class="admin-table-dialog-body"
 		:close-on-click-modal="false"
 		:show-close="!saving"
@@ -24,7 +24,6 @@
 				@keydown.enter.prevent.stop="search"
 			/>
 			<el-button type="primary" :loading="loading" @click="search">查询</el-button>
-			<el-button @click="reset">重置</el-button>
 		</div>
 		<slot />
 		<template #footer>

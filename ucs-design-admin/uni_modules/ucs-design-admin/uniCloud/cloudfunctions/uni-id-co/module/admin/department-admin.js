@@ -45,7 +45,7 @@ function createDepartmentAdmin({ db, uid, appId }) {
    const regex = new RegExp(keyword.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
    const filters = [
     db.command.or([{ status: 0 }, { status: db.command.exists(false) }]),
-    { account_type: 0, is_root: db.command.neq(true) }
+    { account_type: 0, is_deleted: false, is_root: db.command.neq(true) }
    ];
    if (keyword) filters.push(db.command.or([{ nickname: regex }, { username: new RegExp(regex.source) }, { mobile: regex }]));
    const query = () => db.collection('uni-id-users').where(db.command.and(filters));
@@ -84,7 +84,7 @@ function createDepartmentAdmin({ db, uid, appId }) {
    if (code && rows.some(row => row._id !== old?._id && row.code === code)) fail('部门编码已存在');
    if (manager_uid) {
     const user = one(await db.collection('uni-id-users').doc(manager_uid).get());
-    if (!user || !hasManagementIdentity(user) || (user.status || 0) !== 0) fail('负责人必须是正常状态的系统用户');
+    if (!user || user.is_deleted || !hasManagementIdentity(user) || (user.status || 0) !== 0) fail('负责人必须是正常状态的系统用户');
    }
    const data = { name, parent_id, code, manager_uid, level, sort: params.sort, enabled: params.enabled, description };
    if (old) {

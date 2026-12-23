@@ -12,7 +12,6 @@
 					@clear="resetSearch"
 				/>
 				<el-button type="primary" native-type="submit">查询</el-button>
-				<el-button @click="resetSearch">重置</el-button>
 			</el-form>
 		</template>
 		<template #button>
@@ -107,13 +106,13 @@
 		>
 			<template v-if="!permissionMode">
 				<el-form-item label="角色名称" prop="role_name">
-					<el-input v-model="form.role_name" maxlength="80" />
+					<el-input v-model="form.role_name" placeholder="请输入角色名称" maxlength="80" />
 				</el-form-item>
 				<el-form-item label="角色标识" prop="role_id">
-					<el-input v-model="form.role_id" maxlength="100" :disabled="!!form._id" placeholder="创建后不可修改" />
+					<el-input v-model="form.role_id" maxlength="100" :disabled="!!form._id" placeholder="请输入角色标识，创建后不可修改" />
 				</el-form-item>
 				<el-form-item label="描述">
-					<el-input v-model="form.comment" type="textarea" :rows="2" maxlength="500" show-word-limit />
+					<el-input v-model="form.comment" placeholder="请输入角色描述" type="textarea" :rows="2" maxlength="500" show-word-limit />
 				</el-form-item>
 			</template>
 			<el-form-item v-else label-width="0">

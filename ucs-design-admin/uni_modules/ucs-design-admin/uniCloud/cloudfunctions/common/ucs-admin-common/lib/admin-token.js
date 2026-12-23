@@ -1,5 +1,5 @@
 const { PLATFORM_TENANT_ID, TENANTS } = require('./platform-tenant')
-const { checkLoginToken } = require('./login-token')
+const { checkLoginToken, sessionRevoked } = require('./login-token')
 const { readDoc, resolveTenantScope, enterpriseScope, platformActor, fail, tenantExpiry, assertTenantUnexpired } = require('./tenant-scope')
 const { tenantRights } = require('./tenant-rights')
 const { signDelegationToken, verifyDelegationToken } = require('./delegation-token')
@@ -51,6 +51,7 @@ async function authenticateAdmin(context, credential, renew = true) {
   const appId = context.getUniversalClientInfo().appId
   const token = context.getUniversalUniIdToken()
   let payload = await checkLoginToken(context, token)
+  if (await sessionRevoked(payload.uid, payload)) fail('账号已失效', 'uni-id-check-token-failed')
   let baseScope = adminScopeFromToken(context, payload)
   if (!baseScope && !renew) fail('需要后台登录凭证', 'uni-id-check-token-failed')
   if (renew && (typeof payload.ucsAdmin !== 'string' || needsRenewal(context, payload))) {

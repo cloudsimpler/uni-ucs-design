@@ -4,7 +4,6 @@
    <div class="search-bar">
     <el-input v-model="keyword" :prefix-icon="Search" aria-label="素材名称" placeholder="搜索素材名称" clearable @keyup.enter="search" @clear="search" />
     <el-button type="primary" :loading="loading" @click="search">查询</el-button>
-    <el-button @click="resetSearch">重置</el-button>
    </div>
   </template>
   <template #button>
@@ -204,7 +203,6 @@ async function loadGroups() {
 }
 async function refresh() { await Promise.all([load(), loadGroups().catch(() => {})]); }
 function search() { page.value = 1; load(); }
-function resetSearch() { keyword.value = ''; search(); }
 function selectGroup(id) { groupId.value = id; type.value = ''; search(); }
 function toggleTypes() {
  typesExpanded.value = !typesExpanded.value;

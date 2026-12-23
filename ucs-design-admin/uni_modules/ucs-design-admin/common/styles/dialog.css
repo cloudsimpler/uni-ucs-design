@@ -6,7 +6,7 @@
 	display: flex;
 	flex-direction: column;
 	max-width: calc(100vw - 32px);
-	max-height: calc(100dvh - 32px);
+	max-height: var(--admin-dialog-form-max-height);
 	padding: 0;
 	overflow: hidden;
 	border-radius: 8px;
@@ -63,8 +63,21 @@
 	overflow: auto;
 	overscroll-behavior: contain;
 }
+.el-dialog.admin-form-dialog.admin-table-dialog:not(.is-fullscreen) {
+	height: var(--admin-dialog-table-height);
+}
 .el-dialog.admin-form-dialog > .el-dialog__body.admin-table-dialog-body {
+	display: flex;
+	flex-direction: column;
+	flex: 1;
 	padding: 0;
+}
+.admin-table-dialog-body > :not(.el-table) {
+	flex-shrink: 0;
+}
+.admin-table-dialog-body > .el-table {
+	flex: 1;
+	min-height: 120px;
 }
 .admin-table-dialog-body:has(+ .el-dialog__footer) > .el-table:last-child > .el-table__inner-wrapper::before {
 	display: none;

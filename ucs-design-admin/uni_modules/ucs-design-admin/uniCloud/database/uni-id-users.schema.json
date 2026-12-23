@@ -5,12 +5,16 @@
 		"account_type"
 	],
 	"permission": {
-		"read": "doc._id == auth.uid",
+		"read": "doc._id == auth.uid && doc.is_deleted == false",
 		"create": false,
 		"update": false,
 		"delete": false
 	},
 	"properties": {
+		"is_deleted": { "bsonType": "bool", "defaultValue": false, "description": "是否已删除" },
+		"delete_id": { "bsonType": "string", "description": "删除人账号 ID" },
+		"delete_name": { "bsonType": "string", "description": "删除人姓名" },
+		"delete_date": { "bsonType": "timestamp", "description": "删除时间" },
 		"is_root": {
 			"bsonType": "bool",
 			"description": "初始超级管理员，仅此账号存 true，普通账号不存此字段",

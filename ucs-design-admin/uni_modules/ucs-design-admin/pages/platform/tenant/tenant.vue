@@ -7,7 +7,6 @@
 				</el-form-item>
 				<el-form-item>
 					<el-button type="primary" native-type="submit" :loading="loading">查询</el-button>
-					<el-button @click="reset">重置</el-button>
 				</el-form-item>
 			</el-form>
 		</template>
@@ -88,8 +87,8 @@
 		<el-form id="platform-tenant-form" label-position="right" label-width="140px" :disabled="busy || imageUploading" @submit.prevent="save">
 			<h3 v-if="!editingPlatform" class="tenant-section">基本信息</h3>
 			<template v-if="editorMode === 'create'">
-				<el-form-item label="租户号" required><el-input v-model.trim="form.tenant_no" maxlength="5" inputmode="numeric" placeholder="请输入五位数字租户号" /></el-form-item>
 				<el-form-item label="企业名称" required><el-input v-model.trim="form.name" maxlength="80" placeholder="请输入企业名称" /></el-form-item>
+				<el-form-item label="租户号" required><el-input v-model.trim="form.tenant_no" maxlength="5" inputmode="numeric" placeholder="请输入五位数字租户号" /></el-form-item>
 			</template>
 			<template v-else>
 				<el-form-item label="租户号">{{ selected?.tenant_no }}</el-form-item>
@@ -268,11 +267,6 @@ async function load({ current = pagination.current, size = pagination.size } = {
 function search() {
 	appliedTenantNo = tenantNo.value.trim();
 	return load({ current: 1 });
-}
-
-function reset() {
-	tenantNo.value = '';
-	return search();
 }
 
 function changePage({ current, size }) {

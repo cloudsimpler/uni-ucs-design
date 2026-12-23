@@ -15,6 +15,11 @@ const groups = [
 const names = { READ: '查看', CREATE: '新增', UPDATE: '编辑', DELETE: '删除', PUBLISH: '发布/下线' };
 module.exports = [
 	...tenantPermissions,
+	{ menu_id: 'system_customers', permission_id: 'DELETE_UNI_ID_CUSTOMERS', permission_name: '删除社区用户', sort: 5 },
+	{ menu_id: 'system_customers', permission_id: 'READ_UNI_ID_CUSTOMERS_RECYCLE', permission_name: '查看社区用户回收站', sort: 6 },
+	{ menu_id: 'system_customers', permission_id: 'RESTORE_UNI_ID_CUSTOMERS', permission_name: '恢复已删除社区用户', sort: 7 },
+	{ menu_id: 'system_users', permission_id: 'READ_UNI_ID_USERS_RECYCLE', permission_name: '查看系统用户回收站', sort: 9 },
+	{ menu_id: 'system_users', permission_id: 'RESTORE_UNI_ID_USERS', permission_name: '恢复已删除系统用户', sort: 10 },
 	{ menu_id: 'system_users', permission_id: 'DELETE_UNI_ID_USERS', permission_name: '删除系统用户', sort: 7 },
 	...groups.flatMap(([menu_id, suffix, name, actions]) =>
 		actions.map((action, index) => ({

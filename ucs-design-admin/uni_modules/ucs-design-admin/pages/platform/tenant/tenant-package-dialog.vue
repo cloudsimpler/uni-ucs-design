@@ -1,18 +1,18 @@
 <template>
 	<el-dialog v-model="visible" :title="'产品包 · ' + tenant.name" width="760px" align-center append-to-body
-		class="admin-form-dialog" body-class="admin-table-dialog-body" :close-on-click-modal="false" :show-close="!busy" :close-on-press-escape="!busy"
+		class="admin-form-dialog admin-table-dialog" body-class="admin-table-dialog-body" :close-on-click-modal="false" :show-close="!busy" :close-on-press-escape="!busy"
 		@closed="emit('closed')">
 		<div class="package-toolbar">
 			<el-button type="primary" :icon="Plus" :disabled="loading || busy || !!error" @click="openPicker">添加产品包</el-button>
 		</div>
-		<el-table v-loading="loading || busy" :data="assigned" row-key="_id" :height="PICKER_TABLE_HEIGHT">
+		<el-table v-loading="loading || busy" :data="assigned" row-key="_id" height="100%">
 			<template #empty>
 				<el-empty v-if="!loading" :image-size="80" :description="error || '暂未分配产品包'">
 					<el-button v-if="error" @click="refresh">重新加载</el-button>
 				</el-empty>
 			</template>
 			<el-table-column type="index" label="序号" width="70" align="center" />
-			<el-table-column prop="_id" label="产品包 ID" min-width="240" show-overflow-tooltip />
+			<el-table-column prop="package_no" label="产品包编号" min-width="180" show-overflow-tooltip />
 			<el-table-column prop="name" label="产品包名称" min-width="180" show-overflow-tooltip />
 			<el-table-column prop="remark" label="备注" min-width="160" show-overflow-tooltip />
 			<el-table-column label="操作" width="90" align="center">
@@ -23,10 +23,10 @@
 		</el-table>
 	</el-dialog>
 	<ucs-admin-picker-dialog v-model="assigning" title="添加产品包"
-		placeholder="产品包名称或完整 ID" :loading="packagesLoading" :saving="busy" :confirm-disabled="!packagesReady || !packageDraft.size"
+		placeholder="产品包编号或名称" :loading="packagesLoading" :saving="busy" :confirm-disabled="!packagesReady || !packageDraft.size"
 		:page="packagePage.current" :page-size="packagePage.size" :total="packagePage.count"
 		@search="searchPackages" @update:page="loadPackages" @update:page-size="resizePackages" @confirm="savePackages">
-		<el-table v-loading="packagesLoading || busy" :data="packages" row-key="_id" :height="PICKER_TABLE_HEIGHT"
+		<el-table v-loading="packagesLoading || busy" :data="packages" row-key="_id" height="100%"
 			:row-class-name="({ row }) => isChecked(row) ? 'is-picked' : ''" @row-click="togglePackage">
 			<template #empty><el-empty :image-size="70" :description="packageError || '暂无符合条件的产品包'" /></template>
 			<el-table-column label="选择" width="70" align="center">
@@ -36,7 +36,7 @@
 					</span>
 				</template>
 			</el-table-column>
-			<el-table-column prop="_id" label="产品包 ID" min-width="240" show-overflow-tooltip />
+			<el-table-column prop="package_no" label="产品包编号" min-width="180" show-overflow-tooltip />
 			<el-table-column prop="name" label="产品包名称" min-width="180" show-overflow-tooltip />
 			<el-table-column prop="remark" label="备注" min-width="200" show-overflow-tooltip />
 		</el-table>
@@ -48,7 +48,6 @@ import { computed, onMounted, reactive, ref } from 'vue';
 import { ElButton, ElCheckbox, ElDialog, ElEmpty, ElMessage, ElMessageBox, ElTable, ElTableColumn, vLoading } from 'element-plus';
 import { Plus } from '@element-plus/icons-vue';
 import 'element-plus/es/components/checkbox/style/css.mjs';
-import { PICKER_TABLE_HEIGHT } from '../../../common/picker.js';
 import { PAGE_SIZE } from '../../../common/pagination.js';
 import { importTenantAdmin } from '../../../common/tenant-session.js';
 

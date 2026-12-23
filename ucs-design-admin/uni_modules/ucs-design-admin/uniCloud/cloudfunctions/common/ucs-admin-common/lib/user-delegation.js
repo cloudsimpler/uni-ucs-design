@@ -96,6 +96,7 @@ async function resolveUserDelegation(context, token) {
     (session.authorization.isAdmin && !parent.isAdmin)) expired()
   let authorization = session.authorization
   let renewal
+  if (await require('./login-token').sessionRevoked(session.target_user_id, payload)) expired()
   const tokenExpired = payload.exp * 1000
   if (needsRenewal(context, payload) &&
     Math.min(expiresBy(context), tenantExpiry(authorization.tenant)) >= tokenExpired + 1000) {

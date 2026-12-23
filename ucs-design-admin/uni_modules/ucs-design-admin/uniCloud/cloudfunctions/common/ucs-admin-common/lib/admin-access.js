@@ -21,7 +21,7 @@ function accessContext({ db, uid, appId }) {
 		const user = Array.isArray(data) ? data[0] : data;
 		const apps = user?.dcloud_appid;
 		if (
-			!user || !hasManagementIdentity(user) ||
+			!user || user.is_deleted || !hasManagementIdentity(user) ||
 			(user.status || 0) !== 0 ||
 			(apps != null && (!Array.isArray(apps) || (!apps.includes('*') && !apps.includes(appId))))
 		)

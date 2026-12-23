@@ -24,7 +24,8 @@ test('使用本地已安装依赖加载 uni-id-co 入口', {
   execFileSync(process.execPath, ['-e', `
     global.uniCloud = { database: () => ({ collection: () => ({}), command: {} }), initI18n: () => ({}) }
     const obj = require('./index.obj.js')
-    for (const key of ['getTenantContext', 'getCurrentMenus', 'getPersonalProfile', 'getCurrentUserProfile'])
+    for (const key of ['getTenantContext', 'getCurrentMenus', 'getPersonalProfile', 'getCurrentUserProfile',
+      'deleteUser', 'restoreUser', 'listDeletedUsers', 'deleteCustomer', 'restoreCustomer', 'listDeletedCustomers'])
       require('node:assert/strict').equal(typeof obj[key], 'function', key)
   `], { cwd, env })
 })
