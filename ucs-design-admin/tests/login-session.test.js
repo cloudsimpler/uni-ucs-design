@@ -44,9 +44,9 @@ function browser(overrides = {}) {
   }
   load('common/login-tenant.js', 'loginPath, getLoginRedirectUrl, isTenantNo, getLoginTenantNo')
   load('common/tenant-session.js', 'clearLocalSession, createTenantAdmin')
-  load('common/session-errors.js', 'importTenantAdmin, requestResult, describeRequestError, describeLoginError, showLoginError, tableLoadError, withSessionHandling, leaveAdmin, logoutAdmin')
+  load('common/session-errors.js', 'importTenantAdmin, requestResult, describeRequestError, describeLoginError, loginTenantMessages, showLoginError, tableLoadError, withSessionHandling, leaveAdmin, logoutAdmin')
   load('common/navigation.js', 'loginEntryRoute, loadNavigation')
-  load('pages/login/login.vue', 'entryError, routeOptions, resolveEntry, returnToLogin, options')
+  load('pages/login/login.vue', 'entryError, routeOptions, resolveEntry, returnToLogin, options, switchInfo, checkTarget, returnToCurrent, verifiedTenant')
   context.options.tenant_no = '00001'
   return { context, storage, store, api, redirects }
 }
@@ -150,6 +150,52 @@ test('旧请求不能清除新登录，失效会话清除代管及缓存并保�
   assert.equal(store.userInfoVersion, 1)
   assert.deepEqual([...storage.keys()], ['ucs-admin-login-tenant-no', 'ucs-admin-login-account'])
   assert.match(redirects[0], /tenant_no=00001/)
+})
+
+test('跨租户访问先检查目标，确认时重新校验，成功后仅退出一次', async () => {
+  const { context: c, storage, api } = browser()
+  c.options.tenant_no = '00002'
+  let status = 'available', checked = 0, loggedOut = 0
+  api.getLoginTenant = async ({ tenant_no }) => {
+    checked++
+    return { errCode: 0, tenant_no, name: '乙', login_status: status }
+  }
+  api.logout = async () => { loggedOut++; return { errCode: 0 } }
+  await c.resolveEntry()
+  assert.equal(c.switchInfo.value.target.name, '乙')
+  assert.equal(loggedOut, 0)
+  status = 'expired'
+  await c.checkTarget(true)
+  assert.match(c.switchInfo.value.error, /到期/)
+  assert.equal(storage.get('uni_id_token'), 'old')
+  assert.equal(loggedOut, 0)
+  status = 'available'
+  await c.checkTarget()
+  await Promise.all([c.checkTarget(true), c.checkTarget(true)])
+  assert.equal(checked, 4)
+  assert.equal(loggedOut, 1)
+  assert.equal(storage.has('uni_id_token'), false)
+  assert.equal(c.switchInfo.value, null)
+  assert.equal(c.routeOptions.value.tenant_no, '00002')
+  assert.equal(c.verifiedTenant.value.name, '乙')
+})
+
+test('目标租户缺失、停用、产品包异常或网络失败时保留会话并可返回当前系统', async () => {
+  for (const result of [{ errCode: 'TENANT_NOT_FOUND' }, 'disabled', 'unavailable', 'offline']) {
+    const { context: c, storage, api, redirects } = browser()
+    c.options.tenant_no = '00002'
+    api.getLoginTenant = async () => {
+      if (result === 'offline') throw new Error('offline')
+      return result.errCode ? result : { errCode: 0, tenant_no: '00002', login_status: result }
+    }
+    await c.resolveEntry()
+    assert.ok(c.switchInfo.value.error)
+    assert.equal(c.switchInfo.value.available, false)
+    await c.checkTarget(true)
+    await c.returnToCurrent()
+    assert.equal(storage.get('uni_id_token'), 'old')
+    assert.deepEqual(redirects, ['/home'])
+  }
 })
 
 test('入口异常返回登录清理本地会话，保留短链接目标租户和回跳路径', async () => {

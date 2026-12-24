@@ -27,7 +27,10 @@
     </section>
     <section v-show="tenantReady" class="signin-panel" aria-label="登录管理工作台">
       <div class="signin-content">
-        <account-login v-if="routeOptions" :key="routeOptions.tenant_no" :route-options="routeOptions" @tenant-resolved="loginTenant = $event" />
+        <TenantSwitch v-if="switchInfo" :info="switchInfo" :action="switchAction"
+          @check="checkTarget()" @confirm="checkTarget(true)" @back="returnToCurrent" />
+        <account-login v-else-if="routeOptions" :key="routeOptions.tenant_no" :route-options="routeOptions"
+          :resolved-tenant="verifiedTenant" @tenant-resolved="loginTenant = $event" />
       </div>
       <footer v-if="tenantReady" class="login-footer">© {{ currentYear }} {{ brandName }}</footer>
     </section>
@@ -38,22 +41,25 @@
 import { loginEntryRoute } from '../../common/navigation.js';
 import store from '../../common/store.js';
 import AccountLogin from './account-login.vue';
+import TenantSwitch from './tenant-switch.vue';
 import { computed, ref, onBeforeUnmount } from 'vue';
 import { onLoad } from '@dcloudio/uni-app';
 import { getLoginTenantNo, isTenantNo } from '../../common/login-tenant.js';
 import { clearLocalSession } from '../../common/tenant-session.js';
-import { describeLoginError, requestResult } from '../../common/session-errors.js';
+import { describeLoginError, requestResult, loginTenantMessages } from '../../common/session-errors.js';
 import UcsAdminException from '../../components/ucs-admin-exception/ucs-admin-exception.vue';
-import { ElButton, ElMessageBox } from 'element-plus';
+import { ElButton } from 'element-plus';
 import 'element-plus/es/components/button/style/css.mjs';
-import 'element-plus/es/components/message-box/style/css.mjs';
 import { useTenantBrand } from '../../common/tenant-brand.js';
 import { useTenantTheme } from '../../common/tenant-theme.js';
 
 const routeOptions = ref(null);
 const loginTenant = ref();
 const workspaceArtLoaded = ref(false);
-const tenantReady = computed(() => routeOptions.value !== null && loginTenant.value !== undefined);
+const switchInfo = ref(null);
+const switchAction = ref('');
+const verifiedTenant = ref(null);
+const tenantReady = computed(() => !!switchInfo.value || (routeOptions.value !== null && loginTenant.value !== undefined));
 const { name: brandName, logo: brandLogo, logoLoading: brandLogoLoading, resetLogo } = useTenantBrand(() => loginTenant.value);
 useTenantTheme(() => !store.isLogin && tenantReady.value ? (loginTenant.value?.theme_color || '') : undefined);
 const entryError = ref(null);
@@ -62,25 +68,66 @@ let pending = false;
 let disposed = false;
 onBeforeUnmount(() => { disposed = true; });
 
-async function keepSession(tenantNo) {
-  const api = uniCloud.importObject('uni-id-co', { customUI: true });
-  const session = await api.getTenantContext();
-  if (session?.errCode || !isTenantNo(session?.tenant?.tenant_no)) throw session;
-  const current = session.tenant.tenant_no;
-  if (disposed || current === tenantNo) return true;
+async function enterCurrent() {
+  const url = await loginEntryRoute({ strict: true });
+  if (disposed) return;
+  store.isLogin = true;
+  await uni.redirectTo({ url });
+}
+
+async function returnToCurrent() {
+  if (disposed || switchAction.value || !switchInfo.value) return;
+  switchAction.value = 'back';
+  const info = switchInfo.value;
   try {
-    await ElMessageBox.confirm(
-      `当前已登录租户 ${current}，是否退出并切换到租户 ${tenantNo}？`,
-      '切换租户', { confirmButtonText: '退出并切换', cancelButtonText: '保留当前登录' }
-    );
+    await enterCurrent();
   } catch (error) {
-    if (error === 'cancel' || error === 'close') return true;
-    throw error;
+    const { kind, message } = describeLoginError(error, 'session', '暂时无法返回当前系统，请重试');
+    if (kind === 'session' || kind === 'account') showLoginForm(info.current.tenant_no);
+    else info.error = message;
+  } finally {
+    switchAction.value = '';
   }
-  if (disposed) return false;
-  const result = await api.logout();
-  if (result?.errCode) throw result;
-  return false;
+}
+
+let entryToken;
+async function checkTarget(confirm = false) {
+  const info = switchInfo.value;
+  if (disposed || switchAction.value || !info || (confirm && !info.available)) return;
+  switchAction.value = confirm ? 'confirm' : 'check';
+  info.error = '';
+  let loggingOut = false;
+  try {
+    const api = uniCloud.importObject('uni-id-co', { customUI: true });
+    const target = await api.getLoginTenant({ tenant_no: info.number });
+    if (disposed) return;
+    if (target?.errCode !== 0 || target.tenant_no !== info.number) throw target;
+    info.target = target;
+    info.available = target.login_status === 'available';
+    if (!info.available) {
+      info.error = loginTenantMessages[target.login_status] || '目标租户暂不可用，请联系平台管理员';
+      return;
+    }
+    if (!confirm) return;
+    if (uni.getStorageSync('uni_id_token') !== entryToken) {
+      info.available = false;
+      info.error = '登录状态已变化，请刷新页面后重试';
+      return;
+    }
+    loggingOut = true;
+    const result = await api.logout();
+    if (result?.errCode) throw result;
+    showLoginForm(info.number, target);
+  } catch (error) {
+    const { kind, message } = describeLoginError(error, 'session', loggingOut ? '退出失败，请重试' : '无法确认租户状态，请重试');
+    if (loggingOut && kind === 'session') showLoginForm(info.number, info.target);
+    else {
+      info.available = loggingOut;
+      info.error = message;
+    }
+  } finally {
+    switchAction.value = '';
+  }
 }
 
 async function resolveEntry() {
@@ -92,12 +139,16 @@ async function resolveEntry() {
   const fromExpiredSession = options.uniIdRedirectUrl && expires > 0 && expires <= Date.now();
   const tenantNo = options.tenant_no === undefined && fromExpiredSession ? getLoginTenantNo() : options.tenant_no;
   try {
-    if (isTenantNo(tenantNo) && expires > Date.now() && uni.getStorageSync('uni_id_token') &&
-        await keepSession(tenantNo) && !disposed) {
-      const url = await loginEntryRoute({ strict: true });
+    entryToken = uni.getStorageSync('uni_id_token');
+    if (isTenantNo(tenantNo) && expires > Date.now() && entryToken) {
+      const api = uniCloud.importObject('uni-id-co', { customUI: true });
+      const session = await api.getTenantContext();
       if (disposed) return;
-      store.isLogin = true;
-      await uni.redirectTo({ url });
+      if (session?.errCode || !isTenantNo(session?.tenant?.tenant_no)) throw session;
+      if (session.tenant.tenant_no === tenantNo) return await enterCurrent();
+      loginTenant.value = session.tenant;
+      switchInfo.value = { current: session.tenant, number: tenantNo, available: false, error: '' };
+      await checkTarget();
       return;
     }
   } catch (error) {
@@ -121,12 +172,14 @@ function returnToLogin() {
   showLoginForm(entryError.value.tenantNo);
 }
 
-function showLoginForm(tenantNo) {
+function showLoginForm(tenantNo, target = null) {
   if (disposed) return;
   entryError.value = null;
   clearLocalSession();
-  loginTenant.value = undefined;
-  workspaceArtLoaded.value = false;
+  if (!switchInfo.value || !target) workspaceArtLoaded.value = false;
+  switchInfo.value = null;
+  verifiedTenant.value = target;
+  loginTenant.value = target || undefined;
   routeOptions.value = { ...options, tenant_no: tenantNo };
 }
 onLoad((query = {}) => {

@@ -80,7 +80,7 @@ import 'element-plus/es/components/message/style/css.mjs';
 		ref, reactive, computed, watch
 	} from 'vue';
 
-	const props = defineProps({ routeOptions: { type: Object, required: true } });
+	const props = defineProps({ routeOptions: { type: Object, required: true }, resolvedTenant: Object });
 	const emit = defineEmits(['tenant-resolved']);
 	const loginTenant = ref(null);
 	const checkingTenant = ref(true);
@@ -157,7 +157,7 @@ import 'element-plus/es/components/message/style/css.mjs';
 		if (tenantNo) {
 			entryForm.value.tenant_no = tenantNo;
 			try {
-				const tenant = await uniIdCo.getLoginTenant({ tenant_no: tenantNo });
+				const tenant = props.resolvedTenant || await uniIdCo.getLoginTenant({ tenant_no: tenantNo });
 				if (tenant.errCode === 0 && tenant.tenant_no === tenantNo) {
 					loginTenant.value = tenant;
 				}

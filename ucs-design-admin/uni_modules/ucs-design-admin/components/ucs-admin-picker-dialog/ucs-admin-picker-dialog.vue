@@ -129,7 +129,6 @@ function reset() {
 	overflow-x: auto;
 }
 .admin-picker-dialog .el-pagination__sizes {
-	width: 112px;
 	flex-shrink: 0;
 }
 @media (max-width: 480px) {

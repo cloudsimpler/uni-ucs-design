@@ -88,7 +88,7 @@
 .el-dialog.admin-form-dialog .el-form-item__label {
 	font-weight: 400;
 }
-.el-dialog.admin-form-dialog .el-select {
+.el-dialog.admin-form-dialog .el-select:not(:where(.el-pagination .el-select)) {
 	width: 100%;
 }
 @media (max-width: 600px) {
