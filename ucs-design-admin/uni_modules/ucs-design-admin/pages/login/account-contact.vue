@@ -32,7 +32,7 @@
 </template>
 
 <script setup>
-import { describeRequestError } from '../../common/session-errors.js';
+import { showLoginError } from '../../common/session-errors.js';
 import { ElAvatar, ElButton, ElDialog, ElForm, ElFormItem, ElInput, ElTag } from 'element-plus';
 import 'element-plus/es/components/avatar/style/css.mjs';
 import 'element-plus/es/components/button/style/css.mjs';
@@ -94,13 +94,14 @@ async function onCaptcha({ code: captcha }) {
   busy.value = true; const request = epoch;
   try {
     const result = await api.sendSmsCode({ mobile: contact.value, tenant_no: tenantNo(), scene: scene(), captcha });
+    if (result.errCode) throw result;
     if (request !== epoch) return;
     captchaRef.value.close(); cooldown.value = 60; clearInterval(timer);
     timer = setInterval(() => { if (--cooldown.value <= 0) clearInterval(timer); }, 1000);
     if (result.testMode) ElMessage.warning(result.errMsg); else ElMessage.success('验证码已发送');
   } catch (e) {
     if (request !== epoch) return;
-    ElMessage.error(describeRequestError(e, '发送失败，请重试').message);
+    showLoginError(e, 'sms', '发送失败，请重试');
     if (e.errCode === 'uni-captcha-verify-fail') captchaRef.value.refresh(); else captchaRef.value.close();
   } finally { busy.value = false; }
 }
@@ -125,7 +126,7 @@ async function verify(captcha = '') {
       await askCaptcha('verify');
     }
     else {
-      ElMessage.error(describeRequestError(e, '验证失败').message);
+      showLoginError(e, 'sms', '验证失败，请重试');
       if (e.errCode === 'uni-captcha-verify-fail') captchaRef.value.refresh();
       else captchaRef.value.close();
     }
@@ -148,7 +149,7 @@ async function finish() {
   } catch (e) {
     if (request !== epoch) return;
     if (e.errCode === 'ACCOUNT_SELECTION_EXPIRED') { proof.value = null; password.value = ''; confirm.value = ''; if (props.inline) visible.value = false; }
-    ElMessage.error(describeRequestError(e, '操作失败，请重试').message);
+    showLoginError(e, 'sms', '操作失败，请重试');
   } finally { busy.value = false; emit('loading-change', false); }
 }
 watch(() => busy.value || visible.value, value => emit('busy-change', value));

@@ -42,7 +42,7 @@ import { computed, ref, onBeforeUnmount } from 'vue';
 import { onLoad } from '@dcloudio/uni-app';
 import { getLoginTenantNo, isTenantNo } from '../../common/login-tenant.js';
 import { clearLocalSession } from '../../common/tenant-session.js';
-import { describeRequestError, requestResult } from '../../common/session-errors.js';
+import { describeLoginError, requestResult } from '../../common/session-errors.js';
 import UcsAdminException from '../../components/ucs-admin-exception/ucs-admin-exception.vue';
 import { ElButton, ElMessageBox } from 'element-plus';
 import 'element-plus/es/components/button/style/css.mjs';
@@ -102,11 +102,12 @@ async function resolveEntry() {
     }
   } catch (error) {
     if (disposed) return;
-    const { kind, message } = describeRequestError(error, '暂时无法进入系统，请稍后重试');
+    const { kind, message } = describeLoginError(error, 'session', '暂时无法进入系统，请稍后重试');
     if (kind !== 'session' && kind !== 'account') {
       store.isLogin = false;
       const { title, icon } = requestResult(kind);
-      entryError.value = { title: kind === 'permission' ? '暂无访问权限' : title, icon, description: message, tenantNo };
+      const blocked = kind === 'permission' || kind === 'warning';
+      entryError.value = { title: blocked ? '无法登录' : title, icon: blocked ? 'warning' : icon, description: message, tenantNo };
       return;
     }
   } finally {

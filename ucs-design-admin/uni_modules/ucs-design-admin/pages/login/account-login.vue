@@ -50,7 +50,7 @@
 </template>
 
 <script setup>
-import { describeRequestError } from '../../common/session-errors.js';
+import { loginTenantMessages, showLoginError } from '../../common/session-errors.js';
 import { ElAlert, ElButton, ElCheckbox, ElForm, ElFormItem, ElInput, ElTabs, ElTabPane, ElMessage, vLoading } from 'element-plus';
 import 'element-plus/es/components/alert/style/css.mjs';
 import 'element-plus/es/components/button/style/css.mjs';
@@ -85,12 +85,7 @@ import 'element-plus/es/components/message/style/css.mjs';
 	const loginTenant = ref(null);
 	const checkingTenant = ref(true);
 	let loginBrand = null;
-	const blockedMessages = {
-		disabled: '该租户已停用，请联系平台管理员',
-		expired: '该租户使用有效期已到期，请联系平台管理员',
-		unavailable: '该租户暂不可登录，请联系平台管理员'
-	};
-	const blockedMessage = computed(() => blockedMessages[loginTenant.value?.login_status] || '');
+	const blockedMessage = computed(() => loginTenantMessages[loginTenant.value?.login_status] || '');
 	const loginMode = ref('password');
     const contactBusy = ref(false);
     const contactLoading = reactive({ mobile: false, dialog: false });
@@ -232,7 +227,7 @@ import 'element-plus/es/components/message/style/css.mjs';
 			};
 			finishLogin(res);
 		}).catch(err => {
-			if (err.errCode !== 'uni-id-captcha-required') ElMessage.error(describeRequestError(err, '登录失败，请重试').message);
+			if (err.errCode !== 'uni-id-captcha-required') showLoginError(err);
 			if (err.errCode == 'uni-id-captcha-required') {
                 ElMessage.info('请完成图形验证码验证');
 				isNeedCaptcha.value = true;
@@ -240,12 +235,6 @@ import 'element-plus/es/components/message/style/css.mjs';
 			} else if (err.errCode == 'uni-captcha-verify-fail') {
 				// 验证码错误
 				captchaRef.value.refresh();
-			} else if (err.errCode == 'uni-id-password-error') {
-				// 密码错误
-				captchaRef.value.close();
-			} else if (err.errCode == 'uni-id-password-error-exceed-limit') {
-				// 密码错误次数过多，稍后重试
-				captchaRef.value.close();
 			} else {
 				// 其它情况
 				captchaRef.value.close();

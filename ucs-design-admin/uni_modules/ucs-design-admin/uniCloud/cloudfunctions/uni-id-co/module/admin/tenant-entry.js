@@ -28,15 +28,18 @@ async function resolveEntryTenantInfo(db, tenantNo = PLATFORM_TENANT_ID) {
 }
 
 async function assertTenantCanEnter(db, tenant) {
-  if (!tenant || tenant.type !== 'enterprise' || !tenant.enabled || !tenantPackageIds(tenant).length) fail('租户不可用或未分配产品包')
+  if (!tenant || tenant.type !== 'enterprise') fail('租户不存在', 'TENANT_NOT_FOUND')
+  if (!tenant.enabled) fail('当前租户已停用，请联系平台管理员', 'TENANT_DISABLED')
   assertTenantUnexpired(tenant)
   const ids = [...new Set(tenantPackageIds(tenant))]
-  if ((await readByIds(db, PACKAGES, '_id', ids)).length !== ids.length) fail('租户的产品包已失效')
+  if (!ids.length || (await readByIds(db, PACKAGES, '_id', ids)).length !== ids.length) {
+    fail('当前租户的产品包不可用，请联系平台管理员', 'TENANT_PACKAGE_UNAVAILABLE')
+  }
 }
 
 async function getLoginTenantInfo(db, tenantNo = PLATFORM_TENANT_ID) {
   const tenant = await findEntryTenant(db, tenantNo)
-  if (!tenant) fail('租户不存在', 'TENANT_INVALID')
+  if (!tenant) fail('租户不存在', 'TENANT_NOT_FOUND')
   const { tenant_no, name } = tenant
   const platform = await readPlatformTenant(db)
   const platformBrand = tenantBrand(platform)
@@ -48,7 +51,7 @@ async function getLoginTenantInfo(db, tenantNo = PLATFORM_TENANT_ID) {
     try {
       await assertTenantCanEnter(db, tenant)
     } catch (error) {
-      if (error.errCode !== 'TENANT_ACCESS_FORBIDDEN' && error.errCode !== 'TENANT_EXPIRED') throw error
+      if (error.errCode !== 'TENANT_PACKAGE_UNAVAILABLE' && error.errCode !== 'TENANT_EXPIRED') throw error
       login_status = error.errCode === 'TENANT_EXPIRED' ? 'expired' : 'unavailable'
     }
   }

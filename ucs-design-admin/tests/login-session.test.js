@@ -43,12 +43,34 @@ function browser() {
   }
   load('common/login-tenant.js', 'loginPath, getLoginRedirectUrl, isTenantNo, getLoginTenantNo')
   load('common/tenant-session.js', 'clearLocalSession, createTenantAdmin')
-  load('common/session-errors.js', 'importTenantAdmin, requestResult, describeRequestError, tableLoadError, withSessionHandling, leaveAdmin, logoutAdmin')
+  load('common/session-errors.js', 'importTenantAdmin, requestResult, describeRequestError, describeLoginError, showLoginError, tableLoadError, withSessionHandling, leaveAdmin, logoutAdmin')
   load('common/navigation.js', 'loginEntryRoute, loadNavigation')
   load('pages/login/login.vue', 'entryError, routeOptions, resolveEntry, returnToLogin, options')
   context.options.tenant_no = '00001'
   return { context, storage, store, api, redirects }
 }
+
+test('登录错误按入口提示，后台权限和网络错误不受影响', () => {
+  const { context: c } = browser()
+  const denied = { errCode: 'uni-id-permission-denied' }
+  assert.equal(c.describeRequestError(denied).message, '您没有执行此操作的权限')
+  assert.equal(c.describeLoginError(denied).message, '当前账号无法登录，请联系管理员')
+  for (const errCode of ['uni-id-password-error', 'uni-id-account-not-exists', 'uni-id-account-not-exists-in-current-app']) {
+    assert.equal(c.describeLoginError({ errCode, errMsg: '账号属于其他租户' }).message, '账号、密码或租户号错误，请检查后重试')
+  }
+  assert.equal(c.describeLoginError({ code: 'ETIMEDOUT' }).kind, 'timeout')
+  const messages = []
+  c.ElMessage.warning = message => messages.push(['warning', message])
+  c.ElMessage.error = message => messages.push(['error', message])
+  c.showLoginError({ errCode: 'TENANT_DISABLED' })
+  c.showLoginError({ errCode: 'TENANT_EXPIRED' }, 'sms')
+  c.showLoginError({ errCode: 'ACCOUNT_NOT_AVAILABLE' }, 'sms')
+  assert.deepEqual(messages, [
+    ['warning', '当前租户已停用，请联系平台管理员'],
+    ['warning', '当前租户已到期，请联系平台管理员'],
+    ['error', '请检查手机号和租户号后重试']
+  ])
+})
 
 test('请求分类隐藏技术细节，保留业务冲突和回收站提示', () => {
   const { context } = browser()

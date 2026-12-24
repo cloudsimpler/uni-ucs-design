@@ -208,9 +208,14 @@ test('登录链接识别有效租户，重新登录链接携带原租户号', as
   assert.equal(await resolveEntryTenant(db, '00001'), tenant._id)
   assert.equal((await resolveEntryTenantInfo(db, '00000')).tenant_no, '00000')
   await assert.rejects(resolveEntryTenantInfo(db, 'bad'), { errCode: 'TENANT_INVALID' })
-  await assert.rejects(resolveEntryTenantInfo(db, '99999'), { errCode: 'TENANT_ACCESS_FORBIDDEN' })
+  await assert.rejects(resolveEntryTenantInfo(db, '99999'), { errCode: 'TENANT_NOT_FOUND' })
   await tenants.doc(tenant._id).update({ enabled: false })
-  await assert.rejects(resolveEntryTenantInfo(db, '00001'), { errCode: 'TENANT_ACCESS_FORBIDDEN' })
+  await assert.rejects(resolveEntryTenantInfo(db, '00001'), { errCode: 'TENANT_DISABLED' })
+  for (const product_package_ids of [[], ['missing']]) {
+    await tenants.doc(tenant._id).update({ enabled: true, product_package_ids })
+    await assert.rejects(resolveEntryTenantInfo(db, '00001'), { errCode: 'TENANT_PACKAGE_UNAVAILABLE' })
+    assert.equal((await getLoginTenantInfo(db, '00001')).login_status, 'unavailable')
+  }
 
   const source = fs.readFileSync(path.resolve(__dirname, '../uni_modules/ucs-design-admin/common/login-tenant.js'), 'utf8')
   const storage = new Map()
@@ -1002,7 +1007,7 @@ test('签名权限按租户隔离，新的签发读取最新的产品包', async
   const second = await run('enterTenantManagement', 'operator', { _id: a })
   assert.deepEqual((await verifyDelegation(actor('operator'), second.delegationToken)).scope.permissions, currentPermissions)
   await run('setTenantStatus', 'root', { _id: a, enabled: false })
-  await assert.rejects(resolveEntryTenant(db, '00001'), { errCode: 'TENANT_ACCESS_FORBIDDEN' })
+  await assert.rejects(resolveEntryTenant(db, '00001'), { errCode: 'TENANT_DISABLED' })
   await run('setTenantStatus', 'root', { _id: a, enabled: true })
   const afterRemoval = await run('removeTenantPackage', 'root', { _id: a, product_package_id: addOn })
   assert.deepEqual(afterRemoval.product_package_ids, [pkg])
@@ -1189,7 +1194,7 @@ test('签名权限按租户隔离，新的签发读取最新的产品包', async
     { errCode: 'TENANT_INVALID' })
   await assert.rejects(run('setTenantExpiry', 'operator', { _id: datedTenant, expires_on: null }),
     { errCode: 'TENANT_ACCESS_FORBIDDEN' })
-  await assert.rejects(getLoginTenantInfo(db, '99999'), { errCode: 'TENANT_INVALID' })
+  await assert.rejects(getLoginTenantInfo(db, '99999'), { errCode: 'TENANT_NOT_FOUND' })
   await assert.rejects(getLoginTenantInfo(db, 'wrong'), { errCode: 'TENANT_INVALID' })
   assert.equal((await getLoginTenantInfo(db, '00000')).system_name, '')
   assert.equal((await getLoginTenantInfo(db, '00000')).theme_color, '')

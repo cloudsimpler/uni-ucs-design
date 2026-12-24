@@ -45,6 +45,45 @@ export function describeRequestError(error, fallback = '加载失败，请重试
     return { kind: 'request', message: readable ? message : fallback };
 }
 
+export const loginTenantMessages = {
+    disabled: '当前租户已停用，请联系平台管理员',
+    expired: '当前租户已到期，请联系平台管理员',
+    unavailable: '当前租户的产品包不可用，请联系平台管理员'
+};
+
+const loginWarnings = new Map([
+    ['ACCOUNT_ENTRY_FORBIDDEN', '当前账号无权登录此应用，请联系管理员'],
+    ['TENANT_DISABLED', loginTenantMessages.disabled],
+    ['TENANT_EXPIRED', loginTenantMessages.expired],
+    ['TENANT_PACKAGE_UNAVAILABLE', loginTenantMessages.unavailable],
+    ['uni-id-account-banned', '当前账号已停用，请联系管理员'],
+    ['uni-id-password-error-exceed-limit', '密码错误次数过多，请稍后再试']
+]);
+
+export function describeLoginError(error, method = 'password', fallback = '登录失败，请重试') {
+    const code = error?.errCode || error?.code;
+    if (loginWarnings.has(code)) return { kind: 'warning', message: loginWarnings.get(code) };
+    if (['TENANT_INVALID', 'TENANT_NOT_FOUND'].includes(code))
+        return { kind: 'request', message: '租户号无效，请检查后重试' };
+    if (['uni-id-password-error', 'uni-id-account-not-exists', 'uni-id-account-not-exists-in-current-app',
+        'uni-id-account-closed', 'ACCOUNT_NOT_AVAILABLE'].includes(code)) {
+        return { kind: 'request', message: method === 'password'
+            ? '账号、密码或租户号错误，请检查后重试' : '请检查手机号和租户号后重试' };
+    }
+    if (code === 'uni-id-mobile-verify-code-error')
+        return { kind: 'request', message: '短信验证码错误或已失效，请重新验证' };
+    const result = describeRequestError(error, fallback);
+    if (result.kind === 'permission')
+        return { kind: 'permission', message: '当前账号无法登录，请联系管理员' };
+    return result;
+}
+
+export function showLoginError(error, method, fallback) {
+    const { kind, message } = describeLoginError(error, method, fallback);
+    if (kind === 'warning' || kind === 'account') ElMessage.warning(message);
+    else ElMessage.error(message);
+}
+
 export function tableLoadError(error) {
     const { kind, message } = describeRequestError(error);
     if (['permission', 'session', 'account'].includes(kind)) return message;
