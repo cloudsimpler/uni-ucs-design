@@ -13,19 +13,6 @@
     }
   },
   {
-    "IndexName": "device_id",
-    "MgoKeySchema": {
-      "MgoIndexKeys": [
-        {
-          "Name": "device_id",
-          "Direction": "1",
-          "Type": "varchar"
-        }
-      ],
-      "MgoIsUnique": false
-    }
-  },
-  {
     "IndexName": "ip",
     "MgoKeySchema": {
       "MgoIndexKeys": [

@@ -24,36 +24,5 @@
       ],
       "MgoIsUnique": false
     }
-  },
-  {
-    "IndexName": "permission",
-    "MgoKeySchema": {
-      "MgoIndexKeys": [
-        {
-          "Name": "permission",
-          "Direction": "1",
-          "Type": "array"
-        }
-      ],
-      "MgoIsUnique": false
-    }
-  },
-  {
-    "IndexName": "recycle_date",
-    "MgoKeySchema": {
-      "MgoIndexKeys": [
-        {
-          "Name": "is_deleted",
-          "Direction": "1",
-          "Type": "bool"
-        },
-        {
-          "Name": "delete_date",
-          "Direction": "-1",
-          "Type": "long"
-        }
-      ],
-      "MgoIsUnique": false
-    }
   }
 ]

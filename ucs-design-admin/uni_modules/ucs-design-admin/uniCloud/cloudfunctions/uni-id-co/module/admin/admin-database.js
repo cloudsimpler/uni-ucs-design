@@ -3,7 +3,7 @@ const { tenantWhere, fail } = require('ucs-admin-common').tenantScope
 const { tenantDatabase } = require('ucs-admin-common').database
 
 const tenantTables = new Set([
-  'uni-id-users', 'uni-id-roles', 'uni-id-tag', 'uni-id-log',
+  'uni-id-users', 'uni-id-roles', 'uni-id-log',
   'ucsdb-department',
   'ucsdb-assets', 'ucsdb-asset-groups', 'ucsdb-asset-references', 'ucsdb-app-list'
 ])

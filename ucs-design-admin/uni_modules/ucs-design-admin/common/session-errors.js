@@ -1,4 +1,6 @@
-import { ElMessage } from 'element-plus';
+import { ref } from 'vue';
+import { ElLoading, ElMessage } from 'element-plus';
+import 'element-plus/es/components/loading/style/css.mjs';
 import 'element-plus/es/components/message/style/css.mjs';
 import { clearLocalSession, createTenantAdmin } from './tenant-session.js';
 import { getLoginRedirectUrl, getLoginTenantNo, rememberLoginTenant, loginPath } from './login-tenant.js';
@@ -130,7 +132,30 @@ export function leaveAdmin(requestToken, kind) {
     }
 }
 
+export const isLoggingOut = ref(false);
+
 export async function logoutAdmin() {
+    if (isLoggingOut.value || redirecting) return;
+    isLoggingOut.value = true;
+    let loading;
+    const timer = setTimeout(() => {
+        loading = ElLoading.service({
+            fullscreen: true,
+            lock: true,
+            background: 'var(--el-mask-color)',
+            text: '正在退出登录…'
+        });
+    }, 200);
+    try {
+        await endAdminSession();
+    } finally {
+        clearTimeout(timer);
+        isLoggingOut.value = false;
+        loading?.close();
+    }
+}
+
+async function endAdminSession() {
     const token = uni.getStorageSync('uni_id_token') || '';
     let api;
     try {

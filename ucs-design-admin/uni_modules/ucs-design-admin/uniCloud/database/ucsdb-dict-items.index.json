@@ -1,28 +1,5 @@
 [
   {
-    "IndexName": "dict_sort",
-    "MgoKeySchema": {
-      "MgoIndexKeys": [
-        {
-          "Name": "dict_id",
-          "Direction": "1",
-          "Type": "varchar"
-        },
-        {
-          "Name": "sort",
-          "Direction": "1",
-          "Type": "int"
-        },
-        {
-          "Name": "_id",
-          "Direction": "1",
-          "Type": "varchar"
-        }
-      ],
-      "MgoIsUnique": false
-    }
-  },
-  {
     "IndexName": "dict_id_value",
     "MgoKeySchema": {
       "MgoIndexKeys": [
@@ -38,29 +15,6 @@
         }
       ],
       "MgoIsUnique": true
-    }
-  },
-  {
-    "IndexName": "recycle_date",
-    "MgoKeySchema": {
-      "MgoIndexKeys": [
-        {
-          "Name": "dict_id",
-          "Direction": "1",
-          "Type": "varchar"
-        },
-        {
-          "Name": "is_deleted",
-          "Direction": "1",
-          "Type": "bool"
-        },
-        {
-          "Name": "delete_date",
-          "Direction": "-1",
-          "Type": "long"
-        }
-      ],
-      "MgoIsUnique": false
     }
   }
 ]

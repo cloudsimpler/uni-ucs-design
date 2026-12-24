@@ -29,7 +29,6 @@ module.exports = {
 
   getAccountCapabilities: { auth: true },
   getCurrentUserProfile: { auth: true },
-  listPersonalPlatforms: { auth: true },
   changePersonalBinding: { auth: true },
   getPersonalProfile: { auth: true },
   savePersonalProfile: { auth: true },

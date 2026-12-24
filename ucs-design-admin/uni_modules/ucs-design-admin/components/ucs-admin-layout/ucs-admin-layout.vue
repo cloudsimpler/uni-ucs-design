@@ -8,7 +8,7 @@
 				<el-button v-if="result.login" type="primary" @click="returnToLogin">{{ result.login }}</el-button>
 				<template v-else>
 					<el-button v-if="!result.retry && firstAllowedRoute" type="primary" :disabled="leaving" @click="goToAllowedPage">{{ firstAllowedRoute === homeRoute ? '返回首页' : '前往可访问页面' }}</el-button>
-					<el-button :type="!firstAllowedRoute && !result.retry ? 'primary' : 'default'" :loading="leaving" @click="leavePage">
+					<el-button :type="!firstAllowedRoute && !result.retry ? 'primary' : 'default'" :disabled="isLoggingOut" :loading="exitingDelegation" @click="leavePage">
 						{{ store.delegation ? '退出代管' : '退出登录' }}
 					</el-button>
 				</template>
@@ -79,12 +79,13 @@ import 'element-plus/es/components/skeleton/style/css.mjs';
 	import store, { currentDelegationId, PROFILE_ROUTE } from '../../common/store.js';
 	import pagesJson from '@/pages.json';
 	import { loadNavigation, normalizeMenuRoute, allowedMenuRoutes } from '../../common/navigation.js';
-	import { describeRequestError, requestResult, leaveAdmin, logoutAdmin } from '../../common/session-errors.js';
+	import { describeRequestError, requestResult, leaveAdmin, logoutAdmin, isLoggingOut } from '../../common/session-errors.js';
 	import { exitDelegation } from '../../common/tenant-session.js';
 	const accessLoading = ref(true), pageAllowed = ref(false), accessErrorKind = ref(''), firstAllowedRoute = ref('');
 	const goToAllowedPage = () => uni.redirectTo({ url: firstAllowedRoute.value });
 	const homeRoute = normalizeMenuRoute(pagesJson.pages[0].path);
-	const leaving = ref(false);
+	const exitingDelegation = ref(false);
+	const leaving = computed(() => exitingDelegation.value || isLoggingOut.value);
 	const reloading = ref(false);
 	function reloadAdmin() {
 		if (reloading.value || leaving.value) return;
@@ -112,12 +113,12 @@ import 'element-plus/es/components/skeleton/style/css.mjs';
 	}
 	async function leavePage() {
 		if (leaving.value) return;
-		leaving.value = true;
+		if (!store.delegation) return logoutAdmin();
+		exitingDelegation.value = true;
 		try {
-			if (store.delegation) await exitDelegation();
-			else await logoutAdmin();
+			await exitDelegation();
 		} finally {
-			leaving.value = false;
+			exitingDelegation.value = false;
 		}
 	}
 	let accessRequestId = 0;

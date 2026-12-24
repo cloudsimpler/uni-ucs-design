@@ -4,7 +4,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 const vm = require('node:vm')
 
-function browser() {
+function browser(overrides = {}) {
   const storage = new Map([
     ['uni_id_token', 'old'], ['uni_id_token_expired', Date.now() + 60000],
     ['ucs-admin-login-tenant-no', '00001'], ['ucs-admin-login-account', 'admin']
@@ -33,6 +33,7 @@ function browser() {
     useTenantBrand: () => ({}), useTenantTheme() {}, ElMessage: { warning() {} },
     pagesJson: { pages: [{ path: 'home' }] }, getCurrentPages: () => [{ route }]
   }
+  Object.assign(context, overrides)
   context.sessionStorage.getItem = key => context.sessionStorage.get(key)
   context.sessionStorage.removeItem = key => context.sessionStorage.delete(key)
   function load(file, names) {
@@ -209,6 +210,36 @@ for (const mode of ['fail', 'timeout']) {
     assert.deepEqual(redirects, ['https://example.org/admin/#' + context.loginPath])
   })
 }
+
+test('快速退出取消遮罩，慢请求只显示一次全屏 Loading，失败后关闭', async () => {
+  for (const slow of [false, true]) {
+    const timers = new Map()
+    let requests = 0, shown = 0, closed = 0, finish
+    const { context, api, redirects } = browser({
+      setTimeout(fn, delay) { timers.set(delay, fn); return delay },
+      clearTimeout(delay) { timers.delete(delay) },
+      ElLoading: { service(options) {
+        assert.equal(options.fullscreen, true)
+        assert.equal(options.lock, true)
+        assert.equal(options.background, 'var(--el-mask-color)')
+        shown++
+        return { close() { closed++ } }
+      } }
+    })
+    api.logout = () => new Promise(resolve => { requests++; finish = resolve })
+    const pending = context.logoutAdmin()
+    const repeated = context.logoutAdmin()
+    assert.equal(requests, 1)
+    assert.equal(shown, 0)
+    if (slow) timers.get(200)()
+    finish({ errCode: slow ? 'ECONNRESET' : 0 })
+    await Promise.all([pending, repeated])
+    assert.equal(shown, slow ? 1 : 0)
+    assert.equal(closed, shown)
+    assert.equal(timers.size, 0)
+    assert.equal(redirects.length, 1)
+  }
+})
 
 test('网络异常仍可退出本机，保留登录租户', async () => {
   const { context, storage, redirects, api } = browser()

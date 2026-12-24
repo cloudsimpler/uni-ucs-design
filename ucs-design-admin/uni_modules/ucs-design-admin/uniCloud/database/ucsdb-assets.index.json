@@ -1,45 +1,12 @@
 [
   {
-    "IndexName": "state_create_date",
-    "MgoKeySchema": {
-      "MgoIndexKeys": [
-        {
-          "Name": "state",
-          "Direction": "1",
-          "Type": "varchar"
-        },
-        {
-          "Name": "create_date",
-          "Direction": "-1",
-          "Type": "long"
-        },
-        {
-          "Name": "_id",
-          "Direction": "1",
-          "Type": "varchar"
-        }
-      ],
-      "MgoIsUnique": false
-    }
-  },
-  {
-    "IndexName": "group_state_date",
+    "IndexName": "group_id",
     "MgoKeySchema": {
       "MgoIndexKeys": [
         {
           "Name": "group_id",
           "Direction": "1",
           "Type": "varchar"
-        },
-        {
-          "Name": "state",
-          "Direction": "1",
-          "Type": "varchar"
-        },
-        {
-          "Name": "create_date",
-          "Direction": "-1",
-          "Type": "long"
         }
       ],
       "MgoIsUnique": false
@@ -66,29 +33,6 @@
           "Name": "tenant_id",
           "Direction": "1",
           "Type": "varchar"
-        }
-      ],
-      "MgoIsUnique": false
-    }
-  },
-  {
-    "IndexName": "recycle_date",
-    "MgoKeySchema": {
-      "MgoIndexKeys": [
-        {
-          "Name": "tenant_id",
-          "Direction": "1",
-          "Type": "varchar"
-        },
-        {
-          "Name": "is_deleted",
-          "Direction": "1",
-          "Type": "bool"
-        },
-        {
-          "Name": "delete_date",
-          "Direction": "-1",
-          "Type": "long"
         }
       ],
       "MgoIsUnique": false

@@ -335,20 +335,21 @@ test('个人中心只读本人授权，限制修改字段并隔离登录记录',
   await db.collection('uni-id-roles').add({ tenant_id: 'a', role_id: 'staff', role_name: '员工' })
   await db.collection('ucsdb-department').add({ tenant_id: 'a', _id: 'sales', name: '销售部' })
   const web = { ...ctx, clientPlatform: 'web', configUtils: { getOauthConfig: () => ({ appid: 'wx-test', appsecret: 'private' }) } }
-  assert.deepEqual((await personal.listPersonalPlatforms.call(web)).platforms,
+  assert.deepEqual((await personal.getPersonalProfile.call(web)).data.platforms,
     [{ provider: 'weixin', appid: 'wx-test', bound: false, status: 'available' },
       { provider: 'qq', bound: false, status: 'unsupported' }])
   const disabled = { ...web, configUtils: { getOauthConfig() { throw new Error('Config param required: web.oauth.weixin-web') } } }
-  assert.deepEqual((await personal.listPersonalPlatforms.call(disabled)).platforms[0],
+  assert.deepEqual((await personal.getPersonalProfile.call(disabled)).data.platforms[0],
     { provider: 'weixin', bound: false, status: 'unconfigured' })
   await assert.rejects(personal.changePersonalBinding.call(disabled, { provider: 'weixin', action: 'bind' }),
     { errMsg: '当前平台未开放授权' })
   await assert.rejects(personal.changePersonalBinding.call(web, { provider: 'qq', action: 'bind' }))
-  await assert.rejects(personal.listPersonalPlatforms.call({ ...web, adminScope: { ...scope, sessionId: 's' } }))
+  await assert.rejects(personal.getPersonalProfile.call({ ...web, adminScope: { ...scope, sessionId: 's' } }))
   await users.doc('me').update({ wx_openid: { web: 'hidden' } })
-  assert.equal((await personal.listPersonalPlatforms.call(web)).platforms[0].bound, true)
-  assert.equal((await personal.listPersonalPlatforms.call(disabled)).platforms[0].bound, true)
+  assert.equal((await personal.getPersonalProfile.call(web)).data.platforms[0].bound, true)
+  assert.equal((await personal.getPersonalProfile.call(disabled)).data.platforms[0].bound, true)
   const { data } = await personal.getPersonalProfile.call(ctx)
+  assert.equal(JSON.stringify(data).includes('hidden'), false)
   assert.deepEqual(data.roles, ['员工'])
   assert.equal(data.departmentName, '销售部')
   assert.equal(Object.hasOwn(data, 'password'), false)

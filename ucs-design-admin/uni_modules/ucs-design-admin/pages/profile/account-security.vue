@@ -32,7 +32,7 @@
 			</div>
 		</li>
 	</ul>
-	<ThirdPartyAuth @busy="setBusy" />
+	<ThirdPartyAuth :platforms="profile.platforms" @busy="setBusy" @update:platforms="emit('platforms', $event)" />
 	<el-dialog
 		v-if="dialog"
 		:model-value="true"
@@ -63,7 +63,7 @@ import ChangePassword from './change-password.vue';
 import ChangeMobile from './change-mobile.vue';
 import store from '../../common/store.js';
 const props = defineProps({ profile: { type: Object, required: true } });
-const emit = defineEmits(['mobile', 'busy']);
+const emit = defineEmits(['mobile', 'busy', 'platforms']);
 const dialog = ref(''),
 	busy = ref(false);
 const maskedMobile = computed(() => props.profile.mobile?.replace(/^(\d{3})\d+(\d{4})$/, '$1****$2'));

@@ -5,23 +5,20 @@ const { queryLoginLogs, validatePagination } = require('./user-admin')
 const { actorName, updateFields } = require('ucs-admin-common').recordMetadata
 const { PLATFORM_TENANT_ID } = require('ucs-admin-common').platformTenant
 
-async function self(context) {
+async function self(context, includeBindings = false) {
   const { adminDb: db, adminScope: scope, authInfo } = context
   if (!scope?.uid || scope.uid !== authInfo?.uid || scope.sessionId || scope.userDelegationId)
     fail('请使用本人账号进入个人中心')
   const user = (await db.collection('uni-id-users').doc(scope.uid).field({
     _id: true, tenant_id: true, username: true, nickname: true, gender: true, mobile: true,
-    avatar: true, password: true, password_secret_version: true, role: true, department_id: true, account_type: true, status: true, is_root: true
+    avatar: true, password: true, password_secret_version: true, role: true, department_id: true, account_type: true, status: true, is_root: true,
+    ...(includeBindings ? { wx_openid: true, wx_unionid: true, qq_openid: true, qq_unionid: true } : {})
   }).get()).data[0]
   if (!user || !hasManagementIdentity(user) || (user.status || 0) !== 0) fail('当前账号不可用')
   return { db, scope, user }
 }
 
-async function personalPlatforms(context) {
-  const { db, user } = await self(context)
-  const { data: [account] } = await db.collection('uni-id-users').doc(user._id).field({
-    wx_openid: true, wx_unionid: true, qq_openid: true, qq_unionid: true
-  }).get()
+function personalPlatforms(context, user) {
   const platforms = []
   const client = context.clientPlatform
   const web = ['web', 'h5'].includes(client)
@@ -37,7 +34,7 @@ async function personalPlatforms(context) {
       }
     }
     const prefix = provider === 'weixin' ? 'wx' : 'qq'
-    const bound = Boolean(account[prefix + '_unionid'] || Object.values(account[prefix + '_openid'] || {}).some(Boolean))
+    const bound = Boolean(user[prefix + '_unionid'] || Object.values(user[prefix + '_openid'] || {}).some(Boolean))
     const status = !supported ? 'unsupported' : config?.appid && config.appsecret ? 'available' : 'unconfigured'
     const platform = { provider, bound, status }
     if (status === 'available') platform.appid = config.appid
@@ -61,12 +58,9 @@ function checkMobileChange(context, user, mobile, password) {
 }
 
 module.exports = {
-  async listPersonalPlatforms() {
-    const { platforms } = await personalPlatforms(this)
-    return { errCode: 0, platforms }
-  },
   async changePersonalBinding({ provider, action, code, accessToken, accessTokenExpired } = {}) {
-    const { platforms, hasPassword } = await personalPlatforms(this)
+    const { user } = await self(this, true)
+    const { platforms, hasPassword } = personalPlatforms(this, user)
     const platform = platforms.find(item => item.provider === provider)
     if (platform?.status !== 'available') fail('当前平台未开放授权')
     const weixin = provider === 'weixin'
@@ -86,7 +80,7 @@ module.exports = {
     })
   },
   async getPersonalProfile() {
-    const { db, scope, user } = await self(this)
+    const { db, scope, user } = await self(this, true)
     const ids = user.role || []
     const [roles, departments] = await Promise.all([
       readByIds(db, 'uni-id-roles', 'role_id', ids),
@@ -94,6 +88,7 @@ module.exports = {
     ])
     const { username, nickname, gender, mobile, avatar, is_root } = user
     return { errCode: 0, data: {
+      platforms: personalPlatforms(this, user).platforms,
       username, nickname, gender, mobile, avatar, hasPassword: Boolean(user.password), is_root: Boolean(is_root),
       tenant: { name: scope.tenant.name, tenant_no: scope.tenant.tenant_no },
       departmentName: departments[0]?.name || '',

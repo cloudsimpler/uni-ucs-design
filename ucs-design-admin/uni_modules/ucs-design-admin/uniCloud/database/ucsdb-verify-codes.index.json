@@ -1,13 +1,21 @@
 [
   {
-    "IndexName": "mobile_code_",
+    "IndexName": "mobile",
     "MgoKeySchema": {
       "MgoIndexKeys": [
         {
           "Name": "mobile",
           "Direction": "1",
           "Type": "varchar"
-        },
+        }
+      ],
+      "MgoIsUnique": false
+    }
+  },
+  {
+    "IndexName": "code",
+    "MgoKeySchema": {
+      "MgoIndexKeys": [
         {
           "Name": "code",
           "Direction": "1",
@@ -18,43 +26,33 @@
     }
   },
   {
-    "IndexName": "email_code_",
+    "IndexName": "email",
     "MgoKeySchema": {
       "MgoIndexKeys": [
         {
           "Name": "email",
           "Direction": "1",
           "Type": "varchar"
-        },
-        {
-          "Name": "code",
-          "Direction": "1",
-          "Type": "varchar"
         }
       ],
       "MgoIsUnique": false
     }
   },
   {
-    "IndexName": "device_uuid_code_",
+    "IndexName": "device_uuid",
     "MgoKeySchema": {
       "MgoIndexKeys": [
         {
           "Name": "device_uuid",
           "Direction": "1",
           "Type": "varchar"
-        },
-        {
-          "Name": "code",
-          "Direction": "1",
-          "Type": "varchar"
         }
       ],
       "MgoIsUnique": false
     }
   },
   {
-    "IndexName": "expired_data_",
+    "IndexName": "expired_date",
     "MgoKeySchema": {
       "MgoIndexKeys": [
         {

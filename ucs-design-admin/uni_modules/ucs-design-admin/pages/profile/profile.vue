@@ -27,6 +27,7 @@
 				:profile="profile"
 				@busy="busy = $event"
 				@mobile="profile.mobile = $event"
+				@platforms="profile.platforms = $event"
 			/>
 			<LoginRecord v-if="active === 'logs'" />
 		</template>

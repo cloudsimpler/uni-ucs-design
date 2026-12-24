@@ -156,37 +156,11 @@
     }
   },
   {
-    "IndexName": "tags",
-    "MgoKeySchema": {
-      "MgoIndexKeys": [
-        {
-          "Name": "tags",
-          "Direction": "1",
-          "Type": "array"
-        }
-      ],
-      "MgoIsUnique": false
-    }
-  },
-  {
     "IndexName": "register_date",
     "MgoKeySchema": {
       "MgoIndexKeys": [
         {
           "Name": "register_date",
-          "Direction": "-1",
-          "Type": "long"
-        }
-      ],
-      "MgoIsUnique": false
-    }
-  },
-  {
-    "IndexName": "last_login_date",
-    "MgoKeySchema": {
-      "MgoIndexKeys": [
-        {
-          "Name": "last_login_date",
           "Direction": "-1",
           "Type": "long"
         }
@@ -234,32 +208,6 @@
     }
   },
   {
-    "IndexName": "register_env_app_version_",
-    "MgoKeySchema": {
-      "MgoIndexKeys": [
-        {
-          "Name": "register_env.appVersion",
-          "Direction": "1",
-          "Type": "varchar"
-        }
-      ],
-      "MgoIsUnique": false
-    }
-  },
-  {
-    "IndexName": "register_env_channel_",
-    "MgoKeySchema": {
-      "MgoIndexKeys": [
-        {
-          "Name": "register_env.channel",
-          "Direction": "1",
-          "Type": "varchar"
-        }
-      ],
-      "MgoIsUnique": false
-    }
-  },
-  {
     "IndexName": "tenant_id",
     "MgoKeySchema": {
       "MgoIndexKeys": [
@@ -267,34 +215,6 @@
           "Name": "tenant_id",
           "Direction": "1",
           "Type": "varchar"
-        }
-      ],
-      "MgoIsUnique": false
-    }
-  },
-  {
-    "IndexName": "recycle_date",
-    "MgoKeySchema": {
-      "MgoIndexKeys": [
-        {
-          "Name": "tenant_id",
-          "Direction": "1",
-          "Type": "varchar"
-        },
-        {
-          "Name": "account_type",
-          "Direction": "1",
-          "Type": "int"
-        },
-        {
-          "Name": "is_deleted",
-          "Direction": "1",
-          "Type": "bool"
-        },
-        {
-          "Name": "delete_date",
-          "Direction": "-1",
-          "Type": "long"
         }
       ],
       "MgoIsUnique": false

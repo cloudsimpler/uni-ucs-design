@@ -1,8 +1,6 @@
 <template>
-	<el-skeleton v-if="loading" :rows="3" animated />
-	<UcsAdminException v-else-if="error" class="auth-error" title="授权信息加载失败" :description="error" retry @retry="load" />
-	<ul v-else class="auth-list">
-		<li v-for="row in rows" :key="row.provider" class="auth-item">
+	<ul class="auth-list">
+		<li v-for="row in platforms" :key="row.provider" class="auth-item">
 			<span class="platform">
 				<img class="brand-icon" :class="{ muted: row.status !== 'available' }" :src="icons[row.provider]" alt="" />
 				{{ names[row.provider] }}账号
@@ -25,43 +23,28 @@
 	</ul>
 </template>
 <script setup>
-import UcsAdminException from '../../components/ucs-admin-exception/ucs-admin-exception.vue';
 import { showOperationError } from '../../common/operation-error.js';
 import { ref, onMounted } from 'vue';
 import wechatIcon from '../../static/auth-icons/wechat.svg';
 import qqIcon from '../../static/auth-icons/qq.svg';
-import { ElButton, ElMessage, ElMessageBox, ElSkeleton } from 'element-plus';
+import { ElButton, ElMessage, ElMessageBox } from 'element-plus';
 import 'element-plus/es/components/button/style/css.mjs';
 import 'element-plus/es/components/message/style/css.mjs';
 import 'element-plus/es/components/message-box/style/css.mjs';
-import 'element-plus/es/components/skeleton/style/css.mjs';
 import { call } from './profile-api.js';
 import { describeRequestError } from '../../common/session-errors.js';
 import { PROFILE_ROUTE } from '../../common/store.js';
 const icons = { weixin: wechatIcon, qq: qqIcon };
 const names = { weixin: '微信', qq: 'QQ' };
-const emit = defineEmits(['busy']);
-const loading = ref(true),
-	busy = ref(false),
-	rows = ref([]),
-	error = ref('');
+const props = defineProps({ platforms: { type: Array, required: true } });
+const emit = defineEmits(['busy', 'update:platforms']);
+const busy = ref(false);
 const key = 'ucs-weixin-binding';
 function describePlatform({ provider, status, bound }) {
 	const prefix = bound ? '已绑定，' : '';
 	if (status === 'unsupported') return prefix + '当前客户端暂不支持此平台授权。';
 	if (status === 'unconfigured') return prefix + '当前应用尚未开启此平台授权。';
 	return bound ? '已绑定，解除后将移除各端的绑定关系。' : '未绑定，授权后可将此账号与' + names[provider] + '关联。';
-}
-async function load() {
-	loading.value = true;
-	error.value = '';
-	try {
-		rows.value = (await call('listPersonalPlatforms')).platforms;
-	} catch (e) {
-		error.value = describeRequestError(e, '请稍后重试或联系管理员').message;
-	} finally {
-		loading.value = false;
-	}
 }
 function authorize(appid) {
 	const state = Array.from(crypto.getRandomValues(new Uint8Array(24)), (n) => n.toString(16).padStart(2, '0')).join('');
@@ -101,7 +84,9 @@ async function apply(params) {
 	try {
 		await call('changePersonalBinding', params);
 		ElMessage.success(params.action === 'unbind' ? '已解除绑定' : '绑定成功');
-		await load();
+		emit('update:platforms', props.platforms.map(row =>
+			row.provider === params.provider ? { ...row, bound: params.action === 'bind' } : row
+		));
 	} catch (e) {
 		showOperationError(describeRequestError(e, '授权操作失败').message);
 	} finally {
@@ -147,9 +132,8 @@ async function select({ provider, appid, bound }) {
 	}
 }
 onMounted(async () => {
-	await load();
 	// #ifdef H5
-	if (error.value || !location.hash.includes('?binding=weixin')) return;
+	if (!location.hash.includes('?binding=weixin')) return;
 	const result = JSON.parse(sessionStorage.getItem(key + '-result') || 'null');
 	sessionStorage.removeItem(key + '-result');
 	history.replaceState(history.state, '', location.pathname + location.search + '#' + PROFILE_ROUTE);
@@ -157,7 +141,7 @@ onMounted(async () => {
 		!result ||
 		result.uid !== uniCloud.getCurrentUserInfo().uid ||
 		result.expires <= Date.now() ||
-		!rows.value.some(
+		!props.platforms.some(
 			(row) => row.provider === 'weixin' && row.status === 'available' && row.appid === result.appid && !row.bound
 		)
 	)
@@ -168,9 +152,6 @@ onMounted(async () => {
 });
 </script>
 <style scoped>
-.auth-error.el-result {
-	min-height: auto;
-}
 .brand-icon {
 	width: 18px;
 	height: 18px;
@@ -178,10 +159,6 @@ onMounted(async () => {
 }
 .brand-icon.muted {
 	opacity: 0.65;
-}
-.el-skeleton {
-	padding: 20px;
-	box-sizing: border-box;
 }
 </style>
 <style scoped src="./security-list.css"></style>

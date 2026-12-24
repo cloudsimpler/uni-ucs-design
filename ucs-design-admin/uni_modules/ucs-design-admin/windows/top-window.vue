@@ -47,7 +47,7 @@
 				<button type="button" class="account-trigger" aria-label="账号菜单" :disabled="!hasAccountMenu || isLoggingOut">
 					<el-avatar :size="32" :src="account.avatarPreview" class="account-avatar"><el-icon><User /></el-icon></el-avatar>
 					<span class="account-info">
-						<span class="account-name" :title="accountError || displayName">{{ isLoggingOut ? '正在退出…' : displayName }}</span>
+						<span class="account-name" :title="accountError || displayName">{{ displayName }}</span>
 						<span v-if="account.username" class="account-username" :title="account.username">{{ account.username }}</span>
 					</span>
 					<el-icon v-if="hasAccountMenu" class="account-arrow"><ArrowDown /></el-icon>
@@ -90,7 +90,7 @@ import 'element-plus/es/components/tooltip/style/css.mjs';
 	import { useTenantTheme, refreshTenantTheme } from '../common/tenant-theme.js';
 	import { sidebarWidth } from '../common/window-layout.js';
 	import { resolveUserAvatars } from '../common/avatar.js';
-	import { importTenantAdmin, withSessionHandling, describeRequestError, logoutAdmin } from '../common/session-errors.js';
+	import { importTenantAdmin, withSessionHandling, describeRequestError, logoutAdmin, isLoggingOut } from '../common/session-errors.js';
 
 	const brandTenant = ref(null);
 	const { name: brandName, logo: brandLogo, logoLoading: brandLogoLoading, resetLogo } = useTenantBrand(() => brandTenant.value);
@@ -186,7 +186,6 @@ import 'element-plus/es/components/tooltip/style/css.mjs';
 		document.removeEventListener('fullscreenchange', syncFullscreen);
 		document.removeEventListener('webkitfullscreenchange', syncFullscreen);
 	});
-	const isLoggingOut = ref(false);
 	function shortcutGuide(address) {
 		async function copyAddress() {
 			try {
@@ -222,17 +221,12 @@ import 'element-plus/es/components/tooltip/style/css.mjs';
 			return;
 		}
 		if (command !== 'logout' || isLoggingOut.value || store.delegation) return;
-		isLoggingOut.value = true;
 		try {
-			uni.showLoading({ title: '正在退出…', mask: true });
 			await logoutAdmin();
 		} catch (error) {
 			const { kind, message } = describeRequestError(error, '退出登录失败，请重试');
 			if (kind !== 'session') ElMessage.error(message);
 			console.error('退出登录失败', error);
-		} finally {
-			uni.hideLoading();
-			isLoggingOut.value = false;
 		}
 	};
 </script>
