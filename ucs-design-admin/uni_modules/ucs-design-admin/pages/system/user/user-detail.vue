@@ -10,9 +10,7 @@
 		append-to-body
 	>
 		<el-skeleton v-if="loading && !user" :rows="12" animated />
-		<el-result v-else-if="error" icon="error" :title="accountLabel + '详情加载失败'" :sub-title="error">
-			<template #extra><el-button type="primary" @click="reload">重新加载</el-button></template>
-		</el-result>
+		<UcsAdminException v-else-if="error" icon="error" :title="accountLabel + '详情加载失败'" :description="error" retry @retry="reload" />
 		<div v-else-if="user" v-loading="loading" class="detail-content">
 			<div class="detail-summary">
 				<div class="detail-profile">
@@ -107,14 +105,13 @@
 </template>
 
 <script setup>
+import UcsAdminException from '../../../components/ucs-admin-exception/ucs-admin-exception.vue';
 import { importTenantAdmin, describeRequestError } from '../../../common/session-errors.js';
-import { ElAvatar, ElButton, ElDialog, ElIcon, ElResult, ElSkeleton, ElTabPane, ElTabs, ElTag, vLoading } from 'element-plus';
+import { ElAvatar, ElDialog, ElIcon, ElSkeleton, ElTabPane, ElTabs, ElTag, vLoading } from 'element-plus';
 import 'element-plus/es/components/avatar/style/css.mjs';
-import 'element-plus/es/components/button/style/css.mjs';
 import 'element-plus/es/components/dialog/style/css.mjs';
 import '../../../common/styles/dialog.css';
 import 'element-plus/es/components/icon/style/css.mjs';
-import 'element-plus/es/components/result/style/css.mjs';
 import 'element-plus/es/components/skeleton/style/css.mjs';
 import 'element-plus/es/components/tab-pane/style/css.mjs';
 import 'element-plus/es/components/tabs/style/css.mjs';

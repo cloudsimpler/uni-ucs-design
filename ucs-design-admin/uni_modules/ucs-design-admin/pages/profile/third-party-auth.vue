@@ -1,8 +1,6 @@
 <template>
 	<el-skeleton v-if="loading" :rows="3" animated />
-	<el-result v-else-if="error" icon="warning" title="授权信息加载失败" :sub-title="error">
-		<template #extra><el-button type="primary" @click="load">重新加载</el-button></template>
-	</el-result>
+	<UcsAdminException v-else-if="error" class="auth-error" title="授权信息加载失败" :description="error" retry @retry="load" />
 	<ul v-else class="auth-list">
 		<li v-for="row in rows" :key="row.provider" class="auth-item">
 			<span class="platform">
@@ -27,15 +25,15 @@
 	</ul>
 </template>
 <script setup>
+import UcsAdminException from '../../components/ucs-admin-exception/ucs-admin-exception.vue';
 import { showOperationError } from '../../common/operation-error.js';
 import { ref, onMounted } from 'vue';
 import wechatIcon from '../../static/auth-icons/wechat.svg';
 import qqIcon from '../../static/auth-icons/qq.svg';
-import { ElButton, ElMessage, ElMessageBox, ElResult, ElSkeleton } from 'element-plus';
+import { ElButton, ElMessage, ElMessageBox, ElSkeleton } from 'element-plus';
 import 'element-plus/es/components/button/style/css.mjs';
 import 'element-plus/es/components/message/style/css.mjs';
 import 'element-plus/es/components/message-box/style/css.mjs';
-import 'element-plus/es/components/result/style/css.mjs';
 import 'element-plus/es/components/skeleton/style/css.mjs';
 import { call } from './profile-api.js';
 import { describeRequestError } from '../../common/session-errors.js';
@@ -170,6 +168,9 @@ onMounted(async () => {
 });
 </script>
 <style scoped>
+.auth-error.el-result {
+	min-height: auto;
+}
 .brand-icon {
 	width: 18px;
 	height: 18px;

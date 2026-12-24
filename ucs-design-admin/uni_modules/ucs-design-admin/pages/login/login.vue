@@ -1,14 +1,12 @@
 <template>
   <main class="login-page" :class="{ 'is-confirming-tenant': !tenantReady }">
-    <div v-if="!tenantReady" class="tenant-loading" role="status">
-      <template v-if="entryError">
-        <span>{{ entryError }}</span>
-        <el-button type="primary" @click="resolveEntry">重新加载</el-button>
-      </template>
-      <template v-else>
-        <span class="tenant-loading-spinner" aria-hidden="true"></span>
-        <span>正在确认登录系统…</span>
-      </template>
+    <UcsAdminException v-if="entryError" :icon="entryError.icon" :title="entryError.title"
+      :description="entryError.description" retry @retry="resolveEntry">
+      <el-button @click="returnToLogin">返回登录</el-button>
+    </UcsAdminException>
+    <div v-else-if="!tenantReady" class="tenant-loading" role="status">
+      <span class="tenant-loading-spinner" aria-hidden="true"></span>
+      <span>正在确认登录系统…</span>
     </div>
     <section v-if="tenantReady" class="welcome-panel" aria-label="平台介绍">
       <div class="workspace-art" :class="{ 'is-loaded': workspaceArtLoaded }" aria-hidden="true">
@@ -44,7 +42,8 @@ import { computed, ref, onBeforeUnmount } from 'vue';
 import { onLoad } from '@dcloudio/uni-app';
 import { getLoginTenantNo, isTenantNo } from '../../common/login-tenant.js';
 import { clearLocalSession } from '../../common/tenant-session.js';
-import { describeRequestError } from '../../common/session-errors.js';
+import { describeRequestError, requestResult } from '../../common/session-errors.js';
+import UcsAdminException from '../../components/ucs-admin-exception/ucs-admin-exception.vue';
 import { ElButton, ElMessageBox } from 'element-plus';
 import 'element-plus/es/components/button/style/css.mjs';
 import 'element-plus/es/components/message-box/style/css.mjs';
@@ -57,7 +56,7 @@ const workspaceArtLoaded = ref(false);
 const tenantReady = computed(() => routeOptions.value !== null && loginTenant.value !== undefined);
 const { name: brandName, logo: brandLogo, logoLoading: brandLogoLoading, resetLogo } = useTenantBrand(() => loginTenant.value);
 useTenantTheme(() => !store.isLogin && tenantReady.value ? (loginTenant.value?.theme_color || '') : undefined);
-const entryError = ref('');
+const entryError = ref(null);
 let options = {};
 let pending = false;
 let disposed = false;
@@ -87,7 +86,7 @@ async function keepSession(tenantNo) {
 async function resolveEntry() {
   if (pending || disposed) return;
   pending = true;
-  entryError.value = '';
+  entryError.value = null;
   // uniIdRouter may open the login page directly when a local token has expired.
   const expires = Number(uni.getStorageSync('uni_id_token_expired'));
   const fromExpiredSession = options.uniIdRedirectUrl && expires > 0 && expires <= Date.now();
@@ -106,13 +105,24 @@ async function resolveEntry() {
     const { kind, message } = describeRequestError(error, '暂时无法进入系统，请稍后重试');
     if (kind !== 'session' && kind !== 'account') {
       store.isLogin = false;
-      entryError.value = message;
+      const { title, icon } = requestResult(kind);
+      entryError.value = { title: kind === 'permission' ? '暂无访问权限' : title, icon, description: message, tenantNo };
       return;
     }
   } finally {
     pending = false;
   }
+  showLoginForm(tenantNo);
+}
+
+function returnToLogin() {
+  if (pending || !entryError.value) return;
+  showLoginForm(entryError.value.tenantNo);
+}
+
+function showLoginForm(tenantNo) {
   if (disposed) return;
+  entryError.value = null;
   clearLocalSession();
   loginTenant.value = undefined;
   workspaceArtLoaded.value = false;
@@ -138,7 +148,7 @@ const currentYear = new Date().getFullYear();
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
   -webkit-font-smoothing: antialiased;
 }
-.login-page.is-confirming-tenant { display: grid; grid-template-columns: 1fr; place-items: center; }
+.login-page.is-confirming-tenant { grid-template-columns: minmax(0, 1fr); place-items: center; overflow: auto; }
 .tenant-loading {
   display: flex;
   flex-direction: column;

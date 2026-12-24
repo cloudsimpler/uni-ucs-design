@@ -45,7 +45,7 @@ function browser() {
   load('common/tenant-session.js', 'clearLocalSession, createTenantAdmin')
   load('common/session-errors.js', 'importTenantAdmin, requestResult, describeRequestError, tableLoadError, withSessionHandling, leaveAdmin, logoutAdmin')
   load('common/navigation.js', 'loginEntryRoute, loadNavigation')
-  load('pages/login/login.vue', 'entryError, routeOptions, resolveEntry, options')
+  load('pages/login/login.vue', 'entryError, routeOptions, resolveEntry, returnToLogin, options')
   context.options.tenant_no = '00001'
   return { context, storage, store, api, redirects }
 }
@@ -129,18 +129,37 @@ test('旧请求不能清除新登录，失效会话清除代管及缓存并保�
   assert.match(redirects[0], /tenant_no=00001/)
 })
 
+test('入口异常返回登录清理本地会话，保留短链接目标租户和回跳路径', async () => {
+  const { context, storage, api, redirects } = browser()
+  context.options.tenant_no = '00002'
+  context.options.uniIdRedirectUrl = '/home'
+  api.getTenantContext = async () => { throw new Error('ECONNRESET') }
+  await context.resolveEntry()
+  assert.equal(context.entryError.value.title, '服务暂不可用')
+  assert.equal(context.entryError.value.icon, 'error')
+  assert.equal(storage.get('uni_id_token'), 'old')
+  context.returnToLogin()
+  assert.equal(context.entryError.value, null)
+  assert.equal(storage.has('uni_id_token'), false)
+  assert.equal(storage.has('uni_id_token_expired'), false)
+  assert.equal(context.routeOptions.value.tenant_no, '00002')
+  assert.equal(context.routeOptions.value.uniIdRedirectUrl, '/home')
+  assert.deepEqual(redirects, [])
+})
+
 for (const method of ['getTenantContext', 'getCurrentMenus']) {
   test(method + ' 网络异常保留凭据，重试成功才进入后台', async () => {
     const { context, storage, api, redirects } = browser()
     const original = api[method]
     api[method] = async () => { throw new Error('offline') }
     await context.resolveEntry()
-    assert.match(context.entryError.value, /重试/)
+    assert.equal(context.entryError.value.title, '网络连接异常')
+    assert.match(context.entryError.value.description, /重试/)
     assert.equal(storage.get('uni_id_token'), 'old')
     assert.deepEqual(redirects, [])
     api[method] = original
     await context.resolveEntry()
-    assert.equal(context.entryError.value, '')
+    assert.equal(context.entryError.value, null)
     assert.deepEqual(redirects, ['/home'])
   })
 }

@@ -2,19 +2,17 @@
 	<div ref="layoutRef" class="admin-layout" :class="{ 'admin-viewport': mode === 'table' || mode === 'split' }">
 		<ucs-admin-delegation v-if="store.delegation" class="layout-delegation" />
 		<div v-if="accessLoading" class="layout-access-state"><el-skeleton :rows="5" animated /></div>
-		<div v-else-if="!pageAllowed" class="layout-access-result" role="status">
-			<el-result :icon="result.icon || 'warning'" :title="result.title" :sub-title="result.description">
-				<template #extra>
-					<el-button v-if="result.login" type="primary" @click="returnToLogin">{{ result.login }}</el-button>
-					<template v-else>
-						<el-button v-if="result.retry" type="primary" :disabled="leaving" :loading="reloading" @click="reloadAdmin">重新加载</el-button>
-						<el-button v-else-if="firstAllowedRoute" type="primary" :disabled="leaving" @click="goToAllowedPage">{{ firstAllowedRoute === homeRoute ? '返回首页' : '前往可访问页面' }}</el-button>
-						<el-button :type="!firstAllowedRoute && !result.retry ? 'primary' : 'default'" :loading="leaving" @click="leavePage">
-							{{ store.delegation ? '退出代管' : '退出登录' }}
-						</el-button>
-					</template>
+		<div v-else-if="!pageAllowed" class="layout-access-result">
+			<UcsAdminException :icon="result.icon" :title="result.title" :description="result.description"
+				:retry="result.retry" :disabled="leaving" :loading="reloading" @retry="reloadAdmin">
+				<el-button v-if="result.login" type="primary" @click="returnToLogin">{{ result.login }}</el-button>
+				<template v-else>
+					<el-button v-if="!result.retry && firstAllowedRoute" type="primary" :disabled="leaving" @click="goToAllowedPage">{{ firstAllowedRoute === homeRoute ? '返回首页' : '前往可访问页面' }}</el-button>
+					<el-button :type="!firstAllowedRoute && !result.retry ? 'primary' : 'default'" :loading="leaving" @click="leavePage">
+						{{ store.delegation ? '退出代管' : '退出登录' }}
+					</el-button>
 				</template>
-			</el-result>
+			</UcsAdminException>
 		</div>
 		<div v-else-if="mode === 'split'" class="layout-panel layout-split">
 			<aside v-if="$slots.aside" class="split-aside"><slot name="aside" /></aside>
@@ -65,15 +63,15 @@
 </template>
 
 <script setup>
+import UcsAdminException from '../ucs-admin-exception/ucs-admin-exception.vue';
 import { PAGE_SIZE, PAGE_SIZES, PAGER_COUNT } from '../../common/pagination.js';
 import '../../common/styles/variables.css';
 import '../../common/styles/scrollbar.css';
 import '../../common/styles/table.css';
-import { ElButton, ElPagination, ElResult, ElSkeleton } from 'element-plus';
+import { ElButton, ElPagination, ElSkeleton } from 'element-plus';
 import UcsAdminDelegation from '../ucs-admin-delegation/ucs-admin-delegation.vue';
 import 'element-plus/es/components/button/style/css.mjs';
 import 'element-plus/es/components/pagination/style/css.mjs';
-import 'element-plus/es/components/result/style/css.mjs';
 import 'element-plus/es/components/skeleton/style/css.mjs';
 
 	import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue';
@@ -253,12 +251,6 @@ import 'element-plus/es/components/skeleton/style/css.mjs';
 		display: flex;
 		overflow: auto;
 	}
-	.layout-access-result :deep(.el-result) { margin: auto; }
-	.layout-access-result :deep(.icon-warning) { color: var(--el-color-warning); }
-	.layout-access-result :deep(.icon-error) { color: var(--el-color-danger); }
-	.layout-access-result :deep(.el-result__icon svg) { width: 56px; height: 56px; }
-	.layout-access-result :deep(.el-result__title p) { font-size: 20px; }
-	.layout-access-result :deep(.el-result__subtitle p) { font-size: 14px; color: var(--el-text-color-secondary); }
 	.admin-layout :deep(table) {
 		user-select: text;
 	}
