@@ -31,7 +31,6 @@
 				</RecycleTools>
 			</div>
 		</div>
-		<el-alert v-if="error" :title="error" type="error" show-icon :closable="false" />
 		<el-table
 			v-loading="loading"
 			:data="rows"
@@ -39,7 +38,7 @@
 			class="version-table"
 		>
 			<template #empty>
-				<el-empty :image-size="100" :description="error ? '加载失败，请刷新重试' : `暂无 ${platformLabel(activePlatform)} 版本，请新增版本`" />
+				<el-empty :image-size="100" :description="error || `暂无 ${platformLabel(activePlatform)} 版本，请新增版本`" />
 			</template>
 			<el-table-column prop="version" label="版本号" width="110" align="center" />
 			<el-table-column label="包类型" width="120" align="center">
@@ -259,13 +258,12 @@
 </template>
 
 <script setup>
+import { importTenantAdmin, describeRequestError, tableLoadError } from '../../../common/session-errors.js';
 import { showOperationError } from '../../../common/operation-error.js';
 import RecycleTools from '../../../components/ucs-admin-recycle-bin/RecycleTools.vue';
 import { PAGE_SIZE, PAGE_SIZES, PAGER_COUNT } from '../../../common/pagination.js';
-import { importTenantAdmin } from '../../../common/tenant-session.js';
 import '../../../common/styles/dialog.css';
-import { ElAlert, ElButton, ElDescriptions, ElDescriptionsItem, ElDialog, ElEmpty, ElForm, ElFormItem, ElInput, ElPagination, ElProgress, ElRadio, ElRadioGroup, ElSwitch, ElTabPane, ElTable, ElTableColumn, ElTabs, ElTag, ElUpload, vLoading } from 'element-plus';
-import 'element-plus/es/components/alert/style/css.mjs';
+import { ElButton, ElDescriptions, ElDescriptionsItem, ElDialog, ElEmpty, ElForm, ElFormItem, ElInput, ElPagination, ElProgress, ElRadio, ElRadioGroup, ElSwitch, ElTabPane, ElTable, ElTableColumn, ElTabs, ElTag, ElUpload, vLoading } from 'element-plus';
 import 'element-plus/es/components/button/style/css.mjs';
 import 'element-plus/es/components/descriptions/style/css.mjs';
 import 'element-plus/es/components/descriptions-item/style/css.mjs';
@@ -364,7 +362,7 @@ const rules = {
 		callback(valid ? undefined : new Error('请上传安装包或填写 HTTPS 链接'));
 	}, trigger: 'blur' }]
 };
-const message = (e) => e?.errMsg || e?.message || '操作失败，请重试';
+const message = (e) => describeRequestError(e, '操作失败，请重试').message;
 let request = 0,
 	disposed = false;
 async function call(name, params = {}) {
@@ -385,7 +383,7 @@ async function load() {
 		total.value = result.pagination.count;
 	} catch (e) {
 		if (id === request) {
-			error.value = message(e);
+			error.value = tableLoadError(e);
 			rows.value = [];
 			total.value = 0;
 			Object.assign(auth, { create: false, update: false, delete: false, publish: false });

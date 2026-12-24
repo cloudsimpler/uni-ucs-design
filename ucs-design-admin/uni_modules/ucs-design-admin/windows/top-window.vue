@@ -16,8 +16,8 @@
 			<el-button class="header-icon" text :aria-label="store.isCollapsed ? '展开菜单' : '收起菜单'" :aria-expanded="!store.isCollapsed" @click="onCollapsed">
 				<el-icon><Expand v-if="store.isCollapsed" /><Fold v-else /></el-icon>
 			</el-button>
-			<el-breadcrumb class="header-breadcrumb">
-				<el-breadcrumb-item v-for="(item, index) in breadcrumbs" :key="index">{{ item }}</el-breadcrumb-item>
+			<el-breadcrumb v-if="store.breadcrumbMenu.length" class="header-breadcrumb">
+				<el-breadcrumb-item v-for="(item, index) in store.breadcrumbMenu" :key="index">{{ item }}</el-breadcrumb-item>
 			</el-breadcrumb>
 		</div>
 		<div class="header-tools">
@@ -86,13 +86,11 @@ import 'element-plus/es/components/tooltip/style/css.mjs';
 	import { h, computed, onMounted, onBeforeUnmount, ref, watch } from 'vue';
 	import { ArrowDown, ArrowRight, Expand, Fold, Download, User, SwitchButton, FullScreen, ScaleToOriginal, Moon, Sunny } from '@element-plus/icons-vue';
 	import store, { currentDelegationId, PROFILE_ROUTE } from '../common/store.js';
-	import { importTenantAdmin, setDelegation } from '../common/tenant-session.js';
 	import { useTenantBrand } from '../common/tenant-brand.js';
 	import { useTenantTheme, refreshTenantTheme } from '../common/tenant-theme.js';
-	import { getLoginRedirectUrl, getLoginTenantNo, rememberLoginTenant } from '../common/login-tenant.js';
 	import { sidebarWidth } from '../common/window-layout.js';
 	import { resolveUserAvatars } from '../common/avatar.js';
-	import { withSessionHandling, describeRequestError } from '../common/session-errors.js';
+	import { importTenantAdmin, withSessionHandling, describeRequestError, logoutAdmin } from '../common/session-errors.js';
 
 	const brandTenant = ref(null);
 	const { name: brandName, logo: brandLogo, logoLoading: brandLogoLoading, resetLogo } = useTenantBrand(() => brandTenant.value);
@@ -118,7 +116,7 @@ import 'element-plus/es/components/tooltip/style/css.mjs';
 	const accountLoading = ref(false);
 	const accountError = ref('');
 	const hasAccountMenu = computed(() => !store.delegation || Boolean(accountError.value));
-	const displayName = computed(() => account.value.nickname || account.value.username || (accountError.value ? '资料加载失败' : '当前用户'));
+	const displayName = computed(() => account.value.nickname || account.value.username || '当前用户');
 	let accountRequest = 0;
 	const loadAccount = async () => {
 		const isLogin = store.isLogin;
@@ -142,7 +140,7 @@ import 'element-plus/es/components/tooltip/style/css.mjs';
 				if (request === accountRequest) account.value = resolved;
 			}
 		} catch (error) {
-			if (request === accountRequest) accountError.value = describeRequestError(error, '用户资料加载失败，请重试').message;
+			if (request === accountRequest) accountError.value = '用户资料暂时无法加载';
 			console.warn('当前用户资料加载失败', error);
 		} finally {
 			if (request === accountRequest) accountLoading.value = false;
@@ -150,7 +148,6 @@ import 'element-plus/es/components/tooltip/style/css.mjs';
 	};
 	watch(() => [store.isLogin, store.userInfoVersion], loadAccount, { immediate: true });
 
-	const breadcrumbs = computed(() => store.breadcrumbMenu.length ? store.breadcrumbMenu : ['首页']);
 	const onCollapsed = () => {
 		store.isCollapsed = !store.isCollapsed;
 	};
@@ -228,20 +225,7 @@ import 'element-plus/es/components/tooltip/style/css.mjs';
 		isLoggingOut.value = true;
 		try {
 			uni.showLoading({ title: '正在退出…', mask: true });
-			if (!getLoginTenantNo()) {
-				try {
-					const session = await uniCloud.importObject('uni-id-co', { customUI: true }).getTenantContext();
-					if (session?.errCode === 0) rememberLoginTenant(session.tenant?.tenant_no);
-				} catch {
-					// The user can still sign out if the tenant context is unavailable.
-				}
-			}
-			const returnUrl = getLoginRedirectUrl();
-			const uniIdCo = uniCloud.importObject('uni-id-co', { customUI: true });
-			await withSessionHandling(() => uniIdCo.logout());
-			setDelegation(null);
-			store.isLogin = false;
-			uni.reLaunch({ url: returnUrl });
+			await logoutAdmin();
 		} catch (error) {
 			const { kind, message } = describeRequestError(error, '退出登录失败，请重试');
 			if (kind !== 'session') ElMessage.error(message);

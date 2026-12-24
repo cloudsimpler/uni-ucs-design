@@ -53,7 +53,7 @@ import 'element-plus/es/components/form-item/style/css.mjs';
 import 'element-plus/es/components/input/style/css.mjs';
 import 'element-plus/es/components/message/style/css.mjs';
 import 'element-plus/es/components/text/style/css.mjs';
-import store from '../../common/store.js';
+import { clearLocalSession } from '../../common/tenant-session.js';
 import { getLoginRedirectUrl, rememberLoginTenant } from '../../common/login-tenant.js';
 import { call } from './profile-api.js';
 import { describeRequestError } from '../../common/session-errors.js';
@@ -81,9 +81,7 @@ async function changePassword() {
 	try {
 		await call('updatePwd', { oldPassword: old, newPassword: next });
 		rememberLoginTenant(props.tenantNo);
-		uni.removeStorageSync('uni_id_token');
-		uni.removeStorageSync('uni_id_token_expired');
-		store.isLogin = false;
+		clearLocalSession();
 		ElMessage.success('密码已修改，请重新登录');
 		uni.reLaunch({ url: getLoginRedirectUrl() });
 	} catch (e) {

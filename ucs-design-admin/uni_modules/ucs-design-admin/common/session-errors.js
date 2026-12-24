@@ -1,45 +1,129 @@
 import { ElMessage } from 'element-plus';
 import 'element-plus/es/components/message/style/css.mjs';
-import store from './store.js';
-import { getLoginRedirectUrl, loginPath } from './login-tenant.js';
+import { clearLocalSession, createTenantAdmin } from './tenant-session.js';
+import { getLoginRedirectUrl, getLoginTenantNo, rememberLoginTenant, loginPath } from './login-tenant.js';
 
-const expiredCodes = new Set(['uni-id-token-expired', 'uni-id-check-token-failed', 'USER_ADMIN_UNAUTHORIZED', 'ADMIN_ACCESS_UNAUTHORIZED']);
+const expiredCodes = new Set(['uni-id-token-expired', 'uni-id-check-token-failed', 'USER_ADMIN_UNAUTHORIZED', 'ADMIN_ACCESS_UNAUTHORIZED', 'MENU_ADMIN_UNAUTHORIZED']);
 const accountForbiddenCodes = new Set(['USER_ADMIN_FORBIDDEN', 'ADMIN_ACCESS_FORBIDDEN', 'MENU_ADMIN_FORBIDDEN']);
 const accountForbiddenMessage = '当前账号已停用或无权登录此应用';
 let redirecting = false;
+
+const failures = {
+    network: ['网络连接异常', '请检查网络连接后重试'],
+    timeout: ['请求超时', '服务器响应超时，请稍后重试'],
+    rateLimit: ['服务繁忙', '当前请求过于频繁，请稍后重试'],
+    service: ['服务暂不可用', '暂时无法连接服务器，请稍后重试'],
+    request: ['系统加载失败', '请稍后重试或联系平台管理员']
+};
+
+export function requestResult(kind) {
+    const [title, description] = failures[kind] || failures.request;
+    return { title, description, retry: true, icon: ['service', 'request'].includes(kind) ? 'error' : 'warning' };
+}
 
 export function describeRequestError(error, fallback = '加载失败，请重试') {
     const code = error?.errCode || error?.code || '';
     if (expiredCodes.has(code)) return { kind: 'session', message: '登录已失效，请重新登录' };
     if (accountForbiddenCodes.has(code) && error?.errMsg === accountForbiddenMessage)
         return { kind: 'account', message: accountForbiddenMessage };
-    const kind = /_FORBIDDEN$/.test(code) || code === 'uni-id-permission-denied' ? 'permission' : 'request';
-    const message = error?.errMsg || error?.message;
-    return { kind, message: typeof message === 'string' && message.trim() ? message.slice(0, 300) : fallback };
+    if (/_FORBIDDEN$/.test(code) || code === 'uni-id-permission-denied')
+        return { kind: 'permission', message: '您没有执行此操作的权限' };
+    const status = Number(error?.statusCode ?? error?.response?.status ?? error?.status);
+    const message = String(error?.errMsg || error?.message || (typeof error === 'string' ? error : '')).trim();
+    const detail = [code, error?.code, error?.cause?.code, message].join(' ');
+    let kind;
+    if (status === 429 || /too many requests|请求过于频繁/i.test(detail)) kind = 'rateLimit';
+    else if ([408, 504].includes(status) || /ETIMEDOUT|timed?\s*out|请求超时/i.test(detail)) kind = 'timeout';
+    else if (/ERR_INTERNET_DISCONNECTED|ENETUNREACH|\boffline\b|网络已断开/i.test(detail) ||
+        (typeof navigator !== 'undefined' && navigator.onLine === false && /request:fail|failed to fetch|network\s*error/i.test(detail))) kind = 'network';
+    else if ((status >= 500 && status < 600) || /\bTLS\b|ECONN|ENOTFOUND|\bsocket\b|failed to fetch|network\s*error|request:fail|service unavailable|(?:云服务|服务空间|套餐).*(?:欠费|余额不足|停服|超限|额度耗尽)/i.test(detail))
+        kind = 'service';
+    if (kind) return { kind, message: failures[kind][1] };
+    // 仅透传简短的中文业务提示，屏蔽堆栈、数据库和 SDK 异常。
+    const readable = /^[\u4e00-\u9fff]/.test(message) && message.length <= 200 &&
+        !/[\r\n<>]|error\b|exception|document is already exists|数据库|duplicate key|E11000|云函数|堆栈|https?:\/\/|欠费|额度耗尽/i.test(message);
+    return { kind: 'request', message: readable ? message : fallback };
 }
 
-function leaveAdmin(requestToken, kind) {
-    // A delayed failure from an old session must never clear a newly issued token.
-    if (requestToken !== (uni.getStorageSync('uni_id_token') || '') || redirecting) return;
+export function tableLoadError(error) {
+    const { kind, message } = describeRequestError(error);
+    if (['permission', 'session', 'account'].includes(kind)) return message;
+    return '数据加载失败，请刷新重试';
+}
+
+function currentRoute() {
     const pages = getCurrentPages();
-    const route = pages[pages.length - 1]?.route || '';
+    return pages[pages.length - 1]?.route || '';
+}
+
+export function leaveAdmin(requestToken, kind) {
+    // SDK 可能已清空失效凭据。只有出现了另一份凭据才忽略旧请求。
+    const token = uni.getStorageSync('uni_id_token');
+    if ((token && requestToken !== token) || redirecting) return;
+    const route = currentRoute();
     if ('/' + route.replace(/^\//, '') === loginPath) return;
     redirecting = true;
-    uni.removeStorageSync('uni_id_token');
-    uni.removeStorageSync('uni_id_token_expired');
-    store.isLogin = false;
-    store.breadcrumbMenu = [];
-    store.menuVersion++;
-    store.userInfoVersion++;
+    const url = kind === 'account' ? loginPath : getLoginRedirectUrl(kind === 'session' ? route : '');
+    clearLocalSession(kind);
     if (requestToken && kind === 'session') ElMessage.warning('登录已失效，请重新登录');
-    uni.reLaunch({
-        url: kind === 'account' ? loginPath : getLoginRedirectUrl(route),
-        fail: () => ElMessage.error('返回登录页失败，请刷新页面后重新登录'),
-        complete: () => { redirecting = false; }
-    });
+    // 路由初始化期间 reLaunch 可能失败或没有完成回调。
+    let finished = false;
+    const finish = () => {
+        if (finished) return;
+        finished = true;
+        clearTimeout(timer);
+        redirecting = false;
+        if (uni.getStorageSync('uni_id_token') || '/' + currentRoute().replace(/^\//, '') === loginPath) return;
+        if (typeof window !== 'undefined') {
+            const target = new URL(window.location.href);
+            target.searchParams.delete('tenant_no');
+            target.hash = url;
+            window.location.replace(target.href);
+        } else {
+            ElMessage.error('返回登录页失败，请点击重新登录');
+        }
+    };
+    const timer = setTimeout(finish, 2000);
+    try {
+        uni.reLaunch({ url, fail: finish, success: finish });
+    } catch {
+        finish();
+    }
 }
 
-// Handle session failures and account-level admin access denial; cloud token validation remains unchanged.
+export async function logoutAdmin() {
+    const token = uni.getStorageSync('uni_id_token') || '';
+    let api;
+    try {
+        api = uniCloud.importObject('uni-id-co', { customUI: true });
+    } catch {
+        leaveAdmin(token, 'logout');
+        return;
+    }
+    if (!getLoginTenantNo() && token) {
+        try {
+            const session = await api.getTenantContext();
+            if (session?.errCode === 0) rememberLoginTenant(session.tenant?.tenant_no);
+        } catch {
+            // 租户信息不可用时仍允许退出。
+        }
+    }
+    if (token && uni.getStorageSync('uni_id_token') === token) {
+        try {
+            const result = await api.logout();
+            if (result?.errCode) throw result;
+        } catch (error) {
+            const { kind } = describeRequestError(error);
+            if (kind !== 'session' && kind !== 'account') ElMessage.warning('已退出本机，未能确认服务端注销');
+        }
+    }
+    leaveAdmin(token, 'logout');
+}
+
+export function importTenantAdmin(objectName = 'uni-id-co') {
+    return createTenantAdmin(objectName, withSessionHandling);
+}
+
 export async function withSessionHandling(request) {
     const requestToken = uni.getStorageSync('uni_id_token') || '';
     try {

@@ -3,7 +3,9 @@
 		class="admin-form-dialog admin-table-dialog" body-class="admin-table-dialog-body" :close-on-click-modal="false"
 		:show-close="!saving" :close-on-press-escape="!saving" @closed="emit('closed')">
 		<el-table v-loading="loading || saving" :data="rows" row-key="_id" height="100%">
-			<template #empty><el-empty :image-size="80" :description="error || '回收站暂无数据'" /></template>
+			<template #empty>
+				<el-empty :image-size="80" :description="error || '回收站暂无数据'" />
+			</template>
 			<el-table-column label="序号" type="index" width="64" align="center" :index="i => (page.current - 1) * page.size + i + 1" />
 			<el-table-column v-if="kind" :label="label" min-width="200" show-overflow-tooltip>
 				<template #default="{ row }">
@@ -61,11 +63,11 @@
 </template>
 
 <script setup>
+import { importTenantAdmin, describeRequestError, tableLoadError } from '../../common/session-errors.js';
 import { showOperationError } from '../../common/operation-error.js';
 import { computed, onMounted, reactive, ref } from 'vue';
 import { ElButton, ElDialog, ElEmpty, ElMessage, ElMessageBox, ElPagination, ElTable, ElTableColumn, ElTag, ElTooltip, vLoading } from 'element-plus';
 import dayjs from 'dayjs';
-import { importTenantAdmin } from '../../common/tenant-session.js';
 import { PAGE_SIZE, PAGE_SIZES, PAGER_COUNT } from '../../common/pagination.js';
 import '../../common/styles/dialog.css';
 
@@ -86,7 +88,7 @@ const error = ref(''), rows = ref([]);
 const page = reactive({ current: 1, size: PAGE_SIZE, count: 0 });
 const displayName = row => props.kind ? row.name || row.code : row.nickname || row.username || row.mobile || row._id;
 const formatDate = value => value ? dayjs(value).format('YYYY-MM-DD HH:mm:ss') : '';
-const message = e => e?.errMsg || e?.message || '操作失败，请重试';
+const message = e => describeRequestError(e, '操作失败，请重试').message;
 let sequence = 0;
 
 async function load(current = page.current, size = page.size) {
@@ -103,7 +105,7 @@ async function load(current = page.current, size = page.size) {
 		if (id !== sequence) return;
 		rows.value = [];
 		page.count = 0;
-		error.value = message(e);
+		error.value = tableLoadError(e);
 	} finally {
 		if (id === sequence) loading.value = false;
 	}

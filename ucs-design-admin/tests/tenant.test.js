@@ -227,6 +227,16 @@ test('登录链接识别有效租户，重新登录链接携带原租户号', as
   assert.equal(getLoginRedirectUrl(), loginPath)
 })
 
+test('复制租户登录地址只保留部署路径和指定租户号', () => {
+  const source = fs.readFileSync(path.resolve(__dirname, '../uni_modules/ucs-design-admin/common/login-tenant.js'), 'utf8')
+  const location = new URL('http://localhost:5173/#/platform/tenant')
+  const tenantLoginUrl = vm.runInNewContext(source.replace(/^export /gm, '') + '\ntenantLoginUrl', { URL, location })
+  assert.equal(tenantLoginUrl('00000'), 'http://localhost:5173/?tenant_no=00000')
+  location.href = 'https://example.com/admin/?tenant_no=00000&desktop=1#/platform/tenant'
+  assert.equal(tenantLoginUrl('00001'), 'https://example.com/admin/?tenant_no=00001')
+  assert.throws(() => tenantLoginUrl('1'), /租户号无效/)
+})
+
 test('登录复用签发所需的授权数据，只清理本租户已绑定角色中失效的授权', async t => {
   const db = memoryDatabase()
   const roles = db.collection('uni-id-roles')
@@ -286,14 +296,14 @@ test('代管到期按层级退出，过期凭证不会发给云函数', async ()
   const store = { menuVersion: 0 }
   const redirects = []
   let timeout, calls = 0, now = 10
-  const browser = vm.runInNewContext(source + '\n({ importTenantAdmin, setDelegation, tenantListRoute, systemUserRoute })', {
+  const browser = vm.runInNewContext(source + '\n({ createTenantAdmin, setDelegation, tenantListRoute, systemUserRoute })', {
     store, Date: { now: () => now }, setTimeout: callback => { timeout = callback },
     clearTimeout: () => {}, sessionStorage: { getItem() {}, setItem() {}, removeItem() {} },
     uni: { redirectTo: ({ url }) => redirects.push(url) },
     uniCloud: { getCurrentUserInfo: () => ({ uid: 'operator' }),
       importObject: () => ({ listUsers: async () => { calls++; return { errCode: 0 } } }) }
   })
-  const api = browser.importTenantAdmin()
+  const api = browser.createTenantAdmin('uni-id-co', request => request())
   const tenant = { delegationToken: 'tenant', tokenExpired: 30 }
   browser.setDelegation({ userDelegationToken: 'employee', tokenExpired: 20, parent: tenant })
   now = 20

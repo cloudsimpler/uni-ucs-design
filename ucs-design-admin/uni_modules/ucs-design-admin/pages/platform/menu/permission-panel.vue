@@ -20,7 +20,6 @@
 				<el-button :icon="Refresh" :loading="loading" :disabled="saving" aria-label="刷新权限" @click="load" />
 			</RecycleTools>
 		</div>
-		<el-alert v-if="error" :title="error" type="error" :closable="false" show-icon />
 		<el-table
 			v-loading="loading"
 			:data="filtered"
@@ -28,7 +27,7 @@
 			:max-height="540"
 		>
 			<template #empty>
-				<el-empty :image-size="100" :description="error ? '加载失败，请刷新重试' : '暂无权限，请新增或初始化菜单权限'" />
+				<el-empty :image-size="100" :description="error || '暂无权限，请新增或初始化菜单权限'" />
 			</template>
 			<el-table-column prop="permission_name" label="权限名称" min-width="150" align="center" />
 			<el-table-column prop="permission_id" label="权限标识" min-width="260" align="center" show-overflow-tooltip />
@@ -119,12 +118,11 @@
 	</el-dialog>
 </template>
 <script setup>
+import { importTenantAdmin, describeRequestError, tableLoadError } from '../../../common/session-errors.js';
 import { showOperationError } from '../../../common/operation-error.js';
 import RecycleTools from '../../../components/ucs-admin-recycle-bin/RecycleTools.vue';
-import { importTenantAdmin } from '../../../common/tenant-session.js';
 import '../../../common/styles/dialog.css';
-import { ElAlert, ElButton, ElDialog, ElEmpty, ElForm, ElFormItem, ElInput, ElInputNumber, ElTable, ElTableColumn, vLoading } from 'element-plus';
-import 'element-plus/es/components/alert/style/css.mjs';
+import { ElButton, ElDialog, ElEmpty, ElForm, ElFormItem, ElInput, ElInputNumber, ElTable, ElTableColumn, vLoading } from 'element-plus';
 import 'element-plus/es/components/button/style/css.mjs';
 import 'element-plus/es/components/dialog/style/css.mjs';
 import 'element-plus/es/components/empty/style/css.mjs';
@@ -178,7 +176,7 @@ const rules = {
 		{ required: true, pattern: /^[A-Za-z0-9][A-Za-z0-9_:-]*$/, message: '请输入有效的权限标识', trigger: 'blur' }
 	]
 };
-const message = (e) => e?.errMsg || e?.message || '操作失败，请重试';
+const message = (e) => describeRequestError(e, '操作失败，请重试').message;
 const call = async (name, params) => {
 	const result = await api[name](params);
 	if (result.errCode) throw result;
@@ -197,7 +195,7 @@ async function load() {
 		auth.value = result.auth;
 	} catch (e) {
 		if (id === version) {
-			error.value = message(e);
+			error.value = tableLoadError(e);
 			rows.value = [];
 			auth.value = {};
 		}

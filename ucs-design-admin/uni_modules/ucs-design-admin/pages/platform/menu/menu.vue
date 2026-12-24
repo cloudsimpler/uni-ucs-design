@@ -27,7 +27,6 @@
 			</RecycleTools>
 		</template>
 		<div class="menu-content">
-			<el-alert v-if="error" :title="error" type="error" show-icon :closable="false" />
 			<el-alert
 				v-if="hasInvalidType"
 				title="部分菜单尚未设置有效类型，请编辑并选择目录或页面后保存。"
@@ -46,7 +45,7 @@
 				class="menu-table"
 			>
 				<template #empty>
-					<el-empty :image-size="100" :description="error ? '菜单加载失败，请点击刷新重试' : '暂无菜单'" />
+					<el-empty :image-size="100" :description="error || '暂无菜单'" />
 				</template>
 				<el-table-column label="菜单名称" min-width="220" header-align="center">
 					<template #default="{ row }">
@@ -337,9 +336,9 @@
 </template>
 
 <script setup>
+import { importTenantAdmin, describeRequestError, tableLoadError } from '../../../common/session-errors.js';
 import { showOperationError } from '../../../common/operation-error.js';
 import RecycleTools from '../../../components/ucs-admin-recycle-bin/RecycleTools.vue';
-import { importTenantAdmin } from '../../../common/tenant-session.js';
 import '../../../common/styles/dialog.css';
 import { ElAlert, ElButton, ElCheckbox, ElCheckboxGroup, ElDialog, ElEmpty, ElForm, ElFormItem, ElIcon, ElImage, ElInput, ElInputNumber, ElOption, ElRadioButton, ElRadioGroup, ElSelect, ElSwitch, ElTable, ElTableColumn, ElTag, ElTreeSelect, ElUpload, vLoading } from 'element-plus';
 import 'element-plus/es/components/alert/style/css.mjs';
@@ -562,7 +561,7 @@ const rules = {
 		{ required: true, type: 'number', min: 0, max: 999999, message: '请输入 0 到 999999 的排序值', trigger: 'change' }
 	]
 };
-const message = (e) => e?.errMsg || e?.message || '操作失败，请稍后重试';
+const message = (e) => describeRequestError(e, '操作失败，请稍后重试').message;
 const check = (result) => {
 	if (result.errCode) throw result;
 	return result;
@@ -583,7 +582,7 @@ async function load() {
 		Object.assign(auth, result.auth);
 	} catch (e) {
 		if (id !== requestId) return;
-		error.value = message(e);
+		error.value = tableLoadError(e);
 		rows.value = [];
 		Object.assign(auth, { create: false, update: false, delete: false, managePermissions: false });
 	} finally {

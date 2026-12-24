@@ -24,7 +24,7 @@
 					/>
 				</el-form-item>
 				<el-form-item v-if="!customer">
-					<el-select aria-label="角色" v-model="filters.role" placeholder="全部角色" clearable @change="search">
+					<el-select aria-label="角色" v-model="filters.role" placeholder="全部角色" clearable @visible-change="checkFilterOptions" @change="search">
 						<el-option label="全部角色" value="" />
 						<el-option
 							v-for="item in options.roles"
@@ -34,7 +34,7 @@
 						/>
 					</el-select>
 				</el-form-item>
-                <el-form-item v-if="!customer"><el-select v-model="filters.department_id" clearable placeholder="全部部门" @change="search"><el-option v-for="item in departmentOptions" :key="item._id" :value="item._id" :label="item.label" /></el-select></el-form-item>
+                <el-form-item v-if="!customer"><el-select v-model="filters.department_id" clearable placeholder="全部部门" @visible-change="checkFilterOptions" @change="search"><el-option v-for="item in departmentOptions" :key="item._id" :value="item._id" :label="item.label" /></el-select></el-form-item>
 				<el-form-item>
 					<el-button type="primary" native-type="submit" :loading="loading">查询</el-button>
 					<el-button v-if="!customer && (hasFilters(filters) || hasFilters(applied))" @click="resetFilters">重置</el-button>
@@ -42,15 +42,6 @@
 			</el-form>
 		</template>
 		<div class="user-content">
-			<el-alert v-if="error" :title="error" type="error" show-icon :closable="false" class="user-alert" />
-			<el-alert
-				v-if="optionsError"
-				:title="optionsError"
-				type="warning"
-				show-icon
-				:closable="false"
-				class="user-alert"
-			/>
 			<div class="user-table">
 				<el-table
 					ref="tableRef"
@@ -62,7 +53,7 @@
 					height="100%"
 				>
 					<template #empty>
-						<el-empty :image-size="100" :description="'暂无符合条件的' + accountLabel" />
+						<el-empty :image-size="100" :description="error || '暂无符合条件的' + accountLabel" />
 					</template>
 					<el-table-column
 						label="序号"
@@ -190,10 +181,7 @@
 	/>
 	<el-dialog v-model="logsVisible" :title="'登录日志 · ' + logsName" width="840px" class="admin-form-dialog"
 		align-center append-to-body destroy-on-close :close-on-click-modal="false">
-		<el-alert v-if="logsError" :title="logsError" type="error" show-icon :closable="false">
-			<el-button size="small" @click="loadLoginLogs">重试</el-button>
-		</el-alert>
-		<ucs-admin-login-log-table v-else :loading="logsLoading" :logs="loginLogs" />
+		<ucs-admin-login-log-table :loading="logsLoading" :logs="loginLogs" :error="logsError" />
 		<div v-if="!logsError" class="login-log-pagination">
 			<el-pagination
 				background
@@ -471,9 +459,10 @@
 </template>
 
 <script setup>
+import { importTenantAdmin, describeRequestError, tableLoadError } from '../../../common/session-errors.js';
 import { showOperationError } from '../../../common/operation-error.js';
 import { PAGE_SIZE, PAGER_COUNT } from '../../../common/pagination.js';
-import { exitDelegation, importTenantAdmin, setDelegation } from '../../../common/tenant-session.js';
+import { clearLocalSession, exitDelegation, setDelegation } from '../../../common/tenant-session.js';
 import { getLoginRedirectUrl } from '../../../common/login-tenant.js';
 import { defaultMenuRoute } from '../../../common/navigation.js';
 import '../../../common/styles/dialog.css';
@@ -539,8 +528,7 @@ const users = ref([]),
 const loading = ref(false),
 	saving = ref(false),
 	preparing = ref(false),
-	error = ref(''),
-	optionsError = ref('');
+	error = ref('');
 const filters = reactive({ keyword: '', status: '', role: '', department_id: '' }),
 	applied = reactive({ ...filters });
 const pagination = reactive({ current: 1, size: PAGE_SIZE, count: 0 });
@@ -589,7 +577,7 @@ const departmentOptions = computed(() => {
 });
 const formatDate = (value) => (value && dayjs(value).isValid() ? dayjs(value).format('YYYY-MM-DD HH:mm:ss') : '—');
 const accountDisplayName = (row) => row.nickname || row.username || '未设置' + nameLabel.value;
-const message = (e) => e?.errMsg || e?.message || '操作失败，请稍后重试';
+const message = (e) => describeRequestError(e, '操作失败，请稍后重试').message;
 const call = async (method, params) => {
 	const result = await api[props.customer ? customerMethods[method] || method : method](params);
 	if (result.errCode) throw result;
@@ -633,11 +621,11 @@ async function loadLoginLogs() {
 			logsError.value = '暂无查看登录日志的权限';
 			return;
 		}
-		logsError.value = result.logsError || '';
+		logsError.value = result.logsError ? tableLoadError(result.logsError) : '';
 		loginLogs.value = result.logs || [];
 		if (!logsError.value) Object.assign(logsPage, result.pagination);
 	} catch (error) {
-		if (!disposed && id === logsRequestId && logsVisible.value) logsError.value = message(error);
+		if (!disposed && id === logsRequestId && logsVisible.value) logsError.value = tableLoadError(error);
 	} finally {
 		if (id === logsRequestId) logsLoading.value = false;
 	}
@@ -659,28 +647,36 @@ const load = async (current = pagination.current) => {
 		if (!disposed && id === requestId) {
 			users.value = [];
 			pagination.count = 0;
-			error.value = message(e);
+			error.value = tableLoadError(e);
 			if (/FORBIDDEN|UNAUTHORIZED/.test(String(e?.errCode))) auth.value = null;
 		}
 	} finally {
 		if (!disposed && id === requestId) loading.value = false;
 	}
 };
-const loadOptions = async () => {
-	const result = await call('getUserOptions');
-	if (!disposed) {
-		options.value = result;
-		auth.value = result.auth;
-		optionsError.value = '';
-	}
-};
-const refresh = () =>
-	Promise.all([
-		load(),
-		loadOptions().catch((e) => {
-			optionsError.value = '选项加载失败：' + message(e);
-		})
-	]);
+let optionsRequest, optionsReady = false;
+function loadOptions(force = false) {
+	if (optionsRequest) return optionsRequest;
+	if (optionsReady && !force) return Promise.resolve();
+	optionsRequest = call('getUserOptions').then(result => {
+		if (!disposed) options.value = result;
+		optionsReady = true;
+	}).catch(error => {
+		optionsReady = false;
+		if (!disposed) options.value = { roles: [], apps: [], departments: [] };
+		throw error;
+	}).finally(() => {
+		optionsRequest = undefined;
+	});
+	return optionsRequest;
+}
+function checkFilterOptions(visible) {
+	if (visible) loadOptions().catch(() => {
+		if (!disposed) showOperationError('角色和部门选项加载失败，请刷新重试');
+	});
+}
+// 辅助选项失败时保留列表，使用筛选或编辑功能时再重试。
+const refresh = () => Promise.allSettled([load(), loadOptions(true)]);
 const search = () => {
 	Object.assign(applied, filters);
 	load(1);
@@ -822,6 +818,7 @@ const openEditor = async (row, detail = false) => {
 	}
 	preparing.value = true;
 	try {
+		await loadOptions();
 		if (!(row ? canWrite.value && canManage(row) : canCreate.value) || disposed) return;
 		// 列表已包含全部编辑字段和头像预览，直接回填，避免打开弹窗时重复请求。
 		original.value = row ? JSON.parse(JSON.stringify(row)) : {};
@@ -914,9 +911,7 @@ const saveUser = async () => {
 		form.value.confirm = '';
 		if (result.requireLogin) {
 			detailVisible.value = false;
-			store.isLogin = false;
-			uni.removeStorageSync('uni_id_token');
-			uni.removeStorageSync('uni_id_token_expired');
+			clearLocalSession();
 			ElMessage.success(accountLabel.value + '已保存，授权已更新，请重新登录');
 			uni.reLaunch({ url: getLoginRedirectUrl() });
 			return;
@@ -1074,9 +1069,6 @@ const resetPassword = async () => {
 }
 .user-search .el-select {
 	width: 140px;
-}
-.user-alert {
-	flex-shrink: 0;
 }
 .user-table {
 	flex: 1;

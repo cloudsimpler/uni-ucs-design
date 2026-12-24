@@ -40,6 +40,7 @@
 </template>
 
 <script setup>
+import { describeRequestError } from '../../common/session-errors.js';
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
 import { ElIcon, ElImage, ElImageViewer, ElUpload } from 'element-plus';
 import { Delete, Edit, Loading, Plus, ZoomIn } from '@element-plus/icons-vue';
@@ -132,7 +133,7 @@ function clearFiles() {
 
 function uploadFailed(error) {
 	clearFiles();
-	if (!disposed) emit('error', error?.errMsg || error?.message || '图片上传失败，请重试');
+	if (!disposed) emit('error', describeRequestError(error, '图片上传失败，请重试').message);
 }
 
 async function remove() {

@@ -18,7 +18,6 @@
 				<el-button :icon="Refresh" :loading="loading" :disabled="busy" aria-label="刷新应用" @click="load" />
 			</RecycleTools>
 		</template>
-		<el-alert v-if="error" :title="error" type="error" show-icon :closable="false" />
 		<el-table
 			v-loading="loading"
 			:data="pageRows"
@@ -27,7 +26,7 @@
 			height="100%"
 		>
 			<template #empty>
-				<el-empty :image-size="100" :description="error ? '加载失败，请刷新重试' : '暂无符合条件的应用'" />
+				<el-empty :image-size="100" :description="error || '暂无符合条件的应用'" />
 			</template>
 			<el-table-column label="图标" width="90" align="center">
 				<template #default="{ row }">
@@ -195,13 +194,12 @@
 </template>
 
 <script setup>
+import { importTenantAdmin, describeRequestError, tableLoadError } from '../../../common/session-errors.js';
 import { showOperationError } from '../../../common/operation-error.js';
 import RecycleTools from '../../../components/ucs-admin-recycle-bin/RecycleTools.vue';
 import { PAGE_SIZE, PAGE_SIZES, PAGER_COUNT } from '../../../common/pagination.js';
-import { importTenantAdmin } from '../../../common/tenant-session.js';
 import '../../../common/styles/dialog.css';
-import { ElAlert, ElAvatar, ElButton, ElDialog, ElEmpty, ElForm, ElFormItem, ElIcon, ElImage, ElInput, ElPagination, ElRadio, ElRadioGroup, ElTable, ElTableColumn, ElTag, ElUpload, vLoading } from 'element-plus';
-import 'element-plus/es/components/alert/style/css.mjs';
+import { ElAvatar, ElButton, ElDialog, ElEmpty, ElForm, ElFormItem, ElIcon, ElImage, ElInput, ElPagination, ElRadio, ElRadioGroup, ElTable, ElTableColumn, ElTag, ElUpload, vLoading } from 'element-plus';
 import 'element-plus/es/components/avatar/style/css.mjs';
 import 'element-plus/es/components/button/style/css.mjs';
 import 'element-plus/es/components/dialog/style/css.mjs';
@@ -263,7 +261,7 @@ const rules = {
 	],
 	app_type: [{ required: true, type: 'enum', enum: [0, 1], message: '请选择应用类型', trigger: 'change' }]
 };
-const message = (error) => error?.errMsg || error?.message || '操作失败，请稍后重试';
+const message = (error) => describeRequestError(error, '操作失败，请稍后重试').message;
 const call = async (method, params) => {
 	const result = await api[method](params);
 	if (result.errCode) throw result;
@@ -299,7 +297,7 @@ async function load() {
 		if (id === requestId) previews.value = urls;
 	} catch (e) {
 		if (id === requestId) {
-			error.value = message(e);
+			error.value = tableLoadError(e);
 			rows.value = [];
 			Object.assign(auth, { create: false, update: false, delete: false });
 		}

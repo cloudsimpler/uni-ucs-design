@@ -50,6 +50,7 @@
 </template>
 
 <script setup>
+import { describeRequestError } from '../../common/session-errors.js';
 import { ElAlert, ElButton, ElCheckbox, ElForm, ElFormItem, ElInput, ElTabs, ElTabPane, ElMessage, vLoading } from 'element-plus';
 import 'element-plus/es/components/alert/style/css.mjs';
 import 'element-plus/es/components/button/style/css.mjs';
@@ -159,10 +160,10 @@ import 'element-plus/es/components/message/style/css.mjs';
 		)) uniIdRedirectUrl.value = redirect;
 		const tenantNo = isTenantNo(e.tenant_no) ? e.tenant_no : undefined;
 		if (tenantNo) {
+			entryForm.value.tenant_no = tenantNo;
 			try {
 				const tenant = await uniIdCo.getLoginTenant({ tenant_no: tenantNo });
 				if (tenant.errCode === 0 && tenant.tenant_no === tenantNo) {
-					entryForm.value.tenant_no = tenant.tenant_no;
 					loginTenant.value = tenant;
 				}
 			} catch {
@@ -231,7 +232,7 @@ import 'element-plus/es/components/message/style/css.mjs';
 			};
 			finishLogin(res);
 		}).catch(err => {
-			if (err.errCode !== 'uni-id-captcha-required') ElMessage.error(err.errMsg || err.message || '登录失败，请重试');
+			if (err.errCode !== 'uni-id-captcha-required') ElMessage.error(describeRequestError(err, '登录失败，请重试').message);
 			if (err.errCode == 'uni-id-captcha-required') {
                 ElMessage.info('请完成图形验证码验证');
 				isNeedCaptcha.value = true;

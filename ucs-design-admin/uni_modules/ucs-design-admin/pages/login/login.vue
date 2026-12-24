@@ -1,8 +1,14 @@
 <template>
   <main class="login-page" :class="{ 'is-confirming-tenant': !tenantReady }">
     <div v-if="!tenantReady" class="tenant-loading" role="status">
-      <span class="tenant-loading-spinner" aria-hidden="true"></span>
-      <span>正在确认登录系统…</span>
+      <template v-if="entryError">
+        <span>{{ entryError }}</span>
+        <el-button type="primary" @click="resolveEntry">重新加载</el-button>
+      </template>
+      <template v-else>
+        <span class="tenant-loading-spinner" aria-hidden="true"></span>
+        <span>正在确认登录系统…</span>
+      </template>
     </div>
     <section v-if="tenantReady" class="welcome-panel" aria-label="平台介绍">
       <div class="workspace-art" :class="{ 'is-loaded': workspaceArtLoaded }" aria-hidden="true">
@@ -34,9 +40,14 @@
 import { loginEntryRoute } from '../../common/navigation.js';
 import store from '../../common/store.js';
 import AccountLogin from './account-login.vue';
-import { computed, ref } from 'vue';
+import { computed, ref, onBeforeUnmount } from 'vue';
 import { onLoad } from '@dcloudio/uni-app';
-import { getLoginTenantNo } from '../../common/login-tenant.js';
+import { getLoginTenantNo, isTenantNo } from '../../common/login-tenant.js';
+import { clearLocalSession } from '../../common/tenant-session.js';
+import { describeRequestError } from '../../common/session-errors.js';
+import { ElButton, ElMessageBox } from 'element-plus';
+import 'element-plus/es/components/button/style/css.mjs';
+import 'element-plus/es/components/message-box/style/css.mjs';
 import { useTenantBrand } from '../../common/tenant-brand.js';
 import { useTenantTheme } from '../../common/tenant-theme.js';
 
@@ -46,24 +57,70 @@ const workspaceArtLoaded = ref(false);
 const tenantReady = computed(() => routeOptions.value !== null && loginTenant.value !== undefined);
 const { name: brandName, logo: brandLogo, logoLoading: brandLogoLoading, resetLogo } = useTenantBrand(() => loginTenant.value);
 useTenantTheme(() => !store.isLogin && tenantReady.value ? (loginTenant.value?.theme_color || '') : undefined);
-onLoad(async (options = {}) => {
+const entryError = ref('');
+let options = {};
+let pending = false;
+let disposed = false;
+onBeforeUnmount(() => { disposed = true; });
+
+async function keepSession(tenantNo) {
+  const api = uniCloud.importObject('uni-id-co', { customUI: true });
+  const session = await api.getTenantContext();
+  if (session?.errCode || !isTenantNo(session?.tenant?.tenant_no)) throw session;
+  const current = session.tenant.tenant_no;
+  if (disposed || current === tenantNo) return true;
+  try {
+    await ElMessageBox.confirm(
+      `当前已登录租户 ${current}，是否退出并切换到租户 ${tenantNo}？`,
+      '切换租户', { confirmButtonText: '退出并切换', cancelButtonText: '保留当前登录' }
+    );
+  } catch (error) {
+    if (error === 'cancel' || error === 'close') return true;
+    throw error;
+  }
+  if (disposed) return false;
+  const result = await api.logout();
+  if (result?.errCode) throw result;
+  return false;
+}
+
+async function resolveEntry() {
+  if (pending || disposed) return;
+  pending = true;
+  entryError.value = '';
   // uniIdRouter may open the login page directly when a local token has expired.
   const expires = Number(uni.getStorageSync('uni_id_token_expired'));
   const fromExpiredSession = options.uniIdRedirectUrl && expires > 0 && expires <= Date.now();
   const tenantNo = options.tenant_no === undefined && fromExpiredSession ? getLoginTenantNo() : options.tenant_no;
-  if (options.desktop === '1' && tenantNo && tenantNo === getLoginTenantNo() &&
-      expires > Date.now() && uni.getStorageSync('uni_id_token') && !options.uniIdRedirectUrl) {
-    store.isLogin = true;
-    const url = await loginEntryRoute();
-    if (url && store.isLogin) uni.redirectTo({ url });
-    return;
+  try {
+    if (isTenantNo(tenantNo) && expires > Date.now() && uni.getStorageSync('uni_id_token') &&
+        await keepSession(tenantNo) && !disposed) {
+      const url = await loginEntryRoute({ strict: true });
+      if (disposed) return;
+      store.isLogin = true;
+      await uni.redirectTo({ url });
+      return;
+    }
+  } catch (error) {
+    if (disposed) return;
+    const { kind, message } = describeRequestError(error, '暂时无法进入系统，请稍后重试');
+    if (kind !== 'session' && kind !== 'account') {
+      store.isLogin = false;
+      entryError.value = message;
+      return;
+    }
+  } finally {
+    pending = false;
   }
-  store.isLogin = false;
-  uni.removeStorageSync('uni_id_token');
-  uni.removeStorageSync('uni_id_token_expired');
+  if (disposed) return;
+  clearLocalSession();
   loginTenant.value = undefined;
   workspaceArtLoaded.value = false;
   routeOptions.value = { ...options, tenant_no: tenantNo };
+}
+onLoad((query = {}) => {
+  options = query;
+  resolveEntry();
 });
 const currentYear = new Date().getFullYear();
 </script>

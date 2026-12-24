@@ -17,9 +17,8 @@
 			</RecycleTools>
 		</template>
 		<div v-loading="loading" class="platform-table">
-			<el-alert v-if="error" :title="error" type="error" :closable="false" />
 			<el-table :data="rows" row-key="_id" height="100%">
-				<template #empty><el-empty :image-size="100" :description="error ? '租户加载失败，请刷新重试' : '暂无符合条件的租户'" /></template>
+				<template #empty><el-empty :image-size="100" :description="error || '暂无符合条件的租户'" /></template>
 				<el-table-column prop="tenant_no" label="租户号" width="96" align="center" />
 				<el-table-column prop="name" label="企业名称" min-width="155" show-overflow-tooltip />
 				<el-table-column label="联系人" min-width="150">
@@ -161,12 +160,13 @@
 </template>
 
 <script setup>
+import { importTenantAdmin, describeRequestError, tableLoadError } from '../../../common/session-errors.js';
 import { showOperationError } from '../../../common/operation-error.js';
 import RecycleTools from '../../../components/ucs-admin-recycle-bin/RecycleTools.vue';
 import TenantPackageDialog from './tenant-package-dialog.vue';
 import { PAGE_SIZE } from '../../../common/pagination.js';
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue';
-import { ElAlert, ElButton, ElColorPickerPanel, ElDatePicker, ElDialog, ElDropdown, ElDropdownItem, ElDropdownMenu, ElIcon, ElEmpty, ElForm, ElFormItem, ElInput, ElMessage, ElMessageBox, ElPopover, ElTable, ElTableColumn, ElTag, vLoading } from 'element-plus';
+import { ElButton, ElColorPickerPanel, ElDatePicker, ElDialog, ElDropdown, ElDropdownItem, ElDropdownMenu, ElIcon, ElEmpty, ElForm, ElFormItem, ElInput, ElMessage, ElMessageBox, ElPopover, ElTable, ElTableColumn, ElTag, vLoading } from 'element-plus';
 import 'element-plus/es/components/color-picker-panel/style/css.mjs';
 import 'element-plus/es/components/date-picker/style/css.mjs';
 import 'element-plus/es/components/popover/style/css.mjs';
@@ -180,10 +180,10 @@ import { ArrowDown, Refresh, Search } from '@element-plus/icons-vue';
 import UcsAdminImageUpload from '../../../components/ucs-admin-image-upload/ucs-admin-image-upload.vue';
 import '../platform-management.css';
 import { defaultMenuRoute } from '../../../common/navigation.js';
-import { exitDelegation, importTenantAdmin, setDelegation } from '../../../common/tenant-session.js';
+import { exitDelegation, setDelegation } from '../../../common/tenant-session.js';
 import { defaultTenantThemeColor, normalizeTenantThemeColor, tenantThemeOptions } from '../../../common/tenant-theme.js';
 import store from '../../../common/store.js';
-import { tenantLoginUrl } from '../../../common/pwa.js';
+import { tenantLoginUrl } from '../../../common/login-tenant.js';
 
 async function copyLoginUrl(row) {
 	const url = tenantLoginUrl(row.tenant_no);
@@ -247,7 +247,7 @@ const hasExpiry = row => row.type === 'enterprise' && Number.isFinite(row.expire
 const isExpired = row => hasExpiry(row) && row.expires_at <= now.value;
 const expiryDate = row => hasExpiry(row) ? new Date(row.expires_at + 8 * 3600000 - 1).toISOString().slice(0, 10) : '';
 const packageIds = row => Array.isArray(row.product_package_ids) ? row.product_package_ids : [];
-const message = e => e?.errMsg || e?.message || '操作失败，请重试';
+const message = e => describeRequestError(e, '操作失败，请重试').message;
 const resultOf = result => { if (result.errCode) throw result; return result; };
 
 async function load({ current = pagination.current, size = pagination.size } = {}) {
@@ -264,7 +264,11 @@ async function load({ current = pagination.current, size = pagination.size } = {
 		Object.assign(pagination, result.pagination);
 		auth.value = result.auth;
 	} catch (e) {
-		if (id === requestId) error.value = message(e);
+		if (id === requestId) {
+			rows.value = [];
+			pagination.count = 0;
+			error.value = tableLoadError(e);
+		}
 	} finally {
 		if (id === requestId) loading.value = false;
 	}

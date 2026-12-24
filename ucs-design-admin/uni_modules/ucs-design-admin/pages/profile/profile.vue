@@ -15,10 +15,10 @@
 				</el-menu-item>
 			</el-menu>
 		</template>
-		<el-result v-if="store.delegation" icon="warning" title="代管期间无法访问个人中心" />
+		<el-result v-if="store.delegation" class="profile-result" icon="warning" title="代管期间无法访问个人中心" />
 		<el-skeleton v-else-if="fetching" :rows="6" animated />
-		<el-result v-else-if="profileError" icon="warning" :title="profileError">
-			<template #extra><el-button @click="loadProfile">重新加载</el-button></template>
+		<el-result v-else-if="profileError" class="profile-result" role="status" icon="warning" title="个人资料加载失败" :sub-title="profileError">
+			<template #extra><el-button type="primary" @click="loadProfile">重新加载</el-button></template>
 		</el-result>
 		<template v-else-if="profile">
 			<div class="info-panel" v-show="active === 'profile'">
@@ -78,7 +78,7 @@ async function loadProfile() {
 		const [user] = await resolveUserAvatars([data], uniCloud);
 		profile.value = user;
 	} catch (e) {
-		profileError.value = describeRequestError(e).message;
+		profileError.value = describeRequestError(e, '请稍后重试或联系管理员').message;
 	} finally {
 		busy.value = false;
 		fetching.value = false;
@@ -89,6 +89,18 @@ import { describeRequestError } from '../../common/session-errors.js';
 </script>
 <style src="../../common/styles/sidebar-menu.css"></style>
 <style scoped>
+.profile-result {
+	min-height: 100%;
+	--el-result-icon-font-size: 56px;
+	--el-result-title-font-size: 20px;
+}
+.profile-result :deep(.icon-warning) {
+	color: var(--el-color-warning);
+}
+.profile-result :deep(.el-result__subtitle p) {
+	font-size: 14px;
+	color: var(--el-text-color-secondary);
+}
 .info-panel {
 	height: 100%;
 }

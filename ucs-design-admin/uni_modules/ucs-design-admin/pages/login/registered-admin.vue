@@ -19,6 +19,7 @@
 </template>
 
 <script setup>
+import { describeRequestError } from '../../common/session-errors.js';
 import { ElButton, ElDialog, ElForm, ElFormItem, ElInput } from 'element-plus';
 import { Lock, OfficeBuilding, User } from '@element-plus/icons-vue';
 import 'element-plus/es/components/button/style/css.mjs';
@@ -30,9 +31,7 @@ import './auth-dialog.css';
 import manifestJson from '/manifest.json';
 
 	const uniIdCo = uniCloud.importObject("uni-id-co", {
-		errorOptions: {
-			type: 'toast'
-		}
+		customUI: true
 	});
 
 	import {
@@ -70,7 +69,8 @@ import manifestJson from '/manifest.json';
 				applicationName: manifestJson.name,
 				applicationType: Object.prototype.hasOwnProperty.call(manifestJson, 'uni-app-x') ? 1 : 0
 			};
-			await uniIdCo.registerAdmin(values);
+			const result = await uniIdCo.registerAdmin(values);
+			if (result?.errCode) throw result;
 				uni.showToast({
 					icon: "none",
 					title: "创建超级管理员成功",
@@ -82,7 +82,7 @@ import manifestJson from '/manifest.json';
 					}
 				})
 		} catch (error) {
-			// 云对象的 errorOptions 已统一显示注册失败提示。
+			uni.showToast({ icon: 'none', title: describeRequestError(error, '注册失败，请重试').message });
 		} finally {
 			submitting.value = false;
 		}

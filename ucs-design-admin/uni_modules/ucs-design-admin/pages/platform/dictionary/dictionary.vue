@@ -30,10 +30,9 @@
 			</RecycleTools>
 		</template>
 		<div class="dict-content">
-			<el-alert v-if="error" :title="error" type="error" :closable="false" />
 			<el-table v-loading="loading" :data="pageRows" row-key="_id" height="100%" class="dict-table">
 				<template #empty>
-					<el-empty :image-size="100" :description="error ? '字典加载失败，请刷新重试' : '暂无符合条件的字典'" />
+					<el-empty :image-size="100" :description="error || '暂无符合条件的字典'" />
 				</template>
 				<el-table-column
 					type="index"
@@ -94,11 +93,10 @@
 			</div>
 		</div>
 		<el-alert v-if="!active?.enabled" title="该字典已停用，业务页面不再提供新增选择。" type="info" :closable="false" />
-		<el-alert v-if="itemsError" :title="itemsError" type="error" :closable="false" />
 		<div class="dict-items-table">
 			<el-table v-loading="itemsLoading" :data="items" row-key="_id" height="100%">
 				<template #empty>
-					<el-empty :image-size="80" :description="itemsError ? '加载失败，请点击刷新重试' : '暂无字典项'" />
+					<el-empty :image-size="80" :description="itemsError || '暂无字典项'" />
 				</template>
 				<el-table-column
 					type="index"
@@ -239,7 +237,6 @@ import { codePlaceholder, codePattern, codeHint, uppercaseCode } from '../../../
 import { showOperationError } from '../../../common/operation-error.js';
 import RecycleTools from '../../../components/ucs-admin-recycle-bin/RecycleTools.vue';
 import { PAGE_SIZE, PAGE_SIZES, PAGER_COUNT } from '../../../common/pagination.js';
-import { importTenantAdmin } from '../../../common/tenant-session.js';
 import '../../../common/styles/dialog.css';
 import { ref, reactive, computed, onMounted, onBeforeUnmount } from 'vue';
 import {
@@ -262,7 +259,7 @@ import {
 	vLoading
 } from 'element-plus';
 import { Search, Refresh } from '@element-plus/icons-vue';
-import { withSessionHandling } from '../../../common/session-errors.js';
+import { importTenantAdmin, describeRequestError, tableLoadError } from '../../../common/session-errors.js';
 import 'element-plus/es/components/alert/style/css.mjs';
 import 'element-plus/es/components/button/style/css.mjs';
 import 'element-plus/es/components/color-picker/style/css.mjs';
@@ -310,13 +307,9 @@ const deletingId = ref(''),
 	deletingTypeId = ref('');
 let listRequest = 0,
 	itemRequest = 0;
-const message = (e) => e.errMsg || e.message || '操作失败，请重试';
+const message = (e) => describeRequestError(e, '操作失败，请重试').message;
 async function call(name, params) {
-	return withSessionHandling(async () => {
-		const result = await api[name](params);
-		if (result.errCode) throw result;
-		return result;
-	});
+	return api[name](params);
 }
 async function loadTypes() {
 	const request = ++listRequest;
@@ -330,7 +323,7 @@ async function loadTypes() {
 		page.value = Math.min(page.value, Math.max(1, Math.ceil(filtered.value.length / size.value)));
 	} catch (e) {
 		if (request === listRequest) {
-			error.value = message(e);
+			error.value = tableLoadError(e);
 			types.value = [];
 		}
 	} finally {
@@ -371,7 +364,7 @@ async function loadItems() {
 		itemPage.value = result.current;
 	} catch (e) {
 		if (request === itemRequest) {
-			itemsError.value = message(e);
+			itemsError.value = tableLoadError(e);
 			items.value = [];
 			itemTotal.value = 0;
 		}

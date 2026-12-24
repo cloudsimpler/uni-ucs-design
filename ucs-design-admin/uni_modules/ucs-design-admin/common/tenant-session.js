@@ -33,11 +33,11 @@ try {
 	// Session storage can be unavailable in this runtime.
 }
 
-export function importTenantAdmin(objectName = 'uni-id-co') {
+export function createTenantAdmin(objectName, runRequest) {
 	const api = uniCloud.importObject(objectName, { customUI: true });
 	return new Proxy(api, {
 		get(target, key) {
-			return async (params = {}) => {
+			return (params = {}) => runRequest(async () => {
 				const delegation = store.delegation;
 				if (delegation && Math.min(delegation.tokenExpired, delegation.parent?.tokenExpired ?? Infinity) <= Date.now()) {
 					const errCode = delegation.userDelegationToken && (!delegation.parent || delegation.parent.tokenExpired > Date.now())
@@ -72,7 +72,7 @@ export function importTenantAdmin(objectName = 'uni-id-co') {
 					}
 				}
 				return result;
-			};
+			});
 		}
 	});
 }
@@ -87,6 +87,17 @@ export function setDelegation(delegation) {
 	} catch {
 		// The current page can still use the in-memory credential.
 	}
+}
+
+// 登录页会根据本地凭据判断是否复用会话，退出时必须先清理再跳转。
+export function clearLocalSession(reason = '') {
+	uni.removeStorageSync('uni_id_token');
+	uni.removeStorageSync('uni_id_token_expired');
+	store.sessionEndReason = reason;
+	store.isLogin = false;
+	store.breadcrumbMenu = [];
+	store.userInfoVersion++;
+	setDelegation(null);
 }
 
 export async function exitDelegation() {

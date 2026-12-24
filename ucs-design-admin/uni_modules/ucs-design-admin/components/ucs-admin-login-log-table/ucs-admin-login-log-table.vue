@@ -1,5 +1,8 @@
 <template>
-	<el-table v-loading="loading" :data="logs" :height="fill ? '100%' : undefined" :max-height="fill ? undefined : 380" empty-text="暂无登录日志">
+	<el-table v-loading="loading" :data="error ? [] : logs" :height="fill ? '100%' : undefined" :max-height="fill ? undefined : 380">
+		<template #empty>
+			<el-empty :image-size="fill ? 100 : 80" :description="error || '暂无登录日志'" />
+		</template>
 		<el-table-column label="时间" min-width="170">
 			<template #default="{ row }">{{ formatDate(row.create_date) }}</template>
 		</el-table-column>
@@ -20,12 +23,13 @@
 	</el-table>
 </template>
 <script setup>
-import { ElTable, ElTableColumn, ElTag, vLoading } from 'element-plus';
+import { ElEmpty, ElTable, ElTableColumn, ElTag, vLoading } from 'element-plus';
+import 'element-plus/es/components/empty/style/css.mjs';
 import 'element-plus/es/components/table/style/css.mjs';
 import 'element-plus/es/components/tag/style/css.mjs';
 import 'element-plus/es/components/loading/style/css.mjs';
 import dayjs from 'dayjs';
-defineProps({ logs: Array, loading: Boolean, fill: Boolean });
+defineProps({ logs: Array, loading: Boolean, fill: Boolean, error: String });
 const formatDate = (value) => (value && dayjs(value).isValid() ? dayjs(value).format('YYYY-MM-DD HH:mm:ss') : '—');
 const logTypes = {
 	login: '登录',

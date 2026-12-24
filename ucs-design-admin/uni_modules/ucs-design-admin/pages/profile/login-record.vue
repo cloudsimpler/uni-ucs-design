@@ -1,9 +1,6 @@
 <template>
-	<el-result v-if="logsError" icon="warning" :title="logsError">
-		<template #extra><el-button @click="loadLogs(page)">重新加载</el-button></template>
-	</el-result>
-	<div v-else class="profile-panel">
-		<div class="profile-scroll"><ucs-admin-login-log-table fill :logs="logs" :loading="loadingLogs" /></div>
+	<div class="profile-panel">
+		<div class="profile-scroll"><ucs-admin-login-log-table fill :logs="logs" :loading="loadingLogs" :error="logsError" /></div>
 		<footer class="profile-footer">
 			<el-pagination
 				background
@@ -20,10 +17,8 @@
 </template>
 <script setup>
 import { ref, onMounted } from 'vue';
-import { ElButton, ElPagination, ElResult } from 'element-plus';
-import 'element-plus/es/components/button/style/css.mjs';
+import { ElPagination } from 'element-plus';
 import 'element-plus/es/components/pagination/style/css.mjs';
-import 'element-plus/es/components/result/style/css.mjs';
 import { PAGE_SIZE, PAGER_COUNT } from '../../common/pagination.js';
 const logs = ref([]),
 	page = ref(1),
@@ -41,20 +36,19 @@ async function loadLogs(current) {
 		page.value = result.pagination.current;
 		total.value = result.pagination.count;
 	} catch (e) {
-		logsError.value = describeRequestError(e).message;
+		logs.value = [];
+		total.value = 0;
+		logsError.value = tableLoadError(e);
 	} finally {
 		loadingLogs.value = false;
 	}
 }
 import { call } from './profile-api.js';
-import { describeRequestError } from '../../common/session-errors.js';
+import { tableLoadError } from '../../common/session-errors.js';
 </script>
 <style scoped src="./panel.css"></style>
 <style scoped>
 .el-pagination {
 	margin-left: auto;
-}
-.el-result {
-	overflow: auto;
 }
 </style>

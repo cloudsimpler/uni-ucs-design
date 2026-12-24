@@ -1,7 +1,7 @@
 <template>
 	<el-skeleton v-if="loading" :rows="3" animated />
-	<el-result v-else-if="error" icon="warning" :title="error">
-		<template #extra><el-button @click="load">重新加载</el-button></template>
+	<el-result v-else-if="error" icon="warning" title="授权信息加载失败" :sub-title="error">
+		<template #extra><el-button type="primary" @click="load">重新加载</el-button></template>
 	</el-result>
 	<ul v-else class="auth-list">
 		<li v-for="row in rows" :key="row.provider" class="auth-item">
@@ -60,7 +60,7 @@ async function load() {
 	try {
 		rows.value = (await call('listPersonalPlatforms')).platforms;
 	} catch (e) {
-		error.value = describeRequestError(e, '授权信息加载失败').message;
+		error.value = describeRequestError(e, '请稍后重试或联系管理员').message;
 	} finally {
 		loading.value = false;
 	}

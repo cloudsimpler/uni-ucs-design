@@ -14,7 +14,6 @@
 		@search="search"
 		@confirm="confirm"
 	>
-		<el-alert v-if="error" class="user-picker-error" :title="error" type="error" :closable="false" />
 		<el-table
 			:data="users"
 			v-loading="loading"
@@ -24,7 +23,7 @@
 			@row-click="selectUser"
 		>
 			<template #empty>
-				<el-empty :image-size="70" :description="error ? '加载失败，请重试' : '暂无符合条件的系统用户'" />
+				<el-empty :image-size="70" :description="error || '暂无符合条件的系统用户'" />
 			</template>
 			<el-table-column label="选择" width="70" align="center">
 				<template #default="{ row }">
@@ -76,10 +75,10 @@
 	</ucs-admin-picker-dialog>
 </template>
 <script setup>
+import { tableLoadError } from '../../common/session-errors.js';
 import { PAGE_SIZE } from '../../common/pagination.js';
 import { ref, computed, watch, onBeforeUnmount } from 'vue';
 import {
-	ElAlert,
 	ElCheckbox,
 	ElEmpty,
 	ElMessage,
@@ -89,7 +88,6 @@ import {
 	ElTag,
 	vLoading
 } from 'element-plus';
-import 'element-plus/es/components/alert/style/css.mjs';
 import 'element-plus/es/components/checkbox/style/css.mjs';
 import 'element-plus/es/components/empty/style/css.mjs';
 import 'element-plus/es/components/message/style/css.mjs';
@@ -181,7 +179,7 @@ async function loadUsers() {
 		selected.value = selected.value.map((user) => ({ ...(result.data.find((row) => row._id === user._id) || user) }));
 	} catch (e) {
 		if (id === requestId) {
-			error.value = e?.errMsg || e?.message || '加载失败，请重试';
+			error.value = tableLoadError(e);
 			users.value = [];
 			total.value = 0;
 		}
@@ -221,9 +219,5 @@ onBeforeUnmount(() => {
 	display: flex;
 	flex-wrap: wrap;
 	gap: 6px;
-}
-.user-picker-error {
-	width: auto;
-	margin: 0 var(--admin-dialog-inset) 12px;
 }
 </style>

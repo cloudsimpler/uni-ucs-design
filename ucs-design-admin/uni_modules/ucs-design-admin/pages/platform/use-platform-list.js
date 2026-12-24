@@ -1,3 +1,4 @@
+import { tableLoadError } from '../../common/session-errors.js';
 import { PAGE_SIZE } from '../../common/pagination.js';
 import { reactive, ref } from 'vue';
 
@@ -23,7 +24,11 @@ export function usePlatformList(request) {
 			auth.value = result.auth;
 			Object.assign(pagination, result.pagination);
 		} catch (e) {
-			if (id === requestId) error.value = e?.errMsg || e?.message || '加载失败，请重试';
+			if (id === requestId) {
+				rows.value = [];
+				pagination.count = 0;
+				error.value = tableLoadError(e);
+			}
 		} finally {
 			if (id === requestId) loading.value = false;
 		}

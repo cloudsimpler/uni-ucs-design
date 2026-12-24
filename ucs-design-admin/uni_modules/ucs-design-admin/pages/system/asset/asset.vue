@@ -45,12 +45,11 @@
       </div>
      </div>
      <div v-if="groupsLoading && !groups.length" class="group-empty" role="status">正在加载分组…</div>
-     <div v-else-if="groupsError" class="group-empty" role="alert">{{ groupsError }}</div>
+     <div v-else-if="groupsError" v-show="!loading && !error" class="group-empty" role="alert">{{ groupsError }}</div>
      <div v-else-if="!groups.length" class="group-empty">暂无自定义分组</div>
     </div>
    </aside>
    <main class="asset-main">
-    <el-alert v-if="error" :title="error" type="error" :closable="false" show-icon />
     <el-alert v-if="deleteReport" :title="deleteReport" type="warning" show-icon @close="deleteReport = ''" />
     <div v-if="auth.delete && rows.length" class="selection-bar">
      <el-checkbox :model-value="selectedIds.length === rows.length" :indeterminate="selectedIds.length > 0 && selectedIds.length < rows.length" :disabled="busy || loading" @change="selectAll">全选当前页</el-checkbox>
@@ -58,7 +57,7 @@
      <el-button v-if="selectedIds.length" text :disabled="busy || loading" @click="selectedIds = []">取消选择</el-button>
     </div>
     <div v-loading="loading" element-loading-text="正在加载素材…" class="asset-scroll">
-     <el-empty v-if="!loading && !rows.length" class="asset-empty" :image-size="100" :description="error ? '素材加载失败，请点击刷新重试' : '暂无符合条件的素材'" />
+     <el-empty v-if="!loading && !rows.length" class="asset-empty" :image-size="100" :description="error || '暂无符合条件的素材'" />
      <div v-else class="asset-grid">
       <article v-for="row in rows" :key="row._id" class="asset-card" :class="{'is-selected': selectedIds.includes(row._id)}">
        <el-checkbox v-if="auth.delete" class="asset-check" :model-value="selectedIds.includes(row._id)" :disabled="busy || loading" :aria-label="'选择素材 ' + row.name" @change="checked => selectAsset(row._id, checked)" />
@@ -134,8 +133,10 @@
     <p class="reference-name">{{ referenceAsset?.name }}</p>
     <p class="reference-note">仅显示已登记的引用；暂无记录不代表素材未被使用。</p>
     <div v-loading="referencesLoading" element-loading-text="正在查询使用记录…" class="reference-table">
-     <el-alert v-if="referencesError" :title="referencesError" type="error" :closable="false"><el-button link type="primary" @click="loadReferences">重试</el-button></el-alert>
-     <el-table v-else :data="references" empty-text="暂无已登记的使用记录">
+     <el-table :data="references">
+      <template #empty>
+       <el-empty v-if="!referencesLoading" :image-size="80" :description="referencesError || '暂无已登记的使用记录'" />
+      </template>
       <el-table-column prop="business_type" label="业务类型" width="120" />
       <el-table-column prop="business_id" label="业务记录 ID" min-width="170" show-overflow-tooltip />
       <el-table-column prop="field" label="使用字段" min-width="120" show-overflow-tooltip />
@@ -149,12 +150,12 @@
 </template>
 
 <script setup>
+import { importTenantAdmin, describeRequestError, tableLoadError } from '../../../common/session-errors.js';
 import { codePlaceholder, codePattern, codeHint, uppercaseCode } from '../../../common/business-code.js';
 import { showOperationError } from '../../../common/operation-error.js';
 import RecycleBin from '../../../components/ucs-admin-recycle-bin/ucs-admin-recycle-bin.vue';
 import RecycleTools from '../../../components/ucs-admin-recycle-bin/RecycleTools.vue';
 import { PAGE_SIZE, PAGE_SIZES, PAGER_COUNT } from '../../../common/pagination.js';
-import { importTenantAdmin } from '../../../common/tenant-session.js';
 import '../../../common/styles/dialog.css';
 import { computed, onMounted, onBeforeUnmount, reactive, ref } from 'vue';
 import { ElAlert, ElButton, ElCheckbox, ElDescriptions, ElDescriptionsItem, ElDialog, ElDropdown, ElDropdownItem, ElDropdownMenu, ElEmpty, ElForm, ElFormItem, ElIcon, ElInput, ElMessage, ElMessageBox, ElOption, ElPagination, ElProgress, ElSelect, ElTable, ElTableColumn, ElUpload, vLoading } from 'element-plus';
@@ -204,7 +205,7 @@ let referenceSequence = 0;
 const downloading = ref(false);
 const copyingAddress = ref(false);
 const groupInfoVisible = ref(false), groupInfo = ref(null);
-const message = e => e?.errMsg || e?.message || '操作失败，请重试';
+const message = e => describeRequestError(e, '操作失败，请重试').message;
 const call = async (method, params) => { const result = await api[method](params); if (result.errCode) throw result; return result; };
 const sizeLabel = bytes => bytes < 1024 * 1024 ? `${(bytes / 1024).toFixed(1)} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 function resolution(row) {
@@ -221,16 +222,23 @@ async function load() {
   rows.value = result.data; total.value = result.total; page.value = result.page; Object.assign(auth, result.auth);
   const resolved = await resolveFileUrls(result.data.flatMap(row => [row.file_id, row.cover_file_id].filter(Boolean)), uniCloud);
   if (current === sequence) urls.value = Object.fromEntries(resolved);
- } catch (e) { if (current === sequence) { error.value = message(e); rows.value = []; total.value = 0; } }
+ } catch (e) { if (current === sequence) { error.value = tableLoadError(e); rows.value = []; total.value = 0; } }
  finally { if (current === sequence) loading.value = false; }
 }
+let groupSequence = 0;
 async function loadGroups() {
+ const request = ++groupSequence;
  groupsLoading.value = true; groupsError.value = '';
- try { groups.value = (await call('listAssetGroups')).data.sort((a,b) => a.name.localeCompare(b.name, 'zh-CN')); }
- catch (e) { groupsError.value = message(e); throw e; }
- finally { groupsLoading.value = false; }
+ try {
+  const result = await call('listAssetGroups');
+  if (request === groupSequence) groups.value = result.data.sort((a,b) => a.name.localeCompare(b.name, 'zh-CN'));
+ } catch (e) {
+  if (request === groupSequence) groupsError.value = tableLoadError(e);
+ } finally {
+  if (request === groupSequence) groupsLoading.value = false;
+ }
 }
-async function refresh() { await Promise.all([load(), loadGroups().catch(() => {})]); }
+async function refresh() { await Promise.all([load(), loadGroups()]); }
 function search() { page.value = 1; load(); }
 function selectGroup(id) { groupId.value = id; type.value = ''; search(); }
 function toggleTypes() {
@@ -270,8 +278,8 @@ async function saveGroup() {
   if (!await groupFormRef.value.validate().catch(() => false)) return;
   await call('saveAssetGroup', { ...groupForm, name: groupForm.name.trim() });
   groupEditor.value = false;
-  await loadGroups();
   ElMessage.success('分组已保存');
+  await loadGroups();
  } catch (e) { showOperationError(message(e)); }
  finally { saving.value = false; }
 }
@@ -374,7 +382,10 @@ async function loadReferences() {
   if (request !== referenceSequence || referenceAsset.value?._id !== id) return;
   references.value = result.data || []; referencesTotal.value = result.total; referencesPage.value = result.page;
  } catch (e) {
-  if (request === referenceSequence && referenceAsset.value?._id === id) referencesError.value = message(e);
+  if (request !== referenceSequence || referenceAsset.value?._id !== id) return;
+  references.value = [];
+  referencesTotal.value = 0;
+  referencesError.value = tableLoadError(e);
  } finally { if (request === referenceSequence) referencesLoading.value = false; }
 }
 async function address(row) { const value = (await resolveFileUrls([row.file_id], uniCloud)).get(row.file_id); if (!value) throw new Error('文件地址获取失败，请重试'); return value; }
@@ -432,7 +443,7 @@ async function removeSelected() {
   deleteReport.value = '';
   const result = await call('deleteAssets', { ids });
   if (result.deleted.length) ElMessage.success(`已删除 ${result.deleted.length} 个素材`);
-  if (result.failed.length) deleteReport.value = `${result.failed.length} 个素材未删除：` + result.failed.map(item => `${names.get(item.id) || item.id}（${item.errMsg}）`).join('；');
+  if (result.failed.length) deleteReport.value = `${result.failed.length} 个素材未删除：` + result.failed.map(item => `${names.get(item.id) || item.id}（${describeRequestError(item, '删除失败').message}）`).join('；');
   await load();
   const remaining = new Set(result.failed.map(item => item.id));
   selectedIds.value = rows.value.filter(row => remaining.has(row._id)).map(row => row._id);
@@ -440,7 +451,7 @@ async function removeSelected() {
  finally { deleting.value = false; }
 }
 onMounted(() => refresh());
-onBeforeUnmount(() => { sequence++; });
+onBeforeUnmount(() => { sequence++; groupSequence++; referenceSequence++; });
 </script>
 
 <style scoped>

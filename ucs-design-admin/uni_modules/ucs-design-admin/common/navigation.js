@@ -1,7 +1,6 @@
 import pagesJson from '@/pages.json';
 import store from './store.js';
-import { withSessionHandling } from './session-errors.js';
-import { importTenantAdmin } from './tenant-session.js';
+import { importTenantAdmin, withSessionHandling } from './session-errors.js';
 
 let cachedKey = '', cachedRequest;
 // Share a single request between the sidebar and page layouts; never persist authorization locally.
@@ -15,7 +14,7 @@ export function loadNavigation(force = false) {
 	const key = `${uid}:${uni.getStorageSync('uni_id_token')}:${store.menuVersion}`;
 	if (force || key !== cachedKey || !cachedRequest) {
 		cachedKey = key;
-		const request = withSessionHandling(() => importTenantAdmin().getCurrentMenus({ client_type: 'pc' }));
+		const request = importTenantAdmin().getCurrentMenus({ client_type: 'pc' });
 		cachedRequest = request;
 		request.catch(() => { if (cachedRequest === request) cachedRequest = undefined; });
 	}
@@ -40,11 +39,12 @@ export async function defaultMenuRoute() {
 }
 
 // 登录后菜单为空或请求失败时，由首页布局展示无权限或重试入口。
-export async function loginEntryRoute() {
+export async function loginEntryRoute({ strict = false } = {}) {
 	try {
 		const url = await defaultMenuRoute();
 		if (url) return url;
 	} catch (error) {
+		if (strict) throw error;
 		if (!store.isLogin) return;
 		console.error('加载登录菜单失败', error);
 	}

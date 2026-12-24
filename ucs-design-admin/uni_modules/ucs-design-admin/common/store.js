@@ -5,9 +5,11 @@ import {
 let store = reactive({
 	// 是否登录
 	isLogin: false,
+	sessionEndReason: '',
 	// 收缩左侧菜单
 	isCollapsed: false,
 	menuVersion: 0,
+	accessBlocked: false,
 	delegation: null,
 	userInfoVersion: 0,
 	tenantBrandVersion: 0,

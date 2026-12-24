@@ -7,7 +7,7 @@
 			<div v-else-if="loadError" class="sidebar-state" role="alert">
 				<el-icon class="state-icon"><Warning /></el-icon>
 				<text v-if="!store.isCollapsed" class="state-description">{{ loadError }}</text>
-				<el-button text type="primary" size="small" @click="getCurrentMenus()">重试</el-button>
+				<el-button v-if="!store.accessBlocked" text type="primary" size="small" @click="getCurrentMenus()">重新加载</el-button>
 			</div>
 			<el-menu
 				v-else-if="menus.length"
@@ -56,7 +56,6 @@ import { sidebarWidth, syncSidebarWidth } from '../common/window-layout.js';
 import LeftWindowMenu from './left-window-menu.vue';
 import { MENU_TYPE } from '../common/menu.js';
 import { loadNavigation } from '../common/navigation.js';
-import { describeRequestError } from '../common/session-errors.js';
 
 // Allocate space before the first menu render, and restore it on window remount.
 onBeforeMount(syncSidebarWidth);
@@ -119,7 +118,8 @@ const getCurrentMenus = async (preserveMenus = false) => {
 		if (id !== requestId) return;
 		menus.value = [];
 		menuIndex.clear();
-		loadError.value = describeRequestError(error, '菜单加载失败，请重试').message;
+		store.breadcrumbMenu = [];
+		loadError.value = '菜单暂不可用';
 		console.error('菜单加载失败', error);
 	} finally {
 		if (id === requestId) loading.value = false;

@@ -32,6 +32,7 @@
 </template>
 
 <script setup>
+import { describeRequestError } from '../../common/session-errors.js';
 import { ElAvatar, ElButton, ElDialog, ElForm, ElFormItem, ElInput, ElTag } from 'element-plus';
 import 'element-plus/es/components/avatar/style/css.mjs';
 import 'element-plus/es/components/button/style/css.mjs';
@@ -99,7 +100,7 @@ async function onCaptcha({ code: captcha }) {
     if (result.testMode) ElMessage.warning(result.errMsg); else ElMessage.success('验证码已发送');
   } catch (e) {
     if (request !== epoch) return;
-    ElMessage.error(e.errMsg || e.message || '发送失败，请重试');
+    ElMessage.error(describeRequestError(e, '发送失败，请重试').message);
     if (e.errCode === 'uni-captcha-verify-fail') captchaRef.value.refresh(); else captchaRef.value.close();
   } finally { busy.value = false; }
 }
@@ -124,7 +125,7 @@ async function verify(captcha = '') {
       await askCaptcha('verify');
     }
     else {
-      ElMessage.error(e.errMsg || e.message || '验证失败');
+      ElMessage.error(describeRequestError(e, '验证失败').message);
       if (e.errCode === 'uni-captcha-verify-fail') captchaRef.value.refresh();
       else captchaRef.value.close();
     }
@@ -147,7 +148,7 @@ async function finish() {
   } catch (e) {
     if (request !== epoch) return;
     if (e.errCode === 'ACCOUNT_SELECTION_EXPIRED') { proof.value = null; password.value = ''; confirm.value = ''; if (props.inline) visible.value = false; }
-    ElMessage.error(e.errMsg || e.message || '操作失败，请重试');
+    ElMessage.error(describeRequestError(e, '操作失败，请重试').message);
   } finally { busy.value = false; emit('loading-change', false); }
 }
 watch(() => busy.value || visible.value, value => emit('busy-change', value));

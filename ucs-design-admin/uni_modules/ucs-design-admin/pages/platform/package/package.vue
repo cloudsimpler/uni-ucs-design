@@ -17,9 +17,8 @@
 			</RecycleTools>
 		</template>
 		<div v-loading="loading" class="platform-table">
-			<el-alert v-if="error" :title="error" type="error" :closable="false" />
 			<el-table :data="rows" row-key="_id" height="100%">
-				<template #empty><el-empty :image-size="100" :description="error ? '产品包加载失败，请刷新重试' : '暂无符合条件的产品包'" /></template>
+				<template #empty><el-empty :image-size="100" :description="error || '暂无符合条件的产品包'" /></template>
 				<el-table-column type="index" label="序号" width="64" align="center"
 					:index="(index) => (pagination.current - 1) * pagination.size + index + 1" />
 				<el-table-column prop="package_code" label="产品包编码" width="190" align="center" show-overflow-tooltip />
@@ -63,9 +62,12 @@
 					node-key="key"
 					class="package-menu-tree"
 					aria-label="可分配页面"
-					empty-text="暂无可分配页面"
+					:empty-text="loadingAuthorization ? '' : '暂无可分配页面'"
 					:expand-on-click-node="false"
 				>
+					<template v-if="!loadingAuthorization && !authorizationLoaded" #empty>
+						<el-button link type="primary" @click="loadAuthorization">菜单权限加载失败，点击重试</el-button>
+					</template>
 					<template #default="{ data }">
 						<el-checkbox
 							:model-value="isChecked(data)"
@@ -87,6 +89,7 @@
 </template>
 
 <script setup>
+import { importTenantAdmin, describeRequestError } from '../../../common/session-errors.js';
 import { codePlaceholder, codePattern, codeHint, uppercaseCode } from '../../../common/business-code.js';
 import { showOperationError } from '../../../common/operation-error.js';
 import RecycleTools from '../../../components/ucs-admin-recycle-bin/RecycleTools.vue';
@@ -95,7 +98,6 @@ import { ElAlert, ElButton, ElCheckbox, ElDialog, ElEmpty, ElForm, ElFormItem, E
 import { Refresh, Search } from '@element-plus/icons-vue';
 import 'element-plus/es/components/tree/style/css.mjs';
 import { menuTree, MENU_TYPE } from '../../../common/menu.js';
-import { importTenantAdmin } from '../../../common/tenant-session.js';
 import '../platform-management.css';
 import { usePlatformList } from '../use-platform-list.js';
 
@@ -106,6 +108,7 @@ const saving = ref(false), editor = ref(false);
 const deletingId = ref('');
 const loadingAuthorization = ref(false), authorizationLoaded = ref(false);
 let authorizationRequest = 0;
+let selectedMenus = new Set();
 const editingPermissions = ref(false);
 const draft = reactive({ _id: '', package_code: '', name: '', remark: '' });
 const treeVersion = ref(0);
@@ -132,10 +135,10 @@ function toggleNode(node, checked) {
 	}
 	checkedKeys.value = next;
 }
-const message = e => e?.errMsg || e?.message || '操作失败，请重试';
+const message = e => describeRequestError(e, '操作失败，请重试').message;
 
-async function open(row, permissionsOnly = false) {
-	const id = ++authorizationRequest;
+function open(row, permissionsOnly = false) {
+	authorizationRequest++;
 	editingPermissions.value = permissionsOnly;
 	Object.assign(draft, {
 		package_code: row?.package_code || '',
@@ -143,6 +146,12 @@ async function open(row, permissionsOnly = false) {
 	});
 	editor.value = true;
 	if (!permissionsOnly) return;
+	selectedMenus = new Set(row.menu_ids || []);
+	return loadAuthorization();
+}
+
+async function loadAuthorization() {
+	const id = ++authorizationRequest;
 	authorizationLoaded.value = false;
 	loadingAuthorization.value = true;
 	menus.value = [];
@@ -152,14 +161,16 @@ async function open(row, permissionsOnly = false) {
 		if (id !== authorizationRequest) return;
 		if (result.errCode) throw result;
 		menus.value = result.menus;
-		const selectedMenus = new Set(row.menu_ids || []);
 		checkedKeys.value = new Set(menus.value
 			.filter(menu => menu.menu_type === MENU_TYPE.PAGE && selectedMenus.has(menu.menu_id))
 			.map(menu => menuKey(menu.menu_id)));
 		treeVersion.value++;
 		authorizationLoaded.value = true;
 	} catch (e) {
-		if (id === authorizationRequest) showOperationError(message(e));
+		if (id === authorizationRequest) {
+			menus.value = [];
+			console.warn('产品包菜单权限加载失败', e);
+		}
 	} finally {
 		if (id === authorizationRequest) loadingAuthorization.value = false;
 	}

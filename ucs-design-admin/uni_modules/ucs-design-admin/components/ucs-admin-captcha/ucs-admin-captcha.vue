@@ -17,6 +17,7 @@
 </template>
 
 <script setup>
+import { describeRequestError } from '../../common/session-errors.js';
 import { ElDialog, ElInputOtp, vLoading } from 'element-plus';
 import 'element-plus/es/components/dialog/style/css.mjs';
 import 'element-plus/es/components/input-otp/style/css.mjs';
@@ -85,7 +86,7 @@ import 'element-plus/es/components/loading/style/css.mjs';
 			captchaBase64.value = result.captchaBase64;
 		}).catch(e => {
 			uni.showToast({
-				title: e.message,
+				title: describeRequestError(e, '验证码加载失败，请重试').message,
 				icon: 'none'
 			});
 		}).finally(e => {

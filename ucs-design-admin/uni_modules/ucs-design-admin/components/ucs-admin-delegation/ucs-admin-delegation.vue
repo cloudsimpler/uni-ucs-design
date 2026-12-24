@@ -18,6 +18,7 @@
 </template>
 
 <script setup>
+import { describeRequestError } from '../../common/session-errors.js';
 import { computed, ref } from 'vue';
 import { ElButton, ElMessage } from 'element-plus';
 import 'element-plus/es/components/button/style/css.mjs';
@@ -50,7 +51,7 @@ async function leave() {
 	try {
 		await exitDelegation();
 	} catch (error) {
-		ElMessage.error(error?.errMsg || error?.message || '退出代管失败，请重试');
+		ElMessage.error(describeRequestError(error, '退出代管失败，请重试').message);
 	} finally {
 		leaving.value = false;
 	}

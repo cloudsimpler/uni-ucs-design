@@ -22,7 +22,6 @@
 				<el-button :icon="Refresh" :loading="loading" :disabled="saving" aria-label="刷新角色" @click="load" />
 			</RecycleTools>
 		</template>
-		<el-alert v-if="error" :title="error" type="error" show-icon :closable="false" />
 		<el-table
 			class="role-table"
             height="100%"
@@ -31,7 +30,7 @@
 			row-key="role_id"
 		>
 			<template #empty>
-				<el-empty :image-size="100" :description="error ? '加载失败，请刷新重试' : appliedKeyword ? '暂无符合条件的角色' : '暂无角色'" />
+				<el-empty :image-size="100" :description="error || (appliedKeyword ? '暂无符合条件的角色' : '暂无角色')" />
 			</template>
 			<el-table-column type="index" label="序号" width="64" align="center" />
 			<el-table-column prop="role_name" label="角色名称" min-width="180" align="center" />
@@ -137,10 +136,13 @@
 						show-checkbox
 						check-strictly
 						:expand-on-click-node="false"
-						:empty-text="treeLoading ? '' : treeError ? '加载失败，请重试' : '暂无菜单，请先在菜单管理中添加'"
+						:empty-text="treeLoading ? '' : '暂无菜单，请先在菜单管理中添加'"
 						class="authorization-tree"
 						@check="onAuthorizationCheck"
 					>
+						<template v-if="treeError" #empty>
+							<el-button link type="primary" @click="loadAuthorization">菜单权限加载失败，点击重试</el-button>
+						</template>
 						<template #default="{ data }">
 							<span class="tree-node">
 								<span>{{ data.label }}</span>
@@ -148,7 +150,6 @@
 							</span>
 						</template>
 					</el-tree>
-					<el-button v-if="treeError" :disabled="treeLoading" @click="loadAuthorization">加载失败，点击重试</el-button>
 				</div>
 			</el-form-item>
 		</el-form>
@@ -159,13 +160,13 @@
 	</el-dialog>
 </template>
 <script setup>
+import { importTenantAdmin, describeRequestError, tableLoadError } from '../../../common/session-errors.js';
 import { showOperationError } from '../../../common/operation-error.js';
 import RecycleTools from '../../../components/ucs-admin-recycle-bin/RecycleTools.vue';
-import { importTenantAdmin } from '../../../common/tenant-session.js';
+import { clearLocalSession } from '../../../common/tenant-session.js';
 import { getLoginRedirectUrl } from '../../../common/login-tenant.js';
 import '../../../common/styles/dialog.css';
-import { ElAlert, ElButton, ElDialog, ElEmpty, ElForm, ElFormItem, ElInput, ElTable, ElTableColumn, ElTag, ElTree, vLoading } from 'element-plus';
-import 'element-plus/es/components/alert/style/css.mjs';
+import { ElButton, ElDialog, ElEmpty, ElForm, ElFormItem, ElInput, ElTable, ElTableColumn, ElTag, ElTree, vLoading } from 'element-plus';
 import 'element-plus/es/components/button/style/css.mjs';
 import 'element-plus/es/components/dialog/style/css.mjs';
 import 'element-plus/es/components/empty/style/css.mjs';
@@ -273,7 +274,7 @@ const rules = {
 		{ required: true, pattern: /^[A-Za-z0-9][A-Za-z0-9_:-]*$/, message: '请输入有效的角色标识', trigger: 'blur' }
 	]
 };
-const message = (e) => e?.errMsg || e?.message || '操作失败，请重试';
+const message = (e) => describeRequestError(e, '操作失败，请重试').message;
 const call = async (name, params) => {
 	const result = await api[name](params);
 	if (result.errCode) throw result;
@@ -291,7 +292,7 @@ async function load() {
 		auth.value = result.auth;
 	} catch (e) {
 		if (id === version) {
-			error.value = message(e);
+			error.value = tableLoadError(e);
 			rows.value = [];
 			auth.value = {};
 		}
@@ -422,15 +423,13 @@ async function save() {
 			: { _id: form._id, role_id: form.role_id, role_name: form.role_name, comment: form.comment || '' };
 		const result = await call('saveRole', payload);
 		visible.value = false;
-		store.menuVersion++;
 		if (result.requireLogin) {
-			store.isLogin = false;
-			uni.removeStorageSync('uni_id_token');
-			uni.removeStorageSync('uni_id_token_expired');
+			clearLocalSession();
 			ElMessage.success('角色权限已更新，请重新登录');
 			uni.reLaunch({ url: getLoginRedirectUrl() });
 			return;
 		}
+		store.menuVersion++;
 		ElMessage.success(result.sessionsInvalidated ? '角色已保存，受影响用户需重新登录' : '角色已保存');
 		await load();
 	} catch (e) {

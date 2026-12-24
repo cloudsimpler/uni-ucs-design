@@ -1,13 +1,6 @@
 import { ref, shallowRef, watch, computed } from 'vue';
-import { isTenantNo, loginPath } from './login-tenant.js';
+import { isTenantNo, tenantLoginUrl } from './login-tenant.js';
 import { defaultTenantThemeColor, normalizeTenantThemeColor } from './tenant-theme.js';
-
-export function tenantLoginUrl(no) {
-	if (!isTenantNo(no)) throw new Error('租户号无效');
-	const url = new URL(location.pathname, location.origin);
-	url.hash = loginPath + '?tenant_no=' + no;
-	return url.href;
-}
 
 async function makeIcons(src) {
 	const image = new Image();
@@ -74,9 +67,9 @@ export function useDesktopApp(getTenant, name, logo, loading) {
 		if (!active) return;
 		const start = tenantLoginUrl(no);
 		const manifest = {
-			id: start.split('#')[0] + '?tenant_no=' + no,
+			id: start,
 			name: title, short_name: title, icons,
-			start_url: start + '&desktop=1',
+			start_url: start,
 			scope: new URL('.', start).href,
 			display: 'standalone', background_color: '#ffffff',
 			theme_color: normalizeTenantThemeColor(theme) || defaultTenantThemeColor

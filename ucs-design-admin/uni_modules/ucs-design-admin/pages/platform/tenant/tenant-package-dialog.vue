@@ -7,9 +7,7 @@
 		</div>
 		<el-table v-loading="loading || busy" :data="assigned" row-key="_id" height="100%">
 			<template #empty>
-				<el-empty v-if="!loading" :image-size="80" :description="error || '暂未分配产品包'">
-					<el-button v-if="error" @click="refresh">重新加载</el-button>
-				</el-empty>
+				<el-empty v-if="!loading" :image-size="80" :description="error || '暂未分配产品包'" />
 			</template>
 			<el-table-column type="index" label="序号" width="70" align="center" />
 			<el-table-column prop="package_code" label="产品包编码" min-width="180" show-overflow-tooltip />
@@ -44,13 +42,13 @@
 </template>
 
 <script setup>
+import { importTenantAdmin, describeRequestError, tableLoadError } from '../../../common/session-errors.js';
 import { showOperationError } from '../../../common/operation-error.js';
 import { computed, onMounted, reactive, ref } from 'vue';
 import { ElButton, ElCheckbox, ElDialog, ElEmpty, ElMessage, ElMessageBox, ElTable, ElTableColumn, vLoading } from 'element-plus';
 import { Plus } from '@element-plus/icons-vue';
 import 'element-plus/es/components/checkbox/style/css.mjs';
 import { PAGE_SIZE } from '../../../common/pagination.js';
-import { importTenantAdmin } from '../../../common/tenant-session.js';
 
 const props = defineProps({ tenant: { type: Object, required: true } });
 const emit = defineEmits(['closed', 'changed']);
@@ -59,7 +57,7 @@ const visible = ref(true), busy = ref(false), loading = ref(false), error = ref(
 const assigned = ref([]), packages = ref([]);
 const assignedIds = computed(() => new Set(assigned.value.map(row => row._id)));
 const isChecked = row => assignedIds.value.has(row._id) || packageDraft.value.has(row._id);
-const message = e => e?.errMsg || e?.message || '操作失败，请重试';
+const message = e => describeRequestError(e, '操作失败，请重试').message;
 const resultOf = result => { if (result.errCode) throw result; return result; };
 const packagesLoading = ref(false), packagesReady = ref(false);
 const packagePage = reactive({ current: 1, size: PAGE_SIZE, count: 0 });
@@ -76,7 +74,7 @@ async function refresh() {
 	try {
 		assigned.value = resultOf(await api.listTenantPackages({ _id: props.tenant._id })).data;
 	} catch (e) {
-		error.value = message(e);
+		error.value = tableLoadError(e);
 	} finally {
 		loading.value = false;
 	}
@@ -108,7 +106,7 @@ async function loadPackages(current = 1) {
 		Object.assign(packagePage, result.pagination);
 		packagesReady.value = true;
 	} catch (e) {
-		if (id === packageRequest) packageError.value = message(e);
+		if (id === packageRequest) packageError.value = tableLoadError(e);
 	} finally {
 		if (id === packageRequest) packagesLoading.value = false;
 	}

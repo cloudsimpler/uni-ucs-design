@@ -107,7 +107,7 @@
 </template>
 
 <script setup>
-import { importTenantAdmin } from '../../../common/tenant-session.js';
+import { importTenantAdmin, describeRequestError } from '../../../common/session-errors.js';
 import { ElAvatar, ElButton, ElDialog, ElIcon, ElResult, ElSkeleton, ElTabPane, ElTabs, ElTag, vLoading } from 'element-plus';
 import 'element-plus/es/components/avatar/style/css.mjs';
 import 'element-plus/es/components/button/style/css.mjs';
@@ -158,7 +158,7 @@ const reload = async () => {
 		if (response.errCode) throw response;
 		result.value = response;
 	} catch (e) {
-		if (id === requestId) error.value = e.errMsg || e.message || '请稍后重试';
+		if (id === requestId) error.value = describeRequestError(e, '请稍后重试').message;
 	} finally {
 		if (id === requestId) loading.value = false;
 	}

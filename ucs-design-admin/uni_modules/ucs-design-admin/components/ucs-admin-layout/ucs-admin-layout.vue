@@ -2,12 +2,20 @@
 	<div ref="layoutRef" class="admin-layout" :class="{ 'admin-viewport': mode === 'table' || mode === 'split' }">
 		<ucs-admin-delegation v-if="store.delegation" class="layout-delegation" />
 		<div v-if="accessLoading" class="layout-access-state"><el-skeleton :rows="5" animated /></div>
-		<el-result v-else-if="!pageAllowed" :icon="accessError && accessErrorKind === 'request' ? 'error' : 'warning'" :title="accessErrorKind === 'session' ? '登录已失效' : accessErrorKind === 'permission' ? '无权访问' : accessError ? '菜单权限加载失败' : '暂无此页面的访问权限'" :sub-title="accessError || '请联系管理员分配菜单权限'">
-			<template #extra>
-				<el-button v-if="accessError" @click="checkPageAccess(true)">重试</el-button>
-				<el-button v-else-if="firstAllowedRoute" type="primary" @click="goToAllowedPage">前往可访问页面</el-button>
-			</template>
-		</el-result>
+		<div v-else-if="!pageAllowed" class="layout-access-result" role="status">
+			<el-result :icon="result.icon || 'warning'" :title="result.title" :sub-title="result.description">
+				<template #extra>
+					<el-button v-if="result.login" type="primary" @click="returnToLogin">{{ result.login }}</el-button>
+					<template v-else>
+						<el-button v-if="result.retry" type="primary" :disabled="leaving" :loading="reloading" @click="reloadAdmin">重新加载</el-button>
+						<el-button v-else-if="firstAllowedRoute" type="primary" :disabled="leaving" @click="goToAllowedPage">{{ firstAllowedRoute === homeRoute ? '返回首页' : '前往可访问页面' }}</el-button>
+						<el-button :type="!firstAllowedRoute && !result.retry ? 'primary' : 'default'" :loading="leaving" @click="leavePage">
+							{{ store.delegation ? '退出代管' : '退出登录' }}
+						</el-button>
+					</template>
+				</template>
+			</el-result>
+		</div>
 		<div v-else-if="mode === 'split'" class="layout-panel layout-split">
 			<aside v-if="$slots.aside" class="split-aside"><slot name="aside" /></aside>
 			<section class="split-main">
@@ -68,58 +76,105 @@ import 'element-plus/es/components/pagination/style/css.mjs';
 import 'element-plus/es/components/result/style/css.mjs';
 import 'element-plus/es/components/skeleton/style/css.mjs';
 
-	import { nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue';
+	import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue';
 	import { onShow } from '@dcloudio/uni-app';
 	import store, { currentDelegationId, PROFILE_ROUTE } from '../../common/store.js';
 	import pagesJson from '@/pages.json';
 	import { loadNavigation, normalizeMenuRoute, allowedMenuRoutes } from '../../common/navigation.js';
-	import { describeRequestError } from '../../common/session-errors.js';
-	const accessLoading = ref(true), pageAllowed = ref(false), accessError = ref(''), accessErrorKind = ref(''), firstAllowedRoute = ref('');
+	import { describeRequestError, requestResult, leaveAdmin, logoutAdmin } from '../../common/session-errors.js';
+	import { exitDelegation } from '../../common/tenant-session.js';
+	const accessLoading = ref(true), pageAllowed = ref(false), accessErrorKind = ref(''), firstAllowedRoute = ref('');
 	const goToAllowedPage = () => uni.redirectTo({ url: firstAllowedRoute.value });
+	const homeRoute = normalizeMenuRoute(pagesJson.pages[0].path);
+	const leaving = ref(false);
+	const reloading = ref(false);
+	function reloadAdmin() {
+		if (reloading.value || leaving.value) return;
+		reloading.value = true;
+		// 侧栏和页面权限监听同一版本，共享一次菜单请求。
+		store.menuVersion++;
+		store.userInfoVersion++;
+		store.tenantBrandVersion++;
+	}
+	watch(pageAllowed, allowed => { store.accessBlocked = !allowed; }, { immediate: true });
+	const result = computed(() => {
+		switch (accessErrorKind.value) {
+			case 'session': return { title: '登录已失效', description: '当前会话已过期，请重新登录', login: '重新登录' };
+			case 'account': return { title: '账号不可用', description: '当前账号已停用或无权登录此应用', login: '返回登录页' };
+			case 'permission': return { title: '暂无访问权限', description: '您没有访问该页面的权限' };
+			case '': return firstAllowedRoute.value
+				? { title: '暂无访问权限', description: '您没有访问该页面的权限' }
+				: { title: '暂无可用菜单', description: '请联系管理员分配菜单权限', retry: true };
+			default: return requestResult(accessErrorKind.value);
+		}
+	});
+	function returnToLogin() {
+		if (uni.getStorageSync('uni_id_token')) return checkPageAccess(true);
+		leaveAdmin('', accessErrorKind.value);
+	}
+	async function leavePage() {
+		if (leaving.value) return;
+		leaving.value = true;
+		try {
+			if (store.delegation) await exitDelegation();
+			else await logoutAdmin();
+		} finally {
+			leaving.value = false;
+		}
+	}
 	let accessRequestId = 0;
 	async function checkPageAccess(force = false, preserveAllowedPage = false) {
 		const id = ++accessRequestId;
 		// 同一会话内复查权限时保留已授权页面，避免表格和弹窗重新挂载。
 		const keepContent = preserveAllowedPage && pageAllowed.value && !accessLoading.value;
-		if (!keepContent) {
+		if (!keepContent && !reloading.value) {
 			accessLoading.value = true;
 			pageAllowed.value = false;
 		}
-		accessError.value = '';
-		accessErrorKind.value = '';
+		if (!reloading.value) accessErrorKind.value = '';
+		firstAllowedRoute.value = '';
 		try {
 			const home = pagesJson.pages[0].path;
 			const pages = getCurrentPages();
 			const route = normalizeMenuRoute(pages[pages.length - 1]?.route || '', home);
-			if (route === PROFILE_ROUTE) {
-				pageAllowed.value = Boolean(uniCloud.getCurrentUserInfo().uid);
+			if (route === PROFILE_ROUTE && uniCloud.getCurrentUserInfo().uid) {
+				pageAllowed.value = true;
 				return;
 			}
 			const result = await loadNavigation(force);
 			if (id !== accessRequestId) return;
+			accessErrorKind.value = '';
 			const routes = allowedMenuRoutes(result.data || [], home);
-			firstAllowedRoute.value = routes[0] || '';
+			firstAllowedRoute.value = routes.includes(homeRoute) ? homeRoute : routes[0] || '';
 			pageAllowed.value = result.isAdmin || routes.includes(route);
 		} catch (error) {
 			if (id === accessRequestId) {
 				pageAllowed.value = false;
-				const failure = describeRequestError(error, '菜单权限加载失败，请重试');
-				accessError.value = failure.message;
-				accessErrorKind.value = failure.kind;
+				accessErrorKind.value = describeRequestError(error).kind;
 			}
 		} finally {
-			if (id === accessRequestId) accessLoading.value = false;
+			if (id === accessRequestId) {
+				accessLoading.value = false;
+				reloading.value = false;
+			}
 		}
 	}
 	watch(
 		[() => store.isLogin, currentDelegationId, () => store.menuVersion],
 		([isLogin, delegationId], [wasLoggedIn, previousDelegationId] = []) => {
+			if (wasLoggedIn !== undefined && !isLogin && !uni.getStorageSync('uni_id_token')) {
+				accessRequestId++;
+				pageAllowed.value = false;
+				accessLoading.value = false;
+				accessErrorKind.value = store.sessionEndReason === 'account' ? 'account' : 'session';
+				return;
+			}
 			checkPageAccess(false, isLogin && wasLoggedIn && delegationId === previousDelegationId);
 		},
 		{ immediate: true }
 	);
 	onShow(() => checkPageAccess(false, true));
-	onBeforeUnmount(() => { accessRequestId++; });
+	onBeforeUnmount(() => { accessRequestId++; store.accessBlocked = false; });
 
 	const emit = defineEmits(['change']);
 	const props = defineProps({
@@ -192,6 +247,18 @@ import 'element-plus/es/components/skeleton/style/css.mjs';
 		display: none;
 	}
 	.layout-access-state { padding: 32px 16px; }
+	.layout-access-result {
+		flex: 1 1 auto;
+		min-height: 0;
+		display: flex;
+		overflow: auto;
+	}
+	.layout-access-result :deep(.el-result) { margin: auto; }
+	.layout-access-result :deep(.icon-warning) { color: var(--el-color-warning); }
+	.layout-access-result :deep(.icon-error) { color: var(--el-color-danger); }
+	.layout-access-result :deep(.el-result__icon svg) { width: 56px; height: 56px; }
+	.layout-access-result :deep(.el-result__title p) { font-size: 20px; }
+	.layout-access-result :deep(.el-result__subtitle p) { font-size: 14px; color: var(--el-text-color-secondary); }
 	.admin-layout :deep(table) {
 		user-select: text;
 	}

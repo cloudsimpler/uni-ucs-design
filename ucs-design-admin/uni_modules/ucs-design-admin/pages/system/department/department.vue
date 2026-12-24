@@ -17,7 +17,6 @@
 			</RecycleTools>
 		</template>
 		<div class="department-content">
-			<el-alert v-if="error" :title="error" type="error" :closable="false" />
 			<el-table
 				class="department-table"
 				v-loading="loading"
@@ -27,7 +26,7 @@
 				default-expand-all
 			>
 				<template #empty>
-					<el-empty :image-size="100" :description="error ? '加载失败，请重试' : '暂无符合条件的部门'" />
+					<el-empty :image-size="100" :description="error || '暂无符合条件的部门'" />
 				</template>
 				<el-table-column prop="name" label="部门名称" min-width="220" />
 				<el-table-column prop="department_code" label="部门编码" min-width="150">
@@ -167,11 +166,9 @@
 import { codePlaceholder, codePattern, codeHint, uppercaseCode } from '../../../common/business-code.js';
 import { showOperationError } from '../../../common/operation-error.js';
 import RecycleTools from '../../../components/ucs-admin-recycle-bin/RecycleTools.vue';
-import { importTenantAdmin } from '../../../common/tenant-session.js';
 import '../../../common/styles/dialog.css';
 import { ref, reactive, computed, onMounted, onBeforeUnmount } from 'vue';
 import {
-	ElAlert,
 	ElButton,
 	ElDialog,
 	ElEmpty,
@@ -190,8 +187,7 @@ import {
 	vLoading
 } from 'element-plus';
 import { Search, Refresh } from '@element-plus/icons-vue';
-import { withSessionHandling } from '../../../common/session-errors.js';
-import 'element-plus/es/components/alert/style/css.mjs';
+import { importTenantAdmin, describeRequestError, tableLoadError } from '../../../common/session-errors.js';
 import 'element-plus/es/components/button/style/css.mjs';
 import 'element-plus/es/components/dialog/style/css.mjs';
 import 'element-plus/es/components/empty/style/css.mjs';
@@ -221,13 +217,9 @@ const auth = reactive({ create: false, update: false, delete: false }),
 const managerName = ref(''),
 	managerVisible = ref(false);
 let request = 0;
-const message = (e) => e?.errMsg || e?.message || '操作失败，请重试';
+const message = (e) => describeRequestError(e, '操作失败，请重试').message;
 async function call(name, params) {
-	return withSessionHandling(async () => {
-		const result = await api[name](params);
-		if (result.errCode) throw result;
-		return result;
-	});
+	return api[name](params);
 }
 function tree(data) {
 	const nodes = new Map(data.map((row) => [row._id, { ...row, children: [] }])),
@@ -297,7 +289,10 @@ async function load() {
 		rows.value = result.data;
 		Object.assign(auth, result.auth);
 	} catch (e) {
-		if (id === request) error.value = message(e);
+		if (id === request) {
+			rows.value = [];
+			error.value = tableLoadError(e);
+		}
 	} finally {
 		if (id === request) loading.value = false;
 	}
