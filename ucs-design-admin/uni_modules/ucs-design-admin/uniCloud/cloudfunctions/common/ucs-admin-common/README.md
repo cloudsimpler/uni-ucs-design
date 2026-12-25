@@ -1,5 +1,7 @@
 # ucs-admin-common
 
+[框架使用指南](../../../../README.md) · [开发规范](../../../../Skill.md) · [业务模板](../../../../templates/business/README.md)
+
 供同一服务空间的后台业务云对象使用。依赖 uni-id-common 和 uni-config-center，使用与 uni-id-co 相同的 uni-id 配置。项目根目录 `uniCloud-alipay/cloudfunctions/<domain>-co/` 下的对象在 package.json 的 dependencies 中加入以下依赖并上传公共模块及依赖它的云对象。
 
 ```json

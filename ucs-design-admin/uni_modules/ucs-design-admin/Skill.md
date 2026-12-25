@@ -5,6 +5,8 @@ description: 在使用 uni_modules/ucs-design-admin 的 uni-app 项目中新增�
 
 # UCS Design Admin 开发规范
 
+安装、部署和功能概览见[框架使用指南](README.md)。本文维护开发约定、参考实现和验收要求。
+
 把 `uni_modules/ucs-design-admin/` 作为下文的路径基准。项目入口 `main.js`、路由 `pages.json` 和 `tests/` 位于项目根目录。
 
 ## 接到任务后
