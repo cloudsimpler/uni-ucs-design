@@ -27,7 +27,7 @@
 					新增版本
 				</el-button>
 				<RecycleTools :allowed="!!auth.delete" kind="version" label="应用版本" :parent="props.app.appid" @restored="load()">
-					<el-button :icon="Refresh" :loading="loading" :disabled="busy" aria-label="刷新版本" @click="load" />
+					<el-button :icon="Refresh" :disabled="loading || busy" aria-label="刷新版本" @click="load" />
 				</RecycleTools>
 			</div>
 		</div>
@@ -38,7 +38,7 @@
 			class="version-table"
 		>
 			<template #empty>
-				<el-empty :image-size="100" :description="error || `暂无 ${platformLabel(activePlatform)} 版本，请新增版本`" />
+				<ucs-admin-table-empty :loading="loading" :error="error" :description="`暂无 ${platformLabel(activePlatform)} 版本，请新增版本`" />
 			</template>
 			<el-table-column prop="version" label="版本号" width="110" align="center" />
 			<el-table-column label="包类型" width="120" align="center">
@@ -263,12 +263,11 @@ import { showOperationError } from '../../../common/operation-error.js';
 import RecycleTools from '../../../components/ucs-admin-recycle-bin/RecycleTools.vue';
 import { PAGE_SIZE, PAGE_SIZES, PAGER_COUNT } from '../../../common/pagination.js';
 import '../../../common/styles/dialog.css';
-import { ElButton, ElDescriptions, ElDescriptionsItem, ElDialog, ElEmpty, ElForm, ElFormItem, ElInput, ElPagination, ElProgress, ElRadio, ElRadioGroup, ElSwitch, ElTabPane, ElTable, ElTableColumn, ElTabs, ElTag, ElUpload, vLoading } from 'element-plus';
+import { ElButton, ElDescriptions, ElDescriptionsItem, ElDialog, ElForm, ElFormItem, ElInput, ElPagination, ElProgress, ElRadio, ElRadioGroup, ElSwitch, ElTabPane, ElTable, ElTableColumn, ElTabs, ElTag, ElUpload, vLoading } from 'element-plus';
 import 'element-plus/es/components/button/style/css.mjs';
 import 'element-plus/es/components/descriptions/style/css.mjs';
 import 'element-plus/es/components/descriptions-item/style/css.mjs';
 import 'element-plus/es/components/dialog/style/css.mjs';
-import 'element-plus/es/components/empty/style/css.mjs';
 import 'element-plus/es/components/form/style/css.mjs';
 import 'element-plus/es/components/form-item/style/css.mjs';
 import 'element-plus/es/components/input/style/css.mjs';

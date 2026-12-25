@@ -17,7 +17,7 @@
 				初始化菜单权限
 			</el-button>
 			<RecycleTools :allowed="!!auth.delete" kind="permission" label="操作权限" :parent="props.menuId" @restored="load()">
-				<el-button :icon="Refresh" :loading="loading" :disabled="saving" aria-label="刷新权限" @click="load" />
+				<el-button :icon="Refresh" :disabled="loading || saving" aria-label="刷新权限" @click="load" />
 			</RecycleTools>
 		</div>
 		<el-table
@@ -27,7 +27,7 @@
 			:max-height="540"
 		>
 			<template #empty>
-				<el-empty :image-size="100" :description="error || '暂无权限，请新增或初始化菜单权限'" />
+				<ucs-admin-table-empty :loading="loading" :error="error" description="暂无权限，请新增或初始化菜单权限" />
 			</template>
 			<el-table-column prop="permission_name" label="权限名称" min-width="150" align="center" />
 			<el-table-column prop="permission_id" label="权限标识" min-width="260" align="center" show-overflow-tooltip />
@@ -122,10 +122,9 @@ import { importTenantAdmin, describeRequestError, tableLoadError } from '../../.
 import { showOperationError } from '../../../common/operation-error.js';
 import RecycleTools from '../../../components/ucs-admin-recycle-bin/RecycleTools.vue';
 import '../../../common/styles/dialog.css';
-import { ElButton, ElDialog, ElEmpty, ElForm, ElFormItem, ElInput, ElInputNumber, ElTable, ElTableColumn, vLoading } from 'element-plus';
+import { ElButton, ElDialog, ElForm, ElFormItem, ElInput, ElInputNumber, ElTable, ElTableColumn, vLoading } from 'element-plus';
 import 'element-plus/es/components/button/style/css.mjs';
 import 'element-plus/es/components/dialog/style/css.mjs';
-import 'element-plus/es/components/empty/style/css.mjs';
 import 'element-plus/es/components/form/style/css.mjs';
 import 'element-plus/es/components/form-item/style/css.mjs';
 import 'element-plus/es/components/input/style/css.mjs';

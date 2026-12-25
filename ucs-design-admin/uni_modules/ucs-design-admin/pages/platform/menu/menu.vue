@@ -1,6 +1,6 @@
 <template>
-	<ucs-admin-layout class="menu-layout" title="菜单管理" mode="card" :padding="false">
-		<template #header>
+	<ucs-admin-layout title="菜单管理" mode="card" :padding="false">
+		<template #header-left>
 			<el-form inline class="menu-search" @submit.prevent="search">
 				<el-form-item>
 					<el-input
@@ -14,16 +14,16 @@
 					/>
 				</el-form-item>
 				<el-form-item>
-					<el-button type="primary" native-type="submit" :loading="loading">查询</el-button>
+					<el-button type="primary" native-type="submit" :disabled="loading">查询</el-button>
 				</el-form-item>
 			</el-form>
 		</template>
-		<template #button>
+		<template #header-right>
 			<el-button v-if="auth.create" type="primary" :disabled="loading || busy" @click="openEditor()">
 				新增菜单
 			</el-button>
 			<RecycleTools :allowed="!!auth.delete" kind="menu" label="菜单" @restored="load()">
-				<el-button :icon="Refresh" :loading="loading" :disabled="busy" aria-label="刷新菜单" @click="load" />
+				<el-button :icon="Refresh" :disabled="loading || busy" aria-label="刷新菜单" @click="load" />
 			</RecycleTools>
 		</template>
 		<div class="menu-content">
@@ -42,10 +42,11 @@
 				:default-expand-all="isSearching"
 				:tree-props="{ children: 'children' }"
 				height="100%"
-				class="menu-table"
+				class="menu-table admin-tree-table"
+				:indent="20"
 			>
 				<template #empty>
-					<el-empty :image-size="100" :description="error || '暂无菜单'" />
+					<ucs-admin-table-empty :loading="loading" :error="error" description="暂无菜单" />
 				</template>
 				<el-table-column label="菜单名称" min-width="220" header-align="center">
 					<template #default="{ row }">
@@ -143,10 +144,10 @@
 					</template>
 				</el-table-column>
 			</el-table>
-			<div class="menu-note">
-				排序值越小越靠前；停用目录会隐藏其下级菜单。删除菜单前，需先处理其下级菜单和所属权限。
-			</div>
 		</div>
+		<template #footer-left>
+			<span class="hint">排序值越小越靠前；停用目录会隐藏其下级菜单。删除菜单前，需先处理其下级菜单和所属权限。</span>
+		</template>
 	</ucs-admin-layout>
 	<el-dialog
 		v-model="permissionVisible"
@@ -340,13 +341,12 @@ import { importTenantAdmin, describeRequestError, tableLoadError } from '../../.
 import { showOperationError } from '../../../common/operation-error.js';
 import RecycleTools from '../../../components/ucs-admin-recycle-bin/RecycleTools.vue';
 import '../../../common/styles/dialog.css';
-import { ElAlert, ElButton, ElCheckbox, ElCheckboxGroup, ElDialog, ElEmpty, ElForm, ElFormItem, ElIcon, ElImage, ElInput, ElInputNumber, ElOption, ElRadioButton, ElRadioGroup, ElSelect, ElSwitch, ElTable, ElTableColumn, ElTag, ElTreeSelect, ElUpload, vLoading } from 'element-plus';
+import { ElAlert, ElButton, ElCheckbox, ElCheckboxGroup, ElDialog, ElForm, ElFormItem, ElIcon, ElImage, ElInput, ElInputNumber, ElOption, ElRadioButton, ElRadioGroup, ElSelect, ElSwitch, ElTable, ElTableColumn, ElTag, ElTreeSelect, ElUpload, vLoading } from 'element-plus';
 import 'element-plus/es/components/alert/style/css.mjs';
 import 'element-plus/es/components/button/style/css.mjs';
 import 'element-plus/es/components/checkbox/style/css.mjs';
 import 'element-plus/es/components/checkbox-group/style/css.mjs';
 import 'element-plus/es/components/dialog/style/css.mjs';
-import 'element-plus/es/components/empty/style/css.mjs';
 import 'element-plus/es/components/form/style/css.mjs';
 import 'element-plus/es/components/form-item/style/css.mjs';
 import 'element-plus/es/components/icon/style/css.mjs';
@@ -359,6 +359,7 @@ import 'element-plus/es/components/radio-group/style/css.mjs';
 import 'element-plus/es/components/select/style/css.mjs';
 import 'element-plus/es/components/switch/style/css.mjs';
 import 'element-plus/es/components/table/style/css.mjs';
+import '../../../common/styles/tree-table.css';
 import 'element-plus/es/components/table-column/style/css.mjs';
 import 'element-plus/es/components/tag/style/css.mjs';
 import 'element-plus/es/components/tree-select/style/css.mjs';
@@ -795,15 +796,6 @@ onBeforeUnmount(() => {
 .is-uploading {
 	cursor: wait;
 }
-.menu-layout {
-	height: calc(100dvh - var(--top-window-height, 56px));
-	min-height: 0;
-}
-.menu-layout :deep(.layout-card) {
-	display: flex;
-	min-height: 0;
-	overflow: hidden;
-}
 .menu-search :deep(.el-input) {
 	width: 230px;
 }
@@ -820,10 +812,10 @@ onBeforeUnmount(() => {
 	--el-table-header-bg-color: var(--el-fill-color-light);
 }
 .menu-name {
-	display: inline-flex;
+	display: flex;
 	align-items: center;
 	gap: 8px;
-	vertical-align: middle;
+	min-width: 0;
 }
 .menu-name .el-icon {
 	font-size: 18px;
@@ -837,14 +829,9 @@ onBeforeUnmount(() => {
 .menu-actions :deep(.el-button + .el-button) {
 	margin-left: 0;
 }
-.muted,
-.menu-note {
+.muted {
 	color: var(--el-text-color-secondary);
 	font-size: 12px;
-}
-.menu-note {
-	padding: 12px 16px;
-	line-height: 20px;
 }
 .field {
 	width: 100%;

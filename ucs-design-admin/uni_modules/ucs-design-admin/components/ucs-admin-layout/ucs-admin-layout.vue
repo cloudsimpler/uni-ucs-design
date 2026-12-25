@@ -1,5 +1,5 @@
 <template>
-	<div ref="layoutRef" class="admin-layout" :class="{ 'admin-viewport': mode === 'table' || mode === 'split' }">
+	<div ref="layoutRef" class="admin-layout" :class="{ 'admin-viewport': mode === 'split' || hasFooter() }">
 		<ucs-admin-delegation v-if="store.delegation" class="layout-delegation" />
 		<div v-if="accessLoading" class="layout-access-state"><el-skeleton :rows="5" animated /></div>
 		<div v-else-if="!pageAllowed" class="layout-access-result">
@@ -14,51 +14,66 @@
 				</template>
 			</UcsAdminException>
 		</div>
-		<div v-else-if="mode === 'split'" class="layout-panel layout-split">
-			<aside v-if="$slots.aside" class="split-aside"><slot name="aside" /></aside>
-			<section class="split-main">
+		<div v-else :class="mode === 'split' ? 'layout-panel layout-split' : 'layout-flow'">
+			<aside v-if="mode === 'split' && $slots.aside" class="split-aside"><slot name="aside" /></aside>
+			<section class="layout-main">
 				<div class="layout-header">
-					<slot name="header"><text class="layout-title">{{ title }}</text></slot>
+					<slot name="header">
+						<div class="layout-header-left">
+							<slot name="header-left">
+								<text class="layout-title">{{ title || store.breadcrumbMenu[store.breadcrumbMenu.length - 1] || '首页' }}</text>
+							</slot>
+						</div>
+						<div v-if="$slots['header-right']" class="layout-header-right">
+							<slot name="header-right" />
+						</div>
+					</slot>
 				</div>
-				<div class="split-body"><slot /></div>
+
+				<div v-if="hasFooter()" class="layout-with-footer" :class="{
+					'layout-panel': mode !== 'split',
+					'layout-table': mode === 'table',
+					'layout-card': mode === 'card'
+				}">
+					<div :class="{
+						'layout-table-body': mode === 'table',
+						'layout-card-body': mode !== 'table',
+						'layout-card--padded': mode === 'card' && padding
+					}">
+						<slot />
+					</div>
+					<div class="layout-footer">
+						<slot name="footer">
+							<div v-if="$slots['footer-left']" class="layout-footer-left">
+								<slot name="footer-left" />
+							</div>
+							<div v-if="mode === 'table' || $slots['footer-right']" class="layout-footer-right">
+								<slot name="footer-right">
+									<el-pagination
+										v-if="mode === 'table'"
+										background
+										:disabled="loading"
+										:page-sizes="pageSizes"
+										:page-size="paginationOptions.size"
+										:current-page="paginationOptions.current"
+										:total="paginationOptions.count"
+										:pager-count="PAGER_COUNT"
+										layout="total, sizes, prev, pager, next, jumper"
+										@update:current-page="onPageChange"
+										@update:page-size="onPageSizeChange"
+									/>
+								</slot>
+							</div>
+						</slot>
+					</div>
+				</div>
+				<div v-else-if="mode === 'split'" class="split-body"><slot /></div>
+				<div v-else-if="mode === 'card'" class="layout-panel layout-card" :class="{ 'layout-card--padded': padding }">
+					<slot />
+				</div>
+				<div v-else class="layout-content"><slot /></div>
 			</section>
 		</div>
-		<template v-else>
-		<div class="layout-header" :class="{ 'layout-header--custom': $slots.header }">
-			<div v-if="$slots.header" class="layout-header-main">
-				<slot name="header" />
-			</div>
-			<text v-else class="layout-title">{{ title || store.breadcrumbMenu[store.breadcrumbMenu.length - 1] || '首页' }}</text>
-			<div v-if="$slots.button" class="layout-actions">
-				<slot name="button" />
-			</div>
-		</div>
-
-		<div v-if="mode === 'table'" class="layout-panel layout-table">
-			<div class="layout-table-body">
-				<slot />
-			</div>
-			<div class="layout-pagination">
-				<el-pagination
-					background
-					:page-sizes="pageSizes"
-					:page-size="paginationOptions.size"
-					:current-page="paginationOptions.current"
-					:total="paginationOptions.count"
-					:pager-count="PAGER_COUNT"
-					layout="total, sizes, prev, pager, next, jumper"
-					@update:current-page="onPageChange"
-					@update:page-size="onPageSizeChange"
-				/>
-			</div>
-		</div>
-		<div v-else-if="mode === 'card'" class="layout-panel layout-card" :class="{ 'layout-card--padded': padding }">
-			<slot />
-		</div>
-		<div v-else class="layout-content">
-			<slot />
-		</div>
-		</template>
 	</div>
 </template>
 
@@ -74,7 +89,7 @@ import 'element-plus/es/components/button/style/css.mjs';
 import 'element-plus/es/components/pagination/style/css.mjs';
 import 'element-plus/es/components/skeleton/style/css.mjs';
 
-	import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue';
+	import { computed, nextTick, onBeforeUnmount, reactive, ref, useSlots, watch } from 'vue';
 	import { onShow } from '@dcloudio/uni-app';
 	import store, { currentDelegationId, PROFILE_ROUTE } from '../../common/store.js';
 	import pagesJson from '@/pages.json';
@@ -180,10 +195,16 @@ import 'element-plus/es/components/skeleton/style/css.mjs';
 		mode: { type: String, default: '' },
 		title: { type: String, default: '' },
 		padding: { type: Boolean, default: true },
+		loading: Boolean,
 		total: { type: Number, default: 0 },
 		pageSizes: { type: Array, default: () => PAGE_SIZES },
 		pagination: { type: Object, default: () => ({ current: 1, size: PAGE_SIZE }) }
 	});
+
+	const slots = useSlots();
+	function hasFooter() {
+		return props.mode === 'table' || !!(slots.footer || slots['footer-left'] || slots['footer-right']);
+	}
 
 	const layoutRef = ref(null);
 	const paginationOptions = reactive({ current: 1, size: PAGE_SIZE, count: 0 });
@@ -290,24 +311,19 @@ import 'element-plus/es/components/skeleton/style/css.mjs';
 		line-height: 24px;
 		overflow-wrap: anywhere;
 	}
-	.layout-header--custom { align-items: center; }
-	.layout-header-main { flex: 1 1 max-content; min-width: 0; max-width: 100%; }
-	.layout-header-main:empty { display: none; }
-	.layout-header-main > :deep(.el-form.el-form--inline) {
+	.layout-header-left { flex: 1 1 max-content; flex-wrap: wrap; }
+	.layout-header-left:empty { display: none; }
+	.layout-header-left > :deep(.el-form.el-form--inline) {
 		display: flex;
 		align-items: center;
 		flex-wrap: wrap;
 		gap: var(--admin-control-gap);
 	}
-	.layout-header-main > :deep(.el-form--inline > .el-form-item) { margin: 0; }
-	.layout-header-main > :deep(.el-form--inline .el-button + .el-button) { margin-left: var(--admin-control-gap); }
-	.layout-actions {
-		display: flex;
-		align-items: center;
+	.layout-header-left > :deep(.el-form--inline > .el-form-item) { margin: 0; }
+	.layout-header-left > :deep(.el-form--inline .el-button + .el-button) { margin-left: var(--admin-control-gap); }
+	.layout-header-right {
 		justify-content: flex-end;
-		min-width: 0;
 		margin-left: auto;
-		gap: var(--admin-control-gap);
 		flex-wrap: wrap;
 	}
 	.layout-panel {
@@ -318,7 +334,8 @@ import 'element-plus/es/components/skeleton/style/css.mjs';
 	}
 	.layout-card, .layout-content { flex: 1; min-width: 0; }
 	.layout-card--padded { padding: 20px; }
-	.layout-split, .split-main {
+	.layout-flow, .layout-flow > .layout-main { display: contents; }
+	.layout-split, .layout-split > .layout-main {
 		display: flex;
 		flex: 1;
 		min-width: 0;
@@ -330,8 +347,8 @@ import 'element-plus/es/components/skeleton/style/css.mjs';
 		overflow: auto;
 		border-right: 1px solid var(--el-border-color-light);
 	}
-	.split-main { flex-direction: column; }
-	.split-main > .layout-header {
+	.layout-main { flex-direction: column; }
+	.layout-split > .layout-main > .layout-header {
 		border: 0;
 		border-bottom: 1px solid var(--el-border-color-light);
 	}
@@ -344,7 +361,7 @@ import 'element-plus/es/components/skeleton/style/css.mjs';
 			border-bottom: 1px solid var(--el-border-color-light);
 		}
 	}
-	.layout-table {
+	.layout-with-footer {
 		display: flex;
 		flex-direction: column;
 		flex: 1;
@@ -360,24 +377,57 @@ import 'element-plus/es/components/skeleton/style/css.mjs';
 	/* unicloud-db 渲染为一层 view，使其向表格传递可用高度。 */
 	.layout-table-body :deep(> uni-view),
 	.layout-table-body :deep(> view) { height: 100%; min-height: 0; }
-	.layout-pagination {
+	.layout-card-body {
 		display: flex;
+		flex-direction: column;
+		flex: 1;
+		min-height: 0;
+		overflow: auto;
+	}
+	.layout-footer {
+		display: flex;
+		/* 与表格底边重合，避免修改插槽内嵌套表格的边框。 */
+		margin-top: -1px;
 		align-items: center;
-		justify-content: flex-end;
+		flex-wrap: wrap;
+		gap: 8px 16px;
+		font-size: 14px;
+		color: var(--el-text-color-secondary);
+		border-top: 1px solid var(--el-border-color-lighter);
 		flex-shrink: 0;
 		min-height: 56px;
 		padding: 11px 16px;
 		box-sizing: border-box;
 		overflow-x: auto;
 	}
-	.layout-pagination :deep(.el-pagination) { margin-left: auto; }
-	.layout-actions :deep(.el-button + .el-button) { margin-left: 0; }
+	.layout-header-left, .layout-header-right,
+	.layout-footer-left, .layout-footer-right {
+		display: flex;
+		align-items: center;
+		gap: var(--admin-control-gap);
+		min-width: 0;
+		max-width: 100%;
+	}
+	.layout-footer-left {
+		flex: 1 1 auto;
+		flex-wrap: wrap;
+		overflow-wrap: anywhere;
+	}
+	.layout-footer-right {
+		margin-left: auto;
+		overflow-x: auto;
+	}
+	.layout-footer-right :deep(.el-pagination) { flex-shrink: 0; }
+	.layout-header-left > :deep(.el-button + .el-button),
+	.layout-header-right :deep(.el-button + .el-button),
+	.layout-footer-left :deep(.el-button + .el-button),
+	.layout-footer-right :deep(.el-button + .el-button) { margin-left: 0; }
 	@media (max-width: 1100px) {
 		.layout-header { padding-inline: 12px; gap: 12px; }
 	}
 	@media (max-width: 600px) {
 		.admin-layout { padding: 8px 0 0 8px; }
-		.layout-pagination { padding-inline: 8px; }
+		.layout-footer { padding-inline: 8px; }
 	}
 	:global(uni-layout:not(.uni-app--showleftwindow):not(.uni-app--showtopwindow) .admin-layout) {
 		padding: 0;

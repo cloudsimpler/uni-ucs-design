@@ -1,3 +1,4 @@
+const listPage = require('./list-page')
 const businessCode = require('./business-code')
 const { accessContext, fail } = require('ucs-admin-common').adminAccess;
 const { createFields, updateFields, deleteFields } = require('ucs-admin-common').recordMetadata;
@@ -13,7 +14,11 @@ function createDictionaryAdmin({db, uid, appId}) {
   return {enabled:params.enabled,sort:params.sort};
  };
  return {
-  async types() { const auth=await authorize('read'); const data=await ctx.all(TYPES); data.sort((a,b)=>a.sort-b.sort||a.dict_code.localeCompare(b.dict_code)); return {errCode:0,data,auth:ctx.capabilities(auth,SUFFIX)}; },
+  async types(params) {
+   const auth = await authorize('read');
+   const result = await listPage(db, TYPES, params, ['name', 'dict_code'], [['sort', 'asc'], ['dict_code', 'asc']]);
+   return { errCode: 0, ...result, auth: ctx.capabilities(auth, SUFFIX) };
+  },
   async items({dict_id,keyword='',current=1,size=20}={}) {
    await authorize('read'); await find(TYPES,dict_id);
    if(![20,40,60,80,100].includes(size)||!Number.isInteger(current)||current<1||current>100000) fail('分页参数不正确');

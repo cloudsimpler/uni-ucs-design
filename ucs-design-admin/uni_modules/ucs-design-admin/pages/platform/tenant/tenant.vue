@@ -1,24 +1,24 @@
 <template>
-	<ucs-admin-layout title="租户管理" mode="table" :pagination="pagination" @change="changePage">
-		<template #header>
+	<ucs-admin-layout title="租户管理" mode="table" :loading="loading" :pagination="pagination" @change="changePage">
+		<template #header-left>
 			<el-form class="platform-search" inline @submit.prevent="search">
 				<el-form-item>
 					<el-input v-model="tenantNo" :prefix-icon="Search" aria-label="租户号" placeholder="请输入租户号" inputmode="numeric" maxlength="5" clearable @clear="search" />
 				</el-form-item>
 				<el-form-item>
-					<el-button type="primary" native-type="submit" :loading="loading">查询</el-button>
+					<el-button type="primary" native-type="submit" :disabled="loading">查询</el-button>
 				</el-form-item>
 			</el-form>
 		</template>
-		<template #button>
+		<template #header-right>
 			<el-button v-if="auth.create" type="primary" :disabled="busy" @click="openCreate">开通租户</el-button>
 			<RecycleTools :allowed="!!auth.delete" kind="tenant" label="租户" @restored="load()">
-				<el-button :icon="Refresh" :loading="loading" :disabled="busy" aria-label="刷新租户" @click="load" />
+				<el-button :icon="Refresh" :disabled="loading || busy" aria-label="刷新租户" @click="load" />
 			</RecycleTools>
 		</template>
 		<div v-loading="loading" class="platform-table">
 			<el-table :data="rows" row-key="_id" height="100%">
-				<template #empty><el-empty :image-size="100" :description="error || '暂无符合条件的租户'" /></template>
+				<template #empty><ucs-admin-table-empty :loading="loading" :error="error" description="暂无符合条件的租户" /></template>
 				<el-table-column prop="tenant_no" label="租户号" width="96" align="center" />
 				<el-table-column prop="name" label="企业名称" min-width="155" show-overflow-tooltip />
 				<el-table-column label="联系人" min-width="150">
@@ -166,7 +166,7 @@ import RecycleTools from '../../../components/ucs-admin-recycle-bin/RecycleTools
 import TenantPackageDialog from './tenant-package-dialog.vue';
 import { PAGE_SIZE } from '../../../common/pagination.js';
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue';
-import { ElButton, ElColorPickerPanel, ElDatePicker, ElDialog, ElDropdown, ElDropdownItem, ElDropdownMenu, ElIcon, ElEmpty, ElForm, ElFormItem, ElInput, ElMessage, ElMessageBox, ElPopover, ElTable, ElTableColumn, ElTag, vLoading } from 'element-plus';
+import { ElButton, ElColorPickerPanel, ElDatePicker, ElDialog, ElDropdown, ElDropdownItem, ElDropdownMenu, ElIcon, ElForm, ElFormItem, ElInput, ElMessage, ElMessageBox, ElPopover, ElTable, ElTableColumn, ElTag, vLoading } from 'element-plus';
 import 'element-plus/es/components/color-picker-panel/style/css.mjs';
 import 'element-plus/es/components/date-picker/style/css.mjs';
 import 'element-plus/es/components/popover/style/css.mjs';

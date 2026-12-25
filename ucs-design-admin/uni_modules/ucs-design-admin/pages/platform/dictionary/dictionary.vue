@@ -2,44 +2,44 @@
 	<ucs-admin-layout
 		title="系统字典"
 		mode="table"
-		:pagination="{ current: page, size, count: filtered.length }"
-		:page-sizes="PAGE_SIZES"
-		@change="changePagination"
+		:loading="loading"
+		:pagination="pagination"
+		@change="changePage"
 	>
-		<template #header>
+		<template #header-left>
 			<el-form class="dict-search" inline @submit.prevent="search">
 				<el-form-item>
 					<el-input
 						v-model="keyword"
 						:prefix-icon="Search"
 						placeholder="字典名称或编码"
-						aria-label="字典名称或编码"
+						aria-label="字典名称或编码" maxlength="100"
 						clearable
 						@clear="search"
 					/>
 				</el-form-item>
 				<el-form-item>
-					<el-button type="primary" :loading="loading" native-type="submit">查询</el-button>
+					<el-button type="primary" native-type="submit" :disabled="loading">查询</el-button>
 				</el-form-item>
 			</el-form>
 		</template>
-		<template #button>
+		<template #header-right>
 			<el-button v-if="auth.create" type="primary" @click="editType()">新增字典</el-button>
 			<RecycleTools :allowed="!!auth.delete" kind="dictionary" label="字典" @restored="loadTypes()">
-				<el-button :icon="Refresh" :loading="loading" aria-label="刷新字典" @click="loadTypes" />
+				<el-button :icon="Refresh" :disabled="loading" aria-label="刷新字典" @click="loadTypes" />
 			</RecycleTools>
 		</template>
 		<div class="dict-content">
-			<el-table v-loading="loading" :data="pageRows" row-key="_id" height="100%" class="dict-table">
+			<el-table v-loading="loading" :data="types" row-key="_id" height="100%" class="dict-table">
 				<template #empty>
-					<el-empty :image-size="100" :description="error || '暂无符合条件的字典'" />
+					<ucs-admin-table-empty :loading="loading" :error="error" description="暂无符合条件的字典" />
 				</template>
 				<el-table-column
 					type="index"
 					label="序号"
 					width="75"
 					align="center"
-					:index="(i) => (page - 1) * size + i + 1"
+					:index="(i) => (pagination.current - 1) * pagination.size + i + 1"
 				/>
 				<el-table-column prop="name" label="字典名称" min-width="150" />
 				<el-table-column prop="dict_code" label="字典编码" min-width="170" />
@@ -88,7 +88,7 @@
 					新增字典项
 				</el-button>
 				<RecycleTools :allowed="!!auth.delete" kind="item" label="字典项" :parent="active?._id" @restored="loadItems()">
-					<el-button :icon="Refresh" :loading="itemsLoading" aria-label="刷新字典项" @click="loadItems" />
+					<el-button :icon="Refresh" :disabled="itemsLoading" aria-label="刷新字典项" @click="loadItems" />
 				</RecycleTools>
 			</div>
 		</div>
@@ -96,7 +96,7 @@
 		<div class="dict-items-table">
 			<el-table v-loading="itemsLoading" :data="items" row-key="_id" height="100%">
 				<template #empty>
-					<el-empty :image-size="80" :description="itemsError || '暂无字典项'" />
+					<ucs-admin-table-empty :loading="itemsLoading" :image-size="80" :error="itemsError" description="暂无字典项" />
 				</template>
 				<el-table-column
 					type="index"
@@ -236,15 +236,14 @@
 import { codePlaceholder, codePattern, codeHint, uppercaseCode } from '../../../common/business-code.js';
 import { showOperationError } from '../../../common/operation-error.js';
 import RecycleTools from '../../../components/ucs-admin-recycle-bin/RecycleTools.vue';
-import { PAGE_SIZE, PAGE_SIZES, PAGER_COUNT } from '../../../common/pagination.js';
+import { useListPagination, PAGE_SIZE, PAGE_SIZES, PAGER_COUNT } from '../../../common/pagination.js';
 import '../../../common/styles/dialog.css';
-import { ref, reactive, computed, onMounted, onBeforeUnmount } from 'vue';
+import { ref, reactive, onMounted, onBeforeUnmount } from 'vue';
 import {
 	ElAlert,
 	ElButton,
 	ElColorPicker,
 	ElDialog,
-	ElEmpty,
 	ElForm,
 	ElFormItem,
 	ElInput,
@@ -266,7 +265,6 @@ import 'element-plus/es/components/color-picker/style/css.mjs';
 import 'element-plus/es/components/dialog/style/css.mjs';
 import 'element-plus/es/components/form/style/css.mjs';
 import 'element-plus/es/components/form-item/style/css.mjs';
-import 'element-plus/es/components/empty/style/css.mjs';
 import 'element-plus/es/components/input/style/css.mjs';
 import 'element-plus/es/components/input-number/style/css.mjs';
 import 'element-plus/es/components/message/style/css.mjs';
@@ -281,16 +279,9 @@ const api = importTenantAdmin();
 const presetColors = ['#409EFF', '#67C23A', '#E6A23C', '#F56C6C', '#909399', '#8B5CF6', '#14B8A6', '#EC4899'];
 const types = ref([]),
 	loading = ref(true),
-	error = ref(''),
-	keyword = ref(''),
-	applied = ref(''),
-	page = ref(1),
-	size = ref(PAGE_SIZE);
+	error = ref('');
+const { keyword, pagination, changePage, search, listParams, syncPage } = useListPagination(loadTypes);
 const auth = reactive({ create: false, update: false, delete: false });
-const filtered = computed(() =>
-	types.value.filter((x) => !applied.value || [x.name, x.dict_code].some((v) => v.toLowerCase().includes(applied.value)))
-);
-const pageRows = computed(() => filtered.value.slice((page.value - 1) * size.value, page.value * size.value));
 const active = ref(null),
 	itemsVisible = ref(false),
 	items = ref([]),
@@ -316,28 +307,20 @@ async function loadTypes() {
 	loading.value = true;
 	error.value = '';
 	try {
-		const result = await call('listDictionaryTypes');
+		const result = await call('listDictionaryTypes', listParams());
 		if (request !== listRequest) return;
 		types.value = result.data;
 		Object.assign(auth, result.auth);
-		page.value = Math.min(page.value, Math.max(1, Math.ceil(filtered.value.length / size.value)));
+		syncPage(result);
 	} catch (e) {
 		if (request === listRequest) {
 			error.value = tableLoadError(e);
 			types.value = [];
+			pagination.count = 0;
 		}
 	} finally {
 		if (request === listRequest) loading.value = false;
 	}
-}
-function changePagination(value) {
-	page.value = value.current;
-	size.value = value.size;
-}
-function search() {
-	applied.value = keyword.value.trim().toLowerCase();
-	page.value = 1;
-	loadTypes();
 }
 function openItems(row) {
 	active.value = row;

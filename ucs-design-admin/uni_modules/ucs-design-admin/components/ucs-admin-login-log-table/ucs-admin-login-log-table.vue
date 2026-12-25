@@ -1,7 +1,7 @@
 <template>
 	<el-table v-loading="loading" :data="error ? [] : logs" :height="fill ? '100%' : undefined" :max-height="fill ? undefined : 380">
 		<template #empty>
-			<el-empty :image-size="fill ? 100 : 80" :description="error || '暂无登录日志'" />
+			<ucs-admin-table-empty :loading="loading" :image-size="fill ? 100 : 80" :error="error" description="暂无登录日志" />
 		</template>
 		<el-table-column label="时间" min-width="170">
 			<template #default="{ row }">{{ formatDate(row.create_date) }}</template>
@@ -23,8 +23,7 @@
 	</el-table>
 </template>
 <script setup>
-import { ElEmpty, ElTable, ElTableColumn, ElTag, vLoading } from 'element-plus';
-import 'element-plus/es/components/empty/style/css.mjs';
+import { ElTable, ElTableColumn, ElTag, vLoading } from 'element-plus';
 import 'element-plus/es/components/table/style/css.mjs';
 import 'element-plus/es/components/tag/style/css.mjs';
 import 'element-plus/es/components/loading/style/css.mjs';

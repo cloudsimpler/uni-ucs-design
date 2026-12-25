@@ -9,102 +9,77 @@
 	<ucs-admin-picker-dialog
 		v-model="visible"
 		title="选择所属部门"
-		placeholder="部门名称或编码"
-		:confirm-disabled="disabled || !draft || byId.get(draft)?.disabled !== false"
-		@search="search"
+		:searchable="false"
+		:confirm-disabled="!canConfirm"
 		@confirm="confirm"
 	>
 		<el-table
-			:key="query"
-			:data="tree"
+			class="admin-tree-table"
+			:indent="20"
+			:data="tree.roots"
 			row-key="_id"
 			default-expand-all
 			height="100%"
 			:row-class-name="rowClass"
 			@row-click="select"
 		>
-			<template #empty><el-empty :image-size="70" description="暂无符合条件的部门" /></template>
+			<template #empty><ucs-admin-table-empty :image-size="70" description="暂无可选部门" /></template>
 			<el-table-column label="部门名称" min-width="240" show-overflow-tooltip>
 				<template #default="{ row }">
-					<el-radio :model-value="draft" :value="row._id" :disabled="row.disabled" @change="select(row)">
+					<el-radio :model-value="draft" :value="row._id" @change="select(row)">
 						{{ row.name }}
 					</el-radio>
 				</template>
 			</el-table-column>
-			<el-table-column prop="code" label="部门编码" min-width="140" show-overflow-tooltip />
-			<el-table-column label="状态" width="100" align="center">
-				<template #default="{ row }">
-					<el-tag size="small" :type="row.disabled ? 'info' : 'success'">{{ row.disabled ? '停用' : '启用' }}</el-tag>
-				</template>
-			</el-table-column>
+			<el-table-column prop="department_code" label="部门编码" width="200" show-overflow-tooltip />
 		</el-table>
 	</ucs-admin-picker-dialog>
 </template>
 
 <script setup>
 import { computed, ref } from 'vue';
-import { ElRadio, ElTable, ElTableColumn, ElTag, ElEmpty } from 'element-plus';
-import 'element-plus/es/components/empty/style/css.mjs';
+import { ElRadio, ElTable, ElTableColumn } from 'element-plus';
 import 'element-plus/es/components/table/style/css.mjs';
+import '../../common/styles/tree-table.css';
 import 'element-plus/es/components/radio/style/css.mjs';
-import 'element-plus/es/components/tag/style/css.mjs';
 
 const props = defineProps({ modelValue: String, departments: { type: Array, required: true }, disabled: Boolean });
 const emit = defineEmits(['update:modelValue']);
 const visible = ref(false);
 const draft = ref('');
-const query = ref('');
-const byId = computed(() => new Map(props.departments.map((row) => [row._id, row])));
 const selected = computed(() => {
 	if (!props.modelValue) return [];
-	const row = byId.value.get(props.modelValue);
-	return [{ id: props.modelValue, name: row?.name || '原部门（请核实）', title: row?.label }];
+	const row = props.departments.find(item => item._id === props.modelValue);
+	const name = row ? row.name + (row.disabled ? '（停用）' : '') : '原部门（请核实）';
+	return [{ id: props.modelValue, name, title: row?.label }];
 });
 
 const tree = computed(() => {
-	const included = new Set();
+	const nodes = new Map();
 	for (const row of props.departments) {
-		if (query.value && ![row.name, row.department_code].some((text) => text?.toLowerCase().includes(query.value))) continue;
-		// 搜索结果保留上级路径，同名部门也能区分。
-		let current = row;
-		while (current && !included.has(current._id)) {
-			included.add(current._id);
-			current = byId.value.get(current.parent_id);
-		}
+		if (!row.disabled) nodes.set(row._id, { ...row, children: [] });
 	}
-	const nodes = new Map(
-		props.departments.filter((row) => included.has(row._id)).map((row) => [row._id, { ...row, children: [] }])
-	);
 	const roots = [];
 	for (const node of nodes.values()) {
-		const parent = nodes.get(node.parent_id);
-		const seen = new Set([node._id]);
-		let current = parent;
-		while (current && !seen.has(current._id)) {
-			seen.add(current._id);
-			current = nodes.get(current.parent_id);
-		}
-		if (parent && !current) parent.children.push(node);
+		if (node.parent_id) nodes.get(node.parent_id)?.children.push(node);
 		else roots.push(node);
 	}
-	return roots;
+	return { nodes, roots };
 });
+const canConfirm = computed(() => !props.disabled && tree.value.nodes.has(draft.value));
 
-function search(value) {
-	query.value = value.toLowerCase();
-}
 function open() {
-	query.value = '';
-	draft.value = props.modelValue || '';
+	draft.value = tree.value.nodes.has(props.modelValue) ? props.modelValue : '';
 	visible.value = true;
 }
 function rowClass({ row }) {
-	return row.disabled ? 'is-locked' : row._id === draft.value ? 'is-picked' : '';
+	return row._id === draft.value ? 'is-picked' : '';
 }
 function select(row) {
-	if (!row.disabled) draft.value = row._id;
+	draft.value = row._id;
 }
 function confirm() {
+	if (!canConfirm.value) return;
 	emit('update:modelValue', draft.value);
 	visible.value = false;
 }

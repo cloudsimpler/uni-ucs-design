@@ -65,6 +65,7 @@ const {
   updateMenu,
   deleteMenu,
   getUserOptions,
+  getRoleOptions,
   getUserDetail,
   addUser,
   updateUser
@@ -178,6 +179,7 @@ module.exports = {
   // 用户管理查询使用字段白名单和实时权限校验。
   listUsers,
   getUserOptions,
+  getRoleOptions,
   async _before () {
     // 支持 callFunction 与 URL化
     universal.call(this)

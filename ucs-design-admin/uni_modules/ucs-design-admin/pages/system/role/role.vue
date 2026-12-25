@@ -1,6 +1,6 @@
 <template>
-	<ucs-admin-layout class="role-layout" title="角色管理" mode="card" :padding="false">
-		<template #header>
+	<ucs-admin-layout title="角色管理" mode="table" :loading="loading" :pagination="pagination" @change="changePage">
+		<template #header-left>
 			<el-form class="role-search" @submit.prevent="search">
 				<el-input
 					v-model="keyword"
@@ -9,30 +9,29 @@
 					aria-label="角色名称或角色标识"
 					maxlength="100"
 					clearable
-					@clear="resetSearch"
+					@clear="search"
 				/>
-				<el-button type="primary" native-type="submit">查询</el-button>
+				<el-button type="primary" native-type="submit" :disabled="loading">查询</el-button>
 			</el-form>
 		</template>
-		<template #button>
+		<template #header-right>
 			<el-button v-if="auth.create" type="primary" :disabled="saving || loading" @click="edit()">
 				新增角色
 			</el-button>
 			<RecycleTools :allowed="!!auth.delete" kind="role" label="角色" @restored="load()">
-				<el-button :icon="Refresh" :loading="loading" :disabled="saving" aria-label="刷新角色" @click="load" />
+				<el-button :icon="Refresh" :disabled="loading || saving" aria-label="刷新角色" @click="load" />
 			</RecycleTools>
 		</template>
 		<el-table
-			class="role-table"
-            height="100%"
+			height="100%"
 			v-loading="loading"
-			:data="filteredRows"
+			:data="rows"
 			row-key="role_id"
 		>
 			<template #empty>
-				<el-empty :image-size="100" :description="error || (appliedKeyword ? '暂无符合条件的角色' : '暂无角色')" />
+				<ucs-admin-table-empty :loading="loading" :error="error" :description="(appliedKeyword ? '暂无符合条件的角色' : '暂无角色')" />
 			</template>
-			<el-table-column type="index" label="序号" width="64" align="center" />
+			<el-table-column type="index" :index="(pagination.current - 1) * pagination.size + 1" label="序号" width="64" align="center" />
 			<el-table-column prop="role_name" label="角色名称" min-width="180" align="center" />
 			<el-table-column prop="role_id" label="角色标识" min-width="180" align="center" show-overflow-tooltip />
 			<el-table-column label="授权权限" min-width="140" align="center">
@@ -166,10 +165,9 @@ import RecycleTools from '../../../components/ucs-admin-recycle-bin/RecycleTools
 import { clearLocalSession } from '../../../common/tenant-session.js';
 import { getLoginRedirectUrl } from '../../../common/login-tenant.js';
 import '../../../common/styles/dialog.css';
-import { ElButton, ElDialog, ElEmpty, ElForm, ElFormItem, ElInput, ElTable, ElTableColumn, ElTag, ElTree, vLoading } from 'element-plus';
+import { ElButton, ElDialog, ElForm, ElFormItem, ElInput, ElTable, ElTableColumn, ElTag, ElTree, vLoading } from 'element-plus';
 import 'element-plus/es/components/button/style/css.mjs';
 import 'element-plus/es/components/dialog/style/css.mjs';
-import 'element-plus/es/components/empty/style/css.mjs';
 import 'element-plus/es/components/form/style/css.mjs';
 import 'element-plus/es/components/form-item/style/css.mjs';
 import 'element-plus/es/components/input/style/css.mjs';
@@ -181,6 +179,7 @@ import 'element-plus/es/components/loading/style/css.mjs';
 import 'element-plus/es/components/message/style/css.mjs';
 import 'element-plus/es/components/message-box/style/css.mjs';
 
+import { useListPagination } from '../../../common/pagination.js';
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { Refresh, Search } from '@element-plus/icons-vue';
@@ -234,22 +233,7 @@ const rows = ref([]),
 	permissionMode = ref(false),
 	formRef = ref(),
 	treeRef = ref();
-const keyword = ref('');
-const appliedKeyword = ref('');
-const filteredRows = computed(() => {
-	const query = appliedKeyword.value;
-	if (!query) return rows.value;
-	return rows.value.filter((row) =>
-		[row.role_name, row.role_id].some((value) => value?.toLowerCase().includes(query))
-	);
-});
-function search() {
-	appliedKeyword.value = keyword.value.trim().toLowerCase();
-}
-function resetSearch() {
-	keyword.value = '';
-	search();
-}
+const { keyword, appliedKeyword, pagination, search, changePage, listParams, syncPage } = useListPagination(load);
 const empty = () => ({ _id: '', role_id: '', role_name: '', comment: '', menu_ids: [], permission: [] });
 const form = reactive(empty());
 const availableAuthorization = computed(() => {
@@ -286,14 +270,16 @@ async function load() {
 	loading.value = true;
 	error.value = '';
 	try {
-		const result = await call('listRoles');
+		const result = await call('listRoles', listParams());
 		if (id !== version) return;
+		syncPage(result);
 		rows.value = result.data;
 		auth.value = result.auth;
 	} catch (e) {
 		if (id === version) {
 			error.value = tableLoadError(e);
 			rows.value = [];
+			pagination.count = 0;
 			auth.value = {};
 		}
 	} finally {
@@ -463,12 +449,9 @@ onBeforeUnmount(() => {
 });
 </script>
 <style scoped>
-.role-layout { height: calc(100dvh - var(--top-window-height, 56px)); min-height: 0; }
-.role-layout :deep(.layout-card) { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
 .role-search { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; max-width: 100%; }
 .role-search :deep(.el-input) { width: var(--admin-search-width); max-width: 100%; }
 .role-search :deep(.el-button + .el-button) { margin-left: 0; }
-.role-table { flex: 1; min-height: 0; }
 
 .role-actions {
 	display: flex;

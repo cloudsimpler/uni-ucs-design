@@ -1,3 +1,4 @@
+const listPage = require('./list-page');
 const { accessContext, fail } = require('ucs-admin-common').adminAccess;
 const { createFields, updateFields, deleteFields } = require('ucs-admin-common').recordMetadata;
 const table = 'ucsdb-app-list';
@@ -61,14 +62,13 @@ function createAppAdmin({ db, referenceDb = db, uid, appId }) {
 		return data.length > 0;
 	};
 	return {
-		async list() {
+		async list(params) {
 			const auth = await authorize('read');
-			const rows = await ctx.all(table);
+			const result = await listPage(db, table, params, ['name', 'appid'], [['create_date', 'desc'], ['appid', 'asc']]);
 			return {
 				errCode: 0,
-				data: rows
-					.map(row => publicApp(row, auth.tenant.tenant_no))
-					.sort((a, b) => (b.create_date || 0) - (a.create_date || 0) || a.appid.localeCompare(b.appid)),
+				...result,
+				data: result.data.map(row => publicApp(row, auth.tenant.tenant_no)),
 				auth: { ...ctx.capabilities(auth, suffix), versions: ctx.can(auth, 'READ_UCSDB_APP_VERSIONS') },
 				currentAppId: appId
 			};

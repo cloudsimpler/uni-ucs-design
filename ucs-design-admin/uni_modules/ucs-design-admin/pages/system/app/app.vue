@@ -1,32 +1,31 @@
 <template>
-	<ucs-admin-layout title="应用管理" mode="card" :padding="false" class="app-layout">
-		<template #header>
+	<ucs-admin-layout title="应用管理" mode="table" :loading="loading" :pagination="pagination" @change="changePage">
+		<template #header-left>
 			<el-form inline class="app-search" @submit.prevent="search">
 				<el-form-item>
 					<el-input v-model="keyword" :prefix-icon="Search" aria-label="应用名称或 AppID" clearable placeholder="应用名称或 AppID" maxlength="100" @clear="search" />
 				</el-form-item>
 				<el-form-item>
-					<el-button type="primary" native-type="submit" :loading="loading">查询</el-button>
+					<el-button type="primary" native-type="submit" :disabled="loading">查询</el-button>
 				</el-form-item>
 			</el-form>
 		</template>
-		<template #button>
+		<template #header-right>
 			<el-button v-if="auth.create" type="primary" :disabled="loading || busy" @click="edit()">
 				新增应用
 			</el-button>
 			<RecycleTools :allowed="!!auth.delete" kind="app" label="应用" @restored="load()">
-				<el-button :icon="Refresh" :loading="loading" :disabled="busy" aria-label="刷新应用" @click="load" />
+				<el-button :icon="Refresh" :disabled="loading || busy" aria-label="刷新应用" @click="load" />
 			</RecycleTools>
 		</template>
 		<el-table
 			v-loading="loading"
-			:data="pageRows"
+			:data="rows"
 			row-key="_id"
-			class="app-table"
 			height="100%"
 		>
 			<template #empty>
-				<el-empty :image-size="100" :description="error || '暂无符合条件的应用'" />
+				<ucs-admin-table-empty :loading="loading" :error="error" description="暂无符合条件的应用" />
 			</template>
 			<el-table-column label="图标" width="90" align="center">
 				<template #default="{ row }">
@@ -88,16 +87,6 @@
 				</template>
 			</el-table-column>
 		</el-table>
-		<div class="app-pagination">
-			<el-pagination :pager-count="PAGER_COUNT"
-				v-model:current-page="page"
-				v-model:page-size="pageSize"
-				:total="filtered.length"
-				:page-sizes="PAGE_SIZES"
-				background layout="total, sizes, prev, pager, next, jumper"
-				@size-change="page = 1"
-			/>
-		</div>
 	</ucs-admin-layout>
 	<VersionPanel v-if="versionApp" :app="versionApp" @close="versionApp = null" />
 	<el-dialog
@@ -197,19 +186,17 @@
 import { importTenantAdmin, describeRequestError, tableLoadError } from '../../../common/session-errors.js';
 import { showOperationError } from '../../../common/operation-error.js';
 import RecycleTools from '../../../components/ucs-admin-recycle-bin/RecycleTools.vue';
-import { PAGE_SIZE, PAGE_SIZES, PAGER_COUNT } from '../../../common/pagination.js';
+import { useListPagination } from '../../../common/pagination.js';
 import '../../../common/styles/dialog.css';
-import { ElAvatar, ElButton, ElDialog, ElEmpty, ElForm, ElFormItem, ElIcon, ElImage, ElInput, ElPagination, ElRadio, ElRadioGroup, ElTable, ElTableColumn, ElTag, ElUpload, vLoading } from 'element-plus';
+import { ElAvatar, ElButton, ElDialog, ElForm, ElFormItem, ElIcon, ElImage, ElInput, ElRadio, ElRadioGroup, ElTable, ElTableColumn, ElTag, ElUpload, vLoading } from 'element-plus';
 import 'element-plus/es/components/avatar/style/css.mjs';
 import 'element-plus/es/components/button/style/css.mjs';
 import 'element-plus/es/components/dialog/style/css.mjs';
-import 'element-plus/es/components/empty/style/css.mjs';
 import 'element-plus/es/components/form/style/css.mjs';
 import 'element-plus/es/components/form-item/style/css.mjs';
 import 'element-plus/es/components/icon/style/css.mjs';
 import 'element-plus/es/components/image/style/css.mjs';
 import 'element-plus/es/components/input/style/css.mjs';
-import 'element-plus/es/components/pagination/style/css.mjs';
 import 'element-plus/es/components/radio/style/css.mjs';
 import 'element-plus/es/components/radio-group/style/css.mjs';
 import 'element-plus/es/components/table/style/css.mjs';
@@ -231,10 +218,7 @@ const rows = ref([]),
 	error = ref(''),
 	currentAppId = ref('');
 const auth = reactive({ create: false, update: false, delete: false });
-const keyword = ref(''),
-	appliedKeyword = ref(''),
-	page = ref(1),
-	pageSize = ref(PAGE_SIZE);
+const { keyword, pagination, search, changePage, listParams, syncPage } = useListPagination(load);
 const visible = ref(false),
 	saving = ref(false),
 	deleting = ref(false),
@@ -247,12 +231,6 @@ const uploading = ref(false),
 const emptyForm = () => ({ _id: '', appid: '', name: '', app_type: 0, icon_url: '', description: '' });
 const form = reactive(emptyForm());
 const busy = computed(() => saving.value || deleting.value || uploading.value);
-const filtered = computed(() =>
-	rows.value.filter((row) =>
-		[row.name, row.appid].some((value) => (value || '').toLowerCase().includes(appliedKeyword.value))
-	)
-);
-const pageRows = computed(() => filtered.value.slice((page.value - 1) * pageSize.value, page.value * pageSize.value));
 const rules = {
 	name: [{ required: true, whitespace: true, message: '请输入应用名称', trigger: 'blur' }],
 	appid: [
@@ -287,27 +265,24 @@ async function load() {
 	loading.value = true;
 	error.value = '';
 	try {
-		const result = await call('listApps');
+		const result = await call('listApps', listParams());
 		if (id !== requestId) return;
+		syncPage(result);
 		rows.value = result.data || [];
 		Object.assign(auth, result.auth);
 		currentAppId.value = result.currentAppId;
-		page.value = Math.min(page.value, Math.max(1, Math.ceil(filtered.value.length / pageSize.value)));
 		const urls = await imageUrls(rows.value.map((row) => row.icon_url));
 		if (id === requestId) previews.value = urls;
 	} catch (e) {
 		if (id === requestId) {
 			error.value = tableLoadError(e);
 			rows.value = [];
+			pagination.count = 0;
 			Object.assign(auth, { create: false, update: false, delete: false });
 		}
 	} finally {
 		if (id === requestId) loading.value = false;
 	}
-}
-function search() {
-	appliedKeyword.value = keyword.value.trim().toLowerCase();
-	page.value = 1;
 }
 async function edit(row) {
 	const session = ++editorSession;
@@ -401,23 +376,8 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-.app-layout {
-	height: calc(100dvh - var(--top-window-height, 56px));
-	min-height: 0;
-}
-.app-layout :deep(.layout-card) {
-	display: flex;
-	flex-direction: column;
-	min-height: 0;
-	overflow: hidden;
-}
 .app-search :deep(.el-input) {
 	width: var(--admin-search-width);
-}
-.app-table {
-	flex: 1;
-	min-height: 0;
-
 }
 .app-name,
 .app-actions {
@@ -429,13 +389,6 @@ onBeforeUnmount(() => {
 }
 .app-actions :deep(.el-button + .el-button) {
 	margin-left: 0;
-}
-.app-pagination {
-	display: flex;
-	justify-content: flex-end;
-	padding: 16px;
-	border-top: 1px solid var(--el-border-color-lighter);
-	overflow-x: auto;
 }
 .field,
 .icon-field {

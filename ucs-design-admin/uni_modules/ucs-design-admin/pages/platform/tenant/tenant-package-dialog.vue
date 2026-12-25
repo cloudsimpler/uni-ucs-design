@@ -7,7 +7,7 @@
 		</div>
 		<el-table v-loading="loading || busy" :data="assigned" row-key="_id" height="100%">
 			<template #empty>
-				<el-empty v-if="!loading" :image-size="80" :description="error || '暂未分配产品包'" />
+				<ucs-admin-table-empty :loading="loading || busy" :image-size="80" :error="error" description="暂未分配产品包" />
 			</template>
 			<el-table-column type="index" label="序号" width="70" align="center" />
 			<el-table-column prop="package_code" label="产品包编码" min-width="180" show-overflow-tooltip />
@@ -24,9 +24,9 @@
 		placeholder="产品包编码或名称" :loading="packagesLoading" :saving="busy" :confirm-disabled="!packagesReady || !packageDraft.size"
 		:page="packagePage.current" :page-size="packagePage.size" :total="packagePage.count"
 		@search="searchPackages" @update:page="loadPackages" @update:page-size="resizePackages" @confirm="savePackages">
-		<el-table v-loading="packagesLoading || busy" :data="packages" row-key="_id" height="100%"
+		<el-table :data="packages" row-key="_id" height="100%"
 			:row-class-name="({ row }) => isChecked(row) ? 'is-picked' : ''" @row-click="togglePackage">
-			<template #empty><el-empty :image-size="70" :description="packageError || '暂无符合条件的产品包'" /></template>
+			<template #empty><ucs-admin-table-empty :loading="packagesLoading" :image-size="70" :error="packageError" description="暂无符合条件的产品包" /></template>
 			<el-table-column label="选择" width="70" align="center">
 				<template #default="{ row }">
 					<span @click.stop>
@@ -45,7 +45,7 @@
 import { importTenantAdmin, describeRequestError, tableLoadError } from '../../../common/session-errors.js';
 import { showOperationError } from '../../../common/operation-error.js';
 import { computed, onMounted, reactive, ref } from 'vue';
-import { ElButton, ElCheckbox, ElDialog, ElEmpty, ElMessage, ElMessageBox, ElTable, ElTableColumn, vLoading } from 'element-plus';
+import { ElButton, ElCheckbox, ElDialog, ElMessage, ElMessageBox, ElTable, ElTableColumn, vLoading } from 'element-plus';
 import { Plus } from '@element-plus/icons-vue';
 import 'element-plus/es/components/checkbox/style/css.mjs';
 import { PAGE_SIZE } from '../../../common/pagination.js';

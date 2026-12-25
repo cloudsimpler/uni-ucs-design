@@ -15,6 +15,7 @@ module.exports = {
   getUserDetail: require('./get-user-detail'),
   listUsers: require('./list-users'),
   getUserOptions: require('./get-user-options'),
+  getRoleOptions: require('./get-role-options'),
   addUser: require('./add-user'),
   updateUser: require('./update-user')
 }

@@ -1,43 +1,29 @@
 <template>
-	<ucs-admin-layout :title="accountLabel + '管理'" mode="table" :pagination="pagination" @change="onPaginationChange">
-		<template #button>
+	<ucs-admin-layout :title="accountLabel + '管理'" mode="table" :loading="loading" :pagination="pagination" @change="onPaginationChange">
+		<template #header-right>
 			<el-button v-if="canCreate" type="primary" :disabled="saving || preparing" @click="openEditor()">
 				新增{{ accountLabel }}
 			</el-button>
 			<el-button-group>
 				<el-button v-if="auth?.recycle" :icon="Delete" title="回收站" aria-label="回收站"
 					:disabled="saving || preparing" @click="recycling = true" />
-				<el-button :icon="Refresh" title="刷新" :loading="loading" :disabled="saving" :aria-label="'刷新' + accountLabel + '列表'" @click="refresh" />
+				<el-button :icon="Refresh" title="刷新" :disabled="loading || saving || preparing" :aria-label="'刷新' + accountLabel + '列表'" @click="refresh" />
 			</el-button-group>
 		</template>
-		<template #header>
+		<template #header-left>
 			<el-form inline class="user-search" @submit.prevent="search">
 				<el-form-item>
-
 					<el-input
-						v-model="filters.keyword"
-                        aria-label="关键词" :prefix-icon="Search"
+						v-model="keyword"
+						aria-label="关键词" :prefix-icon="Search"
 						:placeholder="isEmployee ? '账号、姓名或手机号' : '请输入手机号'"
 						maxlength="80"
 						clearable
 						@clear="search"
 					/>
 				</el-form-item>
-				<el-form-item v-if="!customer">
-					<el-select aria-label="角色" v-model="filters.role" placeholder="全部角色" clearable @visible-change="checkFilterOptions" @change="search">
-						<el-option label="全部角色" value="" />
-						<el-option
-							v-for="item in options.roles"
-							:key="item.role_id"
-							:label="item.role_name"
-							:value="item.role_id"
-						/>
-					</el-select>
-				</el-form-item>
-                <el-form-item v-if="!customer"><el-select v-model="filters.department_id" clearable placeholder="全部部门" @visible-change="checkFilterOptions" @change="search"><el-option v-for="item in departmentOptions" :key="item._id" :value="item._id" :label="item.label" /></el-select></el-form-item>
 				<el-form-item>
-					<el-button type="primary" native-type="submit" :loading="loading">查询</el-button>
-					<el-button v-if="!customer && (hasFilters(filters) || hasFilters(applied))" @click="resetFilters">重置</el-button>
+					<el-button type="primary" native-type="submit" :disabled="loading">查询</el-button>
 				</el-form-item>
 			</el-form>
 		</template>
@@ -53,7 +39,7 @@
 					height="100%"
 				>
 					<template #empty>
-						<el-empty :image-size="100" :description="error || '暂无符合条件的' + accountLabel" />
+						<ucs-admin-table-empty :loading="loading" :error="error" :description="'暂无符合条件的' + accountLabel" />
 					</template>
 					<el-table-column
 						label="序号"
@@ -168,7 +154,7 @@
 			</div>
 		</div>
 	</ucs-admin-layout>
-	<UserRecycleBin v-if="recycling" :customer="customer" :request="call" :departments="departmentOptions"
+	<UserRecycleBin v-if="recycling" :customer="customer" :request="recycleRequest" :departments="departmentOptions"
 		@closed="recycling = false" @restored="load()" />
 	<UserDetail
 		ref="detailRef"
@@ -350,7 +336,8 @@
 					<el-form-item label="角色">
 						<ucs-admin-role-picker
 							v-model="form.role"
-							:roles="options.roles"
+							:roles="originalRoles"
+							:request="requestRoles"
 							:root="!!original.is_root"
 							:disabled="saving || readOnly || !canAssignRoles"
 						/>
@@ -466,7 +453,7 @@ import { clearLocalSession, exitDelegation, setDelegation } from '../../../commo
 import { getLoginRedirectUrl } from '../../../common/login-tenant.js';
 import { defaultMenuRoute } from '../../../common/navigation.js';
 import '../../../common/styles/dialog.css';
-import { ElAlert, ElAvatar, ElButton, ElButtonGroup, ElCheckbox, ElCheckboxGroup, ElDialog, ElDropdown, ElDropdownItem, ElDropdownMenu, ElEmpty, ElForm, ElFormItem, ElIcon, ElImage, ElInput, ElOption, ElPagination, ElProgress, ElRadio, ElRadioButton, ElRadioGroup, ElSelect, ElTable, ElTableColumn, ElTag, ElUpload, vLoading } from 'element-plus';
+import { ElAlert, ElAvatar, ElButton, ElButtonGroup, ElCheckbox, ElCheckboxGroup, ElDialog, ElDropdown, ElDropdownItem, ElDropdownMenu, ElForm, ElFormItem, ElIcon, ElImage, ElInput, ElPagination, ElProgress, ElRadio, ElRadioButton, ElRadioGroup, ElTable, ElTableColumn, ElTag, ElUpload, vLoading } from 'element-plus';
 import 'element-plus/es/components/alert/style/css.mjs';
 import 'element-plus/es/components/avatar/style/css.mjs';
 import 'element-plus/es/components/button/style/css.mjs';
@@ -477,18 +464,15 @@ import 'element-plus/es/components/dialog/style/css.mjs';
 import 'element-plus/es/components/dropdown/style/css.mjs';
 import 'element-plus/es/components/dropdown-item/style/css.mjs';
 import 'element-plus/es/components/dropdown-menu/style/css.mjs';
-import 'element-plus/es/components/empty/style/css.mjs';
 import 'element-plus/es/components/form/style/css.mjs';
 import 'element-plus/es/components/form-item/style/css.mjs';
 import 'element-plus/es/components/icon/style/css.mjs';
 import 'element-plus/es/components/image/style/css.mjs';
 import 'element-plus/es/components/input/style/css.mjs';
-import 'element-plus/es/components/option/style/css.mjs';
 import 'element-plus/es/components/progress/style/css.mjs';
 import 'element-plus/es/components/radio/style/css.mjs';
 import 'element-plus/es/components/radio-button/style/css.mjs';
 import 'element-plus/es/components/radio-group/style/css.mjs';
-import 'element-plus/es/components/select/style/css.mjs';
 import 'element-plus/es/components/table/style/css.mjs';
 import 'element-plus/es/components/pagination/style/css.mjs';
 import 'element-plus/es/components/table-column/style/css.mjs';
@@ -524,13 +508,13 @@ const statuses = [
 ];
 const users = ref([]),
 	auth = ref(null),
-	options = ref({ roles: [], apps: [], departments: [] });
+	options = ref({});
 const loading = ref(false),
 	saving = ref(false),
 	preparing = ref(false),
 	error = ref('');
-const filters = reactive({ keyword: '', status: '', role: '', department_id: '' }),
-	applied = reactive({ ...filters });
+const keyword = ref('');
+let appliedKeyword = '';
 const pagination = reactive({ current: 1, size: PAGE_SIZE, count: 0 });
 const tableRef = ref();
 const canWrite = computed(() => auth.value?.update === true);
@@ -552,10 +536,12 @@ const hasStatusAction = (row) => canChangeStatus.value && canManage(row) && [0, 
 const appOptions = computed(() => [
 	{ appid: '*', name: '全部应用' },
 	{ appid: manifest.appid, name: manifest.name + '（当前应用）' },
-	...options.value.apps.filter((item) => item.appid !== manifest.appid && item.appid !== '*')
+	...(options.value.apps || []).filter((item) => item.appid !== manifest.appid && item.appid !== '*')
 ]);
+const pageRoles = ref([]), originalRoles = ref([]);
+const requestRoles = params => call('getRoleOptions', params);
 const roleName = (id) =>
-	options.value.roles.find((item) => item.role_id === id)?.role_name || (id === 'admin' ? (auth.value?.isPlatform ? '超级管理员' : '企业管理员') : id);
+	pageRoles.value.find((item) => item.role_id === id)?.role_name || (id === 'admin' ? (auth.value?.isPlatform ? '超级管理员' : '企业管理员') : id);
 const departmentOptions = computed(() => {
 	const departments = options.value.departments || [];
 	const byId = new Map(departments.map((item) => [item._id, item]));
@@ -565,12 +551,17 @@ const departmentOptions = computed(() => {
 			const names = [item.name],
 				seen = new Set([item._id]);
 			let disabled = item.enabled === false;
-			let parent = byId.get(item.parent_id);
-			while (parent && !seen.has(parent._id)) {
+			let parentId = item.parent_id;
+			while (parentId) {
+				const parent = byId.get(parentId);
+				if (!parent || seen.has(parentId)) {
+					disabled = true;
+					break;
+				}
 				disabled = disabled || parent.enabled === false;
 				names.unshift(parent.name);
 				seen.add(parent._id);
-				parent = byId.get(parent.parent_id);
+				parentId = parent.parent_id;
 			}
 			return { ...item, disabled, label: names.join(' / ') + (disabled ? '（停用）' : '') };
 		});
@@ -635,10 +626,11 @@ const load = async (current = pagination.current) => {
 	loading.value = true;
 	error.value = '';
 	try {
-		const result = await call('listUsers', { ...applied, current, size: pagination.size });
+		const result = await call('listUsers', { keyword: appliedKeyword, current, size: pagination.size });
 		result.data = await resolveUserAvatars(result.data, uniCloud);
 		if (disposed || id !== requestId) return;
 		users.value = result.data;
+		pageRoles.value = result.roles;
 		auth.value = result.auth;
 		Object.assign(pagination, result.pagination);
 		await nextTick();
@@ -654,43 +646,36 @@ const load = async (current = pagination.current) => {
 		if (!disposed && id === requestId) loading.value = false;
 	}
 };
-let optionsRequest, optionsReady = false;
-function loadOptions(force = false) {
-	if (optionsRequest) return optionsRequest;
-	if (optionsReady && !force) return Promise.resolve();
-	optionsRequest = call('getUserOptions').then(result => {
-		if (!disposed) options.value = result;
-		optionsReady = true;
-	}).catch(error => {
-		optionsReady = false;
-		if (!disposed) options.value = { roles: [], apps: [], departments: [] };
-		throw error;
-	}).finally(() => {
-		optionsRequest = undefined;
-	});
-	return optionsRequest;
+function refresh() {
+	options.value = {};
+	return load();
 }
-function checkFilterOptions(visible) {
-	if (visible) loadOptions().catch(() => {
-		if (!disposed) showOperationError('角色和部门选项加载失败，请刷新重试');
-	});
+async function loadOptions({ apps = false, departments = false }) {
+	const cache = options.value;
+	apps = apps && !cache.apps;
+	departments = departments && !cache.departments;
+	if (!apps && !departments) return;
+	const result = await call('getUserOptions', { apps, departments });
+	if (disposed || cache !== options.value) return;
+	if (apps) cache.apps = result.apps;
+	if (departments) cache.departments = result.departments;
 }
-// 辅助选项失败时保留列表，使用筛选或编辑功能时再重试。
-const refresh = () => Promise.allSettled([load(), loadOptions(true)]);
+async function recycleRequest(method, params) {
+	const result = await call(method, params);
+	if (!props.customer && method === 'listDeletedUsers' && result.data.some(row => row.department_id)) {
+		await loadOptions({ departments: true });
+	}
+	return result;
+}
 const search = () => {
-	Object.assign(applied, filters);
+	appliedKeyword = keyword.value.trim();
 	load(1);
-};
-const hasFilters = ({ keyword, role, department_id }) => Boolean(keyword.trim() || role || department_id);
-const resetFilters = () => {
-	Object.assign(filters, { keyword: '', status: '', role: '', department_id: '' });
-	search();
 };
 const onPaginationChange = (value) => {
 	Object.assign(pagination, value);
 	load();
 };
-onMounted(refresh);
+onMounted(() => load());
 onBeforeUnmount(() => {
 	disposed = true;
 	requestId++;
@@ -811,16 +796,20 @@ const confirmInitialPassword = (rule, value, callback) =>
 	callback(value === form.value.password ? undefined : new Error('两次密码不一致'));
 const openEditor = async (row, detail = false) => {
 	if (saving.value || preparing.value) return;
-	if (detail) {
-		detailUid.value = row._id;
-		detailVisible.value = true;
-		return;
-	}
 	preparing.value = true;
 	try {
-		await loadOptions();
+		if (detail) {
+			const needsApps = row.dcloud_appid?.some(id => id !== '*' && id !== manifest.appid);
+			await loadOptions({ apps: !!needsApps, departments: !props.customer && !!row.department_id });
+			if (disposed) return;
+			detailUid.value = row._id;
+			detailVisible.value = true;
+			return;
+		}
+		if (!props.customer && !row?.is_root) await loadOptions({ apps: true, departments: true });
 		if (!(row ? canWrite.value && canManage(row) : canCreate.value) || disposed) return;
 		// 列表已包含全部编辑字段和头像预览，直接回填，避免打开弹窗时重复请求。
+		originalRoles.value = pageRoles.value.filter(role => row?.role?.includes(role.role_id));
 		original.value = row ? JSON.parse(JSON.stringify(row)) : {};
 		editingId.value = row?._id || '';
 		readOnly.value = detail;
@@ -1066,9 +1055,6 @@ const resetPassword = async () => {
 .user-search .el-input {
 	width: var(--admin-search-width);
 	max-width: 100%;
-}
-.user-search .el-select {
-	width: 140px;
 }
 .user-table {
 	flex: 1;

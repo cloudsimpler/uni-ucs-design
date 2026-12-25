@@ -503,7 +503,9 @@ test('系统用户操作按令牌授权，旧角色授权不拦截操作', async
   await assert.rejects(admin.validateChange({ uid: 'target', nickname: ' ' }, target), { errMsg: '请输入姓名' })
   await assert.rejects(admin.validateChange({ uid: 'target', mobile: '' }, target), { errMsg: '请输入手机号' })
   const userOptions = await admin.options()
-  assert.deepEqual(userOptions.roles.map(role => role.role_id), ['old'])
+  assert.equal(Object.hasOwn(userOptions, 'roles'), false)
+  assert.deepEqual((await admin.roleOptions()).data.map(role => role.role_id), ['old'])
+  await assert.rejects(customerAdmin.roleOptions(), { errCode: 'USER_ADMIN_FORBIDDEN' })
   assert.equal(Object.hasOwn(userOptions, 'tags'), false)
   assert.equal(Object.hasOwn(await customerAdmin.options(), 'tags'), false)
   await admin.validateChange({ uid: 'target', role: [] }, target)
@@ -1734,4 +1736,55 @@ test('部门、角色、应用及版本、字典、菜单权限和产品包均�
     assert.equal(row.update_id, 'root')
     assert.ok(row.delete_date)
   }
+})
+
+test('角色、应用和字典服务端分页按租户搜索、排除回收站并校正末页', async () => {
+  const db = memoryDatabase()
+  await db.collection('uni-id-users').add({ _id: 'root', tenant_id: '00000', account_type: 0, role: ['admin'] })
+  const ctx = { db: scopedDatabase(db, await resolveTenantScope(db, 'root', 'test')), appId: 'test' }
+  const roles = require(path.join(root, 'module/admin/access-admin')).createAccessAdmin(ctx)
+  const apps = require(path.join(root, 'module/admin/app-admin')).createAppAdmin(ctx)
+  const dict = require(path.join(root, 'module/admin/dictionary-admin')).createDictionaryAdmin(ctx)
+  for (const [table, code, name, list] of [
+    ['uni-id-roles', 'role_id', 'role_name', roles.listRoles],
+    ['ucsdb-app-list', 'appid', 'name', apps.list],
+    ['ucsdb-dict-types', 'dict_code', 'name', dict.types]
+  ]) {
+    const records = db.collection(table)
+    for (let i = 0; i < (table === 'ucsdb-dict-types' ? 22 : 23); i++) {
+      await records.add({ tenant_id: i === 22 ? 'other' : '00000', is_deleted: i === 21,
+        [code]: 'KEY' + String(i).padStart(2, '0'), [name]: '名称[' + i + ']' })
+    }
+    const last = await list({ keyword: 'key', page: 2 })
+    assert.equal(last.total, 21)
+    assert.equal(last.data.length, 1)
+    assert.equal((await list({ keyword: '[1]' })).total, 1)
+    await records.doc(last.data[0]._id).update({ is_deleted: true })
+    const corrected = await list({ page: 2 })
+    assert.equal(corrected.page, 1)
+    assert.equal(corrected.data.length, 20)
+    await assert.rejects(list({ pageSize: 101 }))
+  }
+})
+
+test('角色选项分页保留平台内置角色、排除其他租户并按当前用户页回显', async () => {
+  const db = memoryDatabase()
+  await db.collection('uni-id-users').add({ _id: 'root', tenant_id: '00000', account_type: 0, role: ['admin', 'editor'] })
+  const scope = await resolveTenantScope(db, 'root', 'test')
+  const admin = require(path.join(root, 'module/admin/user-admin')).createUserAdmin({
+    db: scopedDatabase(db, scope), uid: 'root', appId: 'test'
+  })
+  const table = db.collection('uni-id-roles')
+  for (const role_id of ['admin', 'editor', 'viewer', 'deleted', 'foreign']) {
+    await table.add({ tenant_id: role_id === 'foreign' ? 'other' : '00000', role_id, role_name: '[' + role_id + ']', is_deleted: role_id === 'deleted' })
+  }
+  const first = await admin.roleOptions({ size: 2 })
+  const last = await admin.roleOptions({ size: 2, current: 2 })
+  assert.equal(first.pagination.count, 3)
+  assert.equal(last.data.length, 1)
+  assert.deepEqual([...first.data, ...last.data].map(row => row.role_id), ['admin', 'editor', 'viewer'])
+  assert.equal((await admin.roleOptions({ size: 1 })).data[0].role_name, '超级管理员')
+  assert.equal((await admin.roleOptions({ keyword: '[EDIT' })).pagination.count, 1)
+  assert.deepEqual((await admin.list()).roles.map(row => row.role_id).sort(), ['admin', 'editor'])
+  await assert.rejects(admin.roleOptions({ size: 101 }))
 })

@@ -1,3 +1,4 @@
+const { readByIds } = require('ucs-admin-common').tenantScope
 const { ACCOUNT_TYPE, accountTypeOf, hasManagementIdentity, hasAccountType } = require('ucs-admin-common').accountTypes
 const { rejectRootInput, assertRootChange } = require('./root-admin')
 const { canEnter } = require('ucs-admin-common').userDelegation
@@ -115,6 +116,11 @@ function createUserAdmin({ db, uid, appId, accountType = ACCOUNT_TYPE.SYSTEM }) 
       fail('没有此项用户管理权限', 'USER_ADMIN_FORBIDDEN')
     return auth
   }
+  const roleOption = (role, auth) => ({
+    role_id: role.role_id, role_name: role.role_name,
+    assignable: role.role_id !== 'admin' || auth.canManageAdmin
+  })
+  const builtin = { role_id: 'admin', role_name: '超级管理员', assignable: true }
   const validateChange = async (params, old, authorized, { statusAction = false } = {}) => {
     rejectRootInput(params)
     if (Object.prototype.hasOwnProperty.call(params, 'id_card')) fail('已移除身份证号字段，不支持录入')
@@ -288,10 +294,10 @@ function createUserAdmin({ db, uid, appId, accountType = ACCOUNT_TYPE.SYSTEM }) 
       })
       return { errCode: 0, data, auth, ...await readLogs() }
     },
-    async list({ current = 1, size = 20, keyword = '', status = '', role = '', department_id = '' } = {}, deleted = false) {
+    async list({ current = 1, size = 20, keyword = '', status = '' } = {}, deleted = false) {
       const auth = await authorize(deleted ? 'recycle' : false)
       validatePagination(current, size)
-      if (typeof keyword !== 'string' || keyword.length > 80 || typeof role !== 'string' || role.length > 100)
+      if (typeof keyword !== 'string' || keyword.length > 80)
         fail('筛选条件不正确')
       const filters = [{ account_type: accountType, is_deleted: deleted }]
       if (keyword.trim()) {
@@ -304,16 +310,7 @@ function createUserAdmin({ db, uid, appId, accountType = ACCOUNT_TYPE.SYSTEM }) 
         if (!Number.isInteger(status) || status < 0 || status > 4) fail('用户状态不正确')
         filters.push(status === 0 ? cmd.or([{ status: 0 }, { status: cmd.exists(false) }]) : { status })
       }
-      if (typeof department_id !== 'string' || department_id.length > 100) fail('部门筛选参数不正确')
-      if (department_id && !customer) {
-        const departments = await all('ucsdb-department')
-        if (!departments.some(row => row._id === department_id)) fail('所选部门不存在，请刷新')
-        const ids = new Set([department_id]); let changed = true
-        while (changed) { changed = false; for (const row of departments) if (ids.has(row.parent_id) && !ids.has(row._id)) { ids.add(row._id); changed = true } }
-        filters.push({ department_id: cmd.in([...ids]) })
-      }
-      if (role) filters.push({ role })
-      const where = filters.length ? cmd.and(filters) : {}
+      const where = cmd.and(filters)
       const count = (await users.where(where).count()).total
       const page = Math.min(current, Math.max(1, Math.ceil(count / size)))
       const { data } = await users
@@ -324,28 +321,44 @@ function createUserAdmin({ db, uid, appId, accountType = ACCOUNT_TYPE.SYSTEM }) 
         .skip((page - 1) * size)
         .limit(size)
         .get()
-      return { errCode: 0, data: data.map(user => ({ ...user, account_type: accountTypeOf(user) })), pagination: { current: page, size, count }, auth }
+      const roles = []
+      if (!customer && !deleted) {
+        const ids = data.flatMap(user => user.role || []).filter(id => !auth.isPlatform || id !== 'admin')
+        const matched = await readByIds(db, 'uni-id-roles', 'role_id', ids)
+        for (const role of matched) roles.push(roleOption(role, auth))
+        if (auth.isPlatform && auth.isAdmin && data.some(user => user.role?.includes('admin'))) roles.push(builtin)
+      }
+      return { errCode: 0, roles, data: data.map(user => ({ ...user, account_type: accountTypeOf(user) })), pagination: { current: page, size, count }, auth }
     },
-    async options() {
+    async roleOptions({ current = 1, size = 20, keyword = '' } = {}) {
       const auth = await authorize()
-      if (customer) {
-        const apps = await all('ucsdb-app-list', {}, { appid: true, name: true })
-        return { errCode: 0, auth, roles: [], apps, departments: [] }
+      if (customer) fail('没有此项用户管理权限', 'USER_ADMIN_FORBIDDEN')
+      validatePagination(current, size)
+      if (typeof keyword !== 'string' || keyword.length > 100) fail('筛选条件不正确')
+      const pattern = keyword.trim() && new RegExp(keyword.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i')
+      const filters = [{ is_deleted: false }]
+      if (pattern) filters.push(cmd.or([{ role_name: pattern }, { role_id: pattern }]))
+      // 平台内置角色占首位，后续页的数据库偏移量需扣除这一项。
+      if (auth.isPlatform) filters.push({ role_id: cmd.neq('admin') })
+      const pinned = auth.isPlatform && auth.isAdmin && (!pattern || pattern.test(builtin.role_name) || pattern.test(builtin.role_id)) ? 1 : 0
+      const query = () => db.collection('uni-id-roles').where(cmd.and(filters))
+      const count = (await query().count()).total + pinned
+      current = Math.min(current, Math.max(1, Math.ceil(count / size)))
+      const data = pinned && current === 1 ? [builtin] : []
+      if (size > data.length) {
+        const result = await query().field({ role_id: true, role_name: true }).orderBy('role_id', 'asc')
+          .skip(Math.max(0, (current - 1) * size - pinned)).limit(size - data.length).get()
+        for (const role of result.data) data.push(roleOption(role, auth))
       }
-      const [roles, apps, departments] = await Promise.all([
-        all('uni-id-roles', {}, { role_id: true, role_name: true }),
-        all('ucsdb-app-list', {}, { appid: true, name: true }),
-        all('ucsdb-department', {}, { _id: true, name: true, department_code: true, parent_id: true, sort: true, enabled: true })
+      return { errCode: 0, data, pagination: { current, size, count } }
+    },
+    async options({ apps: includeApps = true, departments: includeDepartments = true } = {}) {
+      const auth = await authorize()
+      const [apps, departments] = await Promise.all([
+        includeApps ? all('ucsdb-app-list', {}, { appid: true, name: true }) : [],
+        customer || !includeDepartments ? [] : all('ucsdb-department', {}, { _id: true, name: true, department_code: true, parent_id: true, sort: true, enabled: true })
       ])
-      return {
-        errCode: 0,
-        auth,
-        roles: auth.isPlatform
-          ? [...(auth.isAdmin ? [{ role_id: 'admin', role_name: '超级管理员' }] : []), ...roles.filter(role => role.role_id !== 'admin')]
-          : roles.map(role => ({ ...role, assignable: role.role_id !== 'admin' || auth.canManageAdmin })),
-        apps,
-        departments
-      }
+      return { errCode: 0, auth, apps, departments }
     }
   }
 }

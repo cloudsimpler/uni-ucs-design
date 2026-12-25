@@ -1,24 +1,24 @@
 <template>
-	<ucs-admin-layout title="租户产品包" mode="table" :pagination="pagination" @change="changePage">
-		<template #header>
+	<ucs-admin-layout title="租户产品包" mode="table" :loading="loading" :pagination="pagination" @change="changePage">
+		<template #header-left>
 			<el-form class="platform-search" inline @submit.prevent="search">
 				<el-form-item>
 					<el-input v-model="keyword" :prefix-icon="Search" aria-label="产品包编码或名称" placeholder="请输入产品包编码或名称" maxlength="80" clearable @clear="search" />
 				</el-form-item>
 				<el-form-item>
-					<el-button type="primary" native-type="submit" :loading="loading">查询</el-button>
+					<el-button type="primary" native-type="submit" :disabled="loading">查询</el-button>
 				</el-form-item>
 			</el-form>
 		</template>
-		<template #button>
+		<template #header-right>
 			<el-button v-if="auth.create" type="primary" @click="open()">新增产品包</el-button>
 			<RecycleTools :allowed="!!auth.delete" kind="product" label="产品包" @restored="load()">
-				<el-button :icon="Refresh" :loading="loading" aria-label="刷新产品包" @click="load" />
+				<el-button :icon="Refresh" :disabled="loading" aria-label="刷新产品包" @click="load" />
 			</RecycleTools>
 		</template>
 		<div v-loading="loading" class="platform-table">
 			<el-table :data="rows" row-key="_id" height="100%">
-				<template #empty><el-empty :image-size="100" :description="error || '暂无符合条件的产品包'" /></template>
+				<template #empty><ucs-admin-table-empty :loading="loading" :error="error" description="暂无符合条件的产品包" /></template>
 				<el-table-column type="index" label="序号" width="64" align="center"
 					:index="(index) => (pagination.current - 1) * pagination.size + index + 1" />
 				<el-table-column prop="package_code" label="产品包编码" width="190" align="center" show-overflow-tooltip />
@@ -94,7 +94,7 @@ import { codePlaceholder, codePattern, codeHint, uppercaseCode } from '../../../
 import { showOperationError } from '../../../common/operation-error.js';
 import RecycleTools from '../../../components/ucs-admin-recycle-bin/RecycleTools.vue';
 import { computed, onMounted, reactive, ref } from 'vue';
-import { ElAlert, ElButton, ElCheckbox, ElDialog, ElEmpty, ElForm, ElFormItem, ElInput, ElMessage, ElMessageBox, ElTable, ElTableColumn, ElTree, vLoading } from 'element-plus';
+import { ElAlert, ElButton, ElCheckbox, ElDialog, ElForm, ElFormItem, ElInput, ElMessage, ElMessageBox, ElTable, ElTableColumn, ElTree, vLoading } from 'element-plus';
 import { Refresh, Search } from '@element-plus/icons-vue';
 import 'element-plus/es/components/tree/style/css.mjs';
 import { menuTree, MENU_TYPE } from '../../../common/menu.js';

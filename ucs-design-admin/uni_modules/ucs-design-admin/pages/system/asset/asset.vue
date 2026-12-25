@@ -1,17 +1,17 @@
 <template>
- <ucs-admin-layout title="素材管理" mode="card" :padding="false" class="asset-layout">
-  <template #header>
+ <ucs-admin-layout title="素材管理" mode="table" :loading="loading" :pagination="pagination" @change="changePage">
+  <template #header-left>
    <div class="search-bar">
     <el-input v-model="keyword" :prefix-icon="Search" aria-label="素材名称" placeholder="搜索素材名称" clearable @keyup.enter="search" @clear="search" />
-    <el-button type="primary" :loading="loading" @click="search">查询</el-button>
+    <el-button type="primary" :disabled="loading" @click="search">查询</el-button>
    </div>
   </template>
-  <template #button>
+  <template #header-right>
    <el-button v-if="auth.create && groups.length" type="primary" :disabled="busy || groupsLoading" @click="openUpload(groupId || (groups.length === 1 ? groups[0]._id : null))">上传素材</el-button>
    <el-button v-else-if="auth.update && !groupsLoading && !groupsError && !groups.length" type="primary" :disabled="busy" @click="editGroup()">新增分组</el-button>
    <el-button v-if="auth.delete" type="danger" plain :loading="deleting" :disabled="busy || loading || !selectedIds.length" @click="removeSelected">批量删除{{ selectedIds.length ? `（${selectedIds.length}）` : '' }}</el-button>
    <RecycleTools :allowed="!!auth.delete" kind="asset" label="素材" @restored="refresh()">
-    <el-button :icon="Refresh" :loading="loading" :disabled="busy" aria-label="刷新素材" @click="refresh" />
+    <el-button :icon="Refresh" :disabled="loading || busy" aria-label="刷新素材" @click="refresh" />
    </RecycleTools>
   </template>
   <div class="asset-workspace">
@@ -57,7 +57,7 @@
      <el-button v-if="selectedIds.length" text :disabled="busy || loading" @click="selectedIds = []">取消选择</el-button>
     </div>
     <div v-loading="loading" element-loading-text="正在加载素材…" class="asset-scroll">
-     <el-empty v-if="!loading && !rows.length" class="asset-empty" :image-size="100" :description="error || '暂无符合条件的素材'" />
+     <ucs-admin-table-empty :loading="loading" v-if="!rows.length" class="asset-empty" :error="error" description="暂无符合条件的素材" />
      <div v-else class="asset-grid">
       <article v-for="row in rows" :key="row._id" class="asset-card" :class="{'is-selected': selectedIds.includes(row._id)}">
        <el-checkbox v-if="auth.delete" class="asset-check" :model-value="selectedIds.includes(row._id)" :disabled="busy || loading" :aria-label="'选择素材 ' + row.name" @change="checked => selectAsset(row._id, checked)" />
@@ -72,7 +72,6 @@
       </article>
      </div>
     </div>
-    <div class="asset-pagination"><el-pagination :pager-count="PAGER_COUNT" v-model:current-page="page" v-model:page-size="pageSize" :total="total" :page-sizes="PAGE_SIZES" background layout="total, sizes, prev, pager, next, jumper" @current-change="load" @size-change="search" /></div>
    </main>
   </div>
  </ucs-admin-layout>
@@ -135,7 +134,7 @@
     <div v-loading="referencesLoading" element-loading-text="正在查询使用记录…" class="reference-table">
      <el-table :data="references">
       <template #empty>
-       <el-empty v-if="!referencesLoading" :image-size="80" :description="referencesError || '暂无已登记的使用记录'" />
+       <ucs-admin-table-empty :loading="referencesLoading" :image-size="80" :error="referencesError" description="暂无已登记的使用记录" />
       </template>
       <el-table-column prop="business_type" label="业务类型" width="120" />
       <el-table-column prop="business_id" label="业务记录 ID" min-width="170" show-overflow-tooltip />
@@ -158,7 +157,7 @@ import RecycleTools from '../../../components/ucs-admin-recycle-bin/RecycleTools
 import { PAGE_SIZE, PAGE_SIZES, PAGER_COUNT } from '../../../common/pagination.js';
 import '../../../common/styles/dialog.css';
 import { computed, onMounted, onBeforeUnmount, reactive, ref } from 'vue';
-import { ElAlert, ElButton, ElCheckbox, ElDescriptions, ElDescriptionsItem, ElDialog, ElDropdown, ElDropdownItem, ElDropdownMenu, ElEmpty, ElForm, ElFormItem, ElIcon, ElInput, ElMessage, ElMessageBox, ElOption, ElPagination, ElProgress, ElSelect, ElTable, ElTableColumn, ElUpload, vLoading } from 'element-plus';
+import { ElAlert, ElButton, ElCheckbox, ElDescriptions, ElDescriptionsItem, ElDialog, ElDropdown, ElDropdownItem, ElDropdownMenu, ElForm, ElFormItem, ElIcon, ElInput, ElMessage, ElMessageBox, ElOption, ElPagination, ElProgress, ElSelect, ElTable, ElTableColumn, ElUpload, vLoading } from 'element-plus';
 import 'element-plus/es/components/checkbox/style/css.mjs';
 import { ArrowDown, ArrowRight, Delete, Document, Folder, Grid, Headset, MoreFilled, Picture, Plus, Refresh, Search, Upload, UploadFilled, VideoPlay } from '@element-plus/icons-vue';
 import { resolveFileUrls } from '../../../common/storage.js';
@@ -168,7 +167,6 @@ import 'element-plus/es/components/button/style/css.mjs';
 import 'element-plus/es/components/descriptions/style/css.mjs';
 import 'element-plus/es/components/dialog/style/css.mjs';
 import 'element-plus/es/components/dropdown/style/css.mjs';
-import 'element-plus/es/components/empty/style/css.mjs';
 import 'element-plus/es/components/form/style/css.mjs';
 import 'element-plus/es/components/form-item/style/css.mjs';
 import 'element-plus/es/components/table/style/css.mjs';
@@ -190,7 +188,8 @@ const rows = ref([]), groups = ref([]), urls = ref({}), loading = ref(true), err
 const groupRecycleVisible = ref(false);
 const groupsLoading = ref(true), groupsError = ref('');
 const selectedIds = ref([]), deleteReport = ref('');
-const keyword = ref(''), type = ref(''), groupId = ref(null), page = ref(1), pageSize = ref(PAGE_SIZE), total = ref(0);
+const keyword = ref(''), type = ref(''), groupId = ref(null);
+const pagination = reactive({ current: 1, size: PAGE_SIZE, count: 0 });
 const typesExpanded = ref(false);
 const auth = reactive({ create: false, update: false, delete: false });
 const saving = ref(false), uploading = ref(false), deleting = ref(false), busy = computed(() => saving.value || uploading.value || deleting.value);
@@ -217,12 +216,12 @@ async function load() {
  const current = ++sequence; loading.value = true; error.value = '';
  selectedIds.value = [];
  try {
-  const result = await call('listAssets', { keyword: keyword.value.trim(), type: type.value, group_id: groupId.value, page: page.value, pageSize: pageSize.value });
+  const result = await call('listAssets', { keyword: keyword.value.trim(), type: type.value, group_id: groupId.value, page: pagination.current, pageSize: pagination.size });
   if (current !== sequence) return;
-  rows.value = result.data; total.value = result.total; page.value = result.page; Object.assign(auth, result.auth);
+  rows.value = result.data; pagination.count = result.total; pagination.current = result.page; Object.assign(auth, result.auth);
   const resolved = await resolveFileUrls(result.data.flatMap(row => [row.file_id, row.cover_file_id].filter(Boolean)), uniCloud);
   if (current === sequence) urls.value = Object.fromEntries(resolved);
- } catch (e) { if (current === sequence) { error.value = tableLoadError(e); rows.value = []; total.value = 0; } }
+ } catch (e) { if (current === sequence) { error.value = tableLoadError(e); rows.value = []; pagination.count = 0; } }
  finally { if (current === sequence) loading.value = false; }
 }
 let groupSequence = 0;
@@ -239,7 +238,12 @@ async function loadGroups() {
  }
 }
 async function refresh() { await Promise.all([load(), loadGroups()]); }
-function search() { page.value = 1; load(); }
+function changePage({ current, size }) {
+ pagination.current = current;
+ pagination.size = size;
+ load();
+}
+function search() { pagination.current = 1; load(); }
 function selectGroup(id) { groupId.value = id; type.value = ''; search(); }
 function toggleTypes() {
  typesExpanded.value = !typesExpanded.value;
@@ -455,13 +459,11 @@ onBeforeUnmount(() => { sequence++; groupSequence++; referenceSequence++; });
 </script>
 
 <style scoped>
-.asset-layout { height: calc(100dvh - var(--top-window-height, 56px)); min-height: 0; }
-.asset-layout :deep(.layout-card) { display: flex; min-height: 0; overflow: hidden; }
 .search-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .search-bar .el-button + .el-button { margin-left: 0; }
 .search-bar .el-input { width: var(--admin-search-width); }
 .search-bar .el-select { width: 130px; }
-.asset-workspace { display: flex; flex: 1; min-width: 0; min-height: 0; }
+.asset-workspace { display: flex; height: 100%; min-width: 0; min-height: 0; }
 .groups { width: 208px; flex-shrink: 0; padding: 20px 12px; border-right: 1px solid var(--el-border-color-light); overflow-y: auto; box-sizing: border-box; }
 .group-heading { display: flex; align-items: center; justify-content: space-between; min-height: 28px; margin: 0 4px 16px 12px; font-size: 14px; }
 .group-heading strong { font-weight: 600; }
@@ -514,7 +516,6 @@ onBeforeUnmount(() => { sequence++; groupSequence++; referenceSequence++; });
 .asset-info span { font-size: 12px; color: var(--el-text-color-secondary); }
 .asset-actions { display: flex; padding: 4px 6px 8px; flex-wrap: wrap; }
 .asset-actions .el-button { padding: 6px; margin: 0; }
-.asset-pagination { display: flex; align-items: center; justify-content: flex-end; min-height: 56px; box-sizing: border-box; padding: 11px 16px; border-top: 1px solid var(--el-border-color-light); overflow-x: auto; }
 .upload-copy { margin-top: 12px; }
 .upload-copy span { color: var(--el-color-primary); }
 .upload-tip { color: var(--el-text-color-secondary); font-size: 12px; line-height: 1.7; margin: 8px 0 16px; }

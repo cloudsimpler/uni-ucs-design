@@ -4,7 +4,7 @@
 		:show-close="!saving" :close-on-press-escape="!saving" @closed="emit('closed')">
 		<el-table v-loading="loading || saving" :data="rows" row-key="_id" height="100%">
 			<template #empty>
-				<el-empty :image-size="80" :description="error || '回收站暂无数据'" />
+				<ucs-admin-table-empty :loading="loading || saving" :image-size="80" :error="error" description="回收站暂无数据" />
 			</template>
 			<el-table-column label="序号" type="index" width="64" align="center" :index="i => (page.current - 1) * page.size + i + 1" />
 			<el-table-column v-if="kind" :label="label" min-width="200" show-overflow-tooltip>
@@ -66,7 +66,7 @@
 import { importTenantAdmin, describeRequestError, tableLoadError } from '../../common/session-errors.js';
 import { showOperationError } from '../../common/operation-error.js';
 import { computed, onMounted, reactive, ref } from 'vue';
-import { ElButton, ElDialog, ElEmpty, ElMessage, ElMessageBox, ElPagination, ElTable, ElTableColumn, ElTag, ElTooltip, vLoading } from 'element-plus';
+import { ElButton, ElDialog, ElMessage, ElMessageBox, ElPagination, ElTable, ElTableColumn, ElTag, ElTooltip, vLoading } from 'element-plus';
 import dayjs from 'dayjs';
 import { PAGE_SIZE, PAGE_SIZES, PAGER_COUNT } from '../../common/pagination.js';
 import '../../common/styles/dialog.css';

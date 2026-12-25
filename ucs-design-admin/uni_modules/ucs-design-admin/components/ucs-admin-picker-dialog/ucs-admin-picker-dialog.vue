@@ -12,9 +12,10 @@
 		:close-on-press-escape="!saving"
 		@update:model-value="emit('update:modelValue', $event)"
 	>
-		<div class="picker-search" :inert="saving">
+		<div v-if="searchable" class="picker-search" :inert="saving">
 			<el-input
 				v-model="keyword"
+				:disabled="loading || saving"
 				:prefix-icon="Search"
 				:placeholder="placeholder"
 				:aria-label="placeholder"
@@ -23,9 +24,11 @@
 				@clear="reset"
 				@keydown.enter.prevent.stop="search"
 			/>
-			<el-button type="primary" :loading="loading" @click="search">查询</el-button>
+			<el-button type="primary" :disabled="loading || saving" @click="search">查询</el-button>
 		</div>
-		<slot />
+		<div v-loading="loading" class="picker-table" :aria-busy="loading" :inert="loading || saving">
+			<slot />
+		</div>
 		<template #footer>
 			<div v-if="pageSize || $slots.summary" class="picker-summary">
 				<el-pagination
@@ -53,19 +56,21 @@
 
 <script setup>
 import { ref, watch } from 'vue';
-import { ElButton, ElDialog, ElInput, ElPagination } from 'element-plus';
+import { ElButton, ElDialog, ElInput, ElPagination, vLoading } from 'element-plus';
 import { Search } from '@element-plus/icons-vue';
 import { PAGE_SIZES, PAGER_COUNT } from '../../common/pagination.js';
 import '../../common/styles/dialog.css';
 import 'element-plus/es/components/button/style/css.mjs';
 import 'element-plus/es/components/dialog/style/css.mjs';
 import 'element-plus/es/components/input/style/css.mjs';
+import 'element-plus/es/components/loading/style/css.mjs';
 import 'element-plus/es/components/pagination/style/css.mjs';
 
 const props = defineProps({
 	modelValue: Boolean,
 	title: String,
 	width: { type: String, default: '760px' },
+	searchable: { type: Boolean, default: true },
 	placeholder: String,
 	loading: Boolean,
 	saving: Boolean,
@@ -83,6 +88,7 @@ watch(
 	}
 );
 function search() {
+	if (props.loading || props.saving) return;
 	emit('search', keyword.value.trim());
 }
 function reset() {
@@ -108,6 +114,14 @@ function reset() {
 }
 .admin-picker-dialog .picker-search .el-button + .el-button {
 	margin-left: 0;
+}
+.admin-picker-dialog .picker-table {
+	flex: 1;
+	min-height: 120px;
+	position: relative;
+}
+.admin-picker-dialog .picker-table > .el-table > .el-table__inner-wrapper::before {
+	display: none;
 }
 .admin-picker-dialog .el-table__row {
 	cursor: pointer;

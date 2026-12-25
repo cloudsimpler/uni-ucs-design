@@ -1,24 +1,25 @@
 <template>
-	<ucs-admin-layout class="department-layout" title="部门管理" mode="card" :padding="false">
-		<template #header>
+	<ucs-admin-layout title="部门管理" mode="card" :padding="false">
+		<template #header-left>
 			<el-form inline class="department-search" @submit.prevent="search">
 				<el-form-item>
 					<el-input v-model="keyword" :prefix-icon="Search" placeholder="部门名称或编码" clearable @clear="search" />
 				</el-form-item>
 				<el-form-item>
-					<el-button type="primary" native-type="submit" :loading="loading">查询</el-button>
+					<el-button type="primary" native-type="submit" :disabled="loading">查询</el-button>
 				</el-form-item>
 			</el-form>
 		</template>
-		<template #button>
+		<template #header-right>
 			<el-button v-if="auth.create" type="primary" @click="edit()">新增部门</el-button>
 			<RecycleTools :allowed="!!auth.delete" kind="department" label="部门" @restored="load()">
-				<el-button :icon="Refresh" :loading="loading" aria-label="刷新部门" @click="load" />
+				<el-button :icon="Refresh" :disabled="loading" aria-label="刷新部门" @click="load" />
 			</RecycleTools>
 		</template>
 		<div class="department-content">
 			<el-table
-				class="department-table"
+				class="department-table admin-tree-table"
+				:indent="20"
 				v-loading="loading"
 				:data="filteredTree"
 				row-key="_id"
@@ -26,7 +27,7 @@
 				default-expand-all
 			>
 				<template #empty>
-					<el-empty :image-size="100" :description="error || '暂无符合条件的部门'" />
+					<ucs-admin-table-empty :loading="loading" :error="error" description="暂无符合条件的部门" />
 				</template>
 				<el-table-column prop="name" label="部门名称" min-width="220" />
 				<el-table-column prop="department_code" label="部门编码" min-width="150">
@@ -72,8 +73,8 @@
 					</template>
 				</el-table-column>
 			</el-table>
-			<div class="department-footer">共 {{ rows.length }} 个部门</div>
 		</div>
+		<template #footer-right>共 {{ rows.length }} 个部门</template>
 	</ucs-admin-layout>
 	<el-dialog
 		v-model="visible"
@@ -171,7 +172,6 @@ import { ref, reactive, computed, onMounted, onBeforeUnmount } from 'vue';
 import {
 	ElButton,
 	ElDialog,
-	ElEmpty,
 	ElForm,
 	ElFormItem,
 	ElInput,
@@ -190,7 +190,6 @@ import { Search, Refresh } from '@element-plus/icons-vue';
 import { importTenantAdmin, describeRequestError, tableLoadError } from '../../../common/session-errors.js';
 import 'element-plus/es/components/button/style/css.mjs';
 import 'element-plus/es/components/dialog/style/css.mjs';
-import 'element-plus/es/components/empty/style/css.mjs';
 import 'element-plus/es/components/form/style/css.mjs';
 import 'element-plus/es/components/form-item/style/css.mjs';
 import 'element-plus/es/components/input/style/css.mjs';
@@ -201,6 +200,7 @@ import 'element-plus/es/components/option/style/css.mjs';
 import 'element-plus/es/components/select/style/css.mjs';
 import 'element-plus/es/components/switch/style/css.mjs';
 import 'element-plus/es/components/table/style/css.mjs';
+import '../../../common/styles/tree-table.css';
 import 'element-plus/es/components/tag/style/css.mjs';
 import 'element-plus/es/components/loading/style/css.mjs';
 const api = importTenantAdmin();
@@ -369,17 +369,6 @@ onBeforeUnmount(() => {
 });
 </script>
 <style scoped>
-.department-layout {
-	height: calc(100vh - var(--top-window-height, 56px));
-	height: calc(100dvh - var(--top-window-height, 56px));
-	min-height: 0;
-	overflow: hidden;
-}
-.department-layout :deep(.layout-card) {
-	display: flex;
-	min-height: 0;
-	overflow: hidden;
-}
 .department-table {
 	width: 100%;
 }
@@ -401,19 +390,6 @@ onBeforeUnmount(() => {
 }
 .department-content :deep(.el-button + .el-button) {
 	margin-left: var(--admin-action-gap);
-}
-.department-footer {
-	flex-shrink: 0;
-	min-height: 64px;
-	box-sizing: border-box;
-	display: flex;
-	align-items: center;
-	justify-content: flex-end;
-	padding: 18px 24px;
-	border-top: 1px solid var(--el-border-color-lighter);
-	text-align: right;
-	color: var(--el-text-color-secondary);
-	font-size: 14px;
 }
 .department-form :deep(.el-form-item) {
 	align-items: center;

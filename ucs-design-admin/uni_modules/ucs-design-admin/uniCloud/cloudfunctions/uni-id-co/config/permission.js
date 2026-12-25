@@ -56,6 +56,7 @@ module.exports = {
   // 管理接口
   listUsers: { auth: true },
   getUserOptions: { auth: true },
+  getRoleOptions: { auth: true },
   addUser: {
     // auth: true // 已登录用户方可操作，配置角色或权限时此项可不写
     auth: true // 具体操作权限在管理接口内实时校验。

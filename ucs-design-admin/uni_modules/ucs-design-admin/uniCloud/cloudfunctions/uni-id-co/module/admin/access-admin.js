@@ -1,3 +1,4 @@
+const listPage = require('./list-page');
 const { accessContext, fail } = require('ucs-admin-common').adminAccess;
 const { PLATFORM_TENANT_ID } = require('ucs-admin-common').platformTenant;
 const { readByIds, readDoc } = require('ucs-admin-common').tenantScope;
@@ -36,7 +37,7 @@ function createAccessAdmin(context) {
 		const auth = await actor();
 		requireRead(auth, suffixes[kind]);
 		if (kind === 'role') return {
-			errCode: 0, data: await all(tables.role, { tenant_id: auth.tenantId }),
+			errCode: 0, ...await listPage(db, tables.role, params, ['role_name', 'role_id'], [['role_id', 'asc']]),
 			auth: { ...capabilities(auth, suffixes.role), isAdmin: auth.isAdmin,
 				isPlatform: auth.tenantId === PLATFORM_TENANT_ID, packageAdministrator: auth.packageAdministrator === true, permission: auth.permissions, menu_ids: auth.menuIds }
 		};
@@ -191,7 +192,7 @@ function createAccessAdmin(context) {
 			};
 		},
 		listPermissions: (params) => list('permission', params),
-		listRoles: () => list('role'),
+		listRoles: params => list('role', params),
 		savePermission: (params) => save('permission', params),
 		saveRole: (params) => save('role', params),
 		deletePermission: (params) => remove('permission', params),

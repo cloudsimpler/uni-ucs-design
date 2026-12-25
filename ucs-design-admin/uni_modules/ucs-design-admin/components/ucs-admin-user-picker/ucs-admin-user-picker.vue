@@ -16,14 +16,13 @@
 	>
 		<el-table
 			:data="users"
-			v-loading="loading"
 			row-key="_id"
 			height="100%"
 			:row-class-name="rowClass"
 			@row-click="selectUser"
 		>
 			<template #empty>
-				<el-empty :image-size="70" :description="error || '暂无符合条件的系统用户'" />
+				<ucs-admin-table-empty :loading="loading" :image-size="70" :error="error" description="暂无符合条件的系统用户" />
 			</template>
 			<el-table-column label="选择" width="70" align="center">
 				<template #default="{ row }">
@@ -80,21 +79,17 @@ import { PAGE_SIZE } from '../../common/pagination.js';
 import { ref, computed, watch, onBeforeUnmount } from 'vue';
 import {
 	ElCheckbox,
-	ElEmpty,
 	ElMessage,
 	ElRadio,
 	ElTable,
 	ElTableColumn,
-	ElTag,
-	vLoading
+	ElTag
 } from 'element-plus';
 import 'element-plus/es/components/checkbox/style/css.mjs';
-import 'element-plus/es/components/empty/style/css.mjs';
 import 'element-plus/es/components/message/style/css.mjs';
 import 'element-plus/es/components/radio/style/css.mjs';
 import 'element-plus/es/components/table/style/css.mjs';
 import 'element-plus/es/components/tag/style/css.mjs';
-import 'element-plus/es/components/loading/style/css.mjs';
 const props = defineProps({
 	modelValue: { type: [String, Array], default: '' },
 	visible: { type: Boolean, default: false },

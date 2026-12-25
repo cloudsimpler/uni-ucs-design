@@ -1,0 +1,38 @@
+.admin-tree-table .cell:has(> .el-table__expand-icon, > .el-table__placeholder) {
+	display: flex;
+	align-items: center;
+}
+.admin-tree-table .cell > .el-radio {
+	min-width: 0;
+}
+.admin-tree-table .cell > .el-radio .el-radio__label {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+/* 为展开按钮保留完整点击区域，不改变表格行高。 */
+.admin-tree-table .cell:has(> .el-table__expand-icon) {
+	padding-block: 6px;
+	margin-block: -6px;
+}
+.admin-tree-table.el-table [class*="el-table__row--level"] .el-table__expand-icon,
+.admin-tree-table.el-table .el-table__placeholder {
+	width: 32px;
+	flex: 0 0 32px;
+}
+.admin-tree-table.el-table [class*="el-table__row--level"] .el-table__expand-icon {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	height: 32px;
+	margin-block: -5px;
+	border-radius: var(--el-border-radius-base);
+	transition: transform var(--el-transition-duration-fast) ease-in-out,
+		color var(--el-transition-duration-fast);
+}
+.admin-tree-table .el-table__expand-icon > .el-icon {
+	font-size: 14px;
+}
+.admin-tree-table.el-table .el-table__expand-icon:is(:hover, :focus-visible) {
+	color: var(--el-color-primary);
+}

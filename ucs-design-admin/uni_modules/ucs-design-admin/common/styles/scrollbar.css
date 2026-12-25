@@ -1,7 +1,7 @@
 /* 仅处理后台原生滚动区域，保留 el-scrollbar 自身的滚动逻辑。 */
 .admin-form-dialog > .el-dialog__body,
 :where(.admin-layout, .admin-form-dialog) :where(
-	.split-aside, .split-body, .layout-pagination, .picker-summary,
+	.split-aside, .split-body, .layout-footer, .layout-footer-right, .picker-summary,
 	.profile-footer, .el-result, .dict-pagination, .app-pagination,
 	.groups, .asset-scroll, .asset-pagination, .authorization-tree, .login-log-pagination
 ) {
