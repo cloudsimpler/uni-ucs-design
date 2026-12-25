@@ -1,4 +1,4 @@
-const { fail } = require('ucs-admin-common').adminAccess
+const { fail } = require('./admin-access')
 
 module.exports = function businessCode(value, label, reject = fail) {
   if (typeof value !== 'string' || !value.trim()) reject('请输入' + label)

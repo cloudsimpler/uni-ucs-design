@@ -1,4 +1,4 @@
-const listPage = require('./list-page');
+const { listPage } = require('ucs-admin-common');
 const { accessContext, fail } = require('ucs-admin-common').adminAccess;
 const { PLATFORM_TENANT_ID } = require('ucs-admin-common').platformTenant;
 const { readByIds, readDoc } = require('ucs-admin-common').tenantScope;

@@ -1,4 +1,4 @@
-const businessCode = require('./business-code')
+const { businessCode } = require('ucs-admin-common')
 const crypto = require('crypto');
 const { accessContext, fail } = require('ucs-admin-common').adminAccess;
 const { actorName, createFields, updateFields, deleteFields } = require('ucs-admin-common').recordMetadata;

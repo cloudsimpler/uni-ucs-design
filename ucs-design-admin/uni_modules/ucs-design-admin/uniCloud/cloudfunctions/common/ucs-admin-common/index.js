@@ -4,10 +4,10 @@ const { accessContext } = require('./lib/admin-access')
 const { recordUserDelegation } = require('./lib/user-delegation')
 const { PLATFORM_TENANT_ID } = require('./lib/platform-tenant')
 const { fail, assertTenantUnexpired } = require('./lib/tenant-scope')
-const { tenantDatabase } = require('./lib/database')
+const { businessData, isDuplicate } = require('./lib/business-data')
 
 // Only uni-id-co issues and renews credentials. Business objects consume signed snapshots.
-async function createContext(object, { collections = [] } = {}) {
+async function createContext(object, { collections = [], softDelete = [] } = {}) {
   const clientInfo = object.getClientInfo()
   const token = object.getUniIdToken()
   if (!token || !clientInfo?.appId || !clientInfo.uniPlatform)
@@ -39,12 +39,15 @@ async function createContext(object, { collections = [] } = {}) {
     checkPlatform() {
       if (!isPlatform) fail('此功能由平台维护')
     },
-    db: tenantDatabase(db, scope, { tables: new Set(collections), actor })
+    ...businessData(db, scope, actor, collections, softDelete)
   }
 }
 
 module.exports = {
   createContext,
+  businessCode: require('./lib/business-code'),
+  listPage: require('./lib/list-page'),
+  isDuplicate,
   AuthConfig,
   accountTypes: require('./lib/account-types'),
   adminAccess: require('./lib/admin-access'),

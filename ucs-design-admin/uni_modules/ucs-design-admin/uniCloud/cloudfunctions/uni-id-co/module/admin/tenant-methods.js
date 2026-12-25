@@ -1,4 +1,4 @@
-const businessCode = require('./business-code')
+const { businessCode } = require('ucs-admin-common')
 const { tenantBrand, readPlatformTenant } = require('./tenant-entry')
 const { randomBytes } = require('crypto')
 const { createFields, updateFields, deleteFields } = require('ucs-admin-common').recordMetadata

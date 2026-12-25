@@ -1,0 +1,10 @@
+{
+  "pages": [
+    {
+      "path": "pages/product/product",
+      "style": {
+        "navigationBarTitleText": "商品管理"
+      }
+    }
+  ]
+}

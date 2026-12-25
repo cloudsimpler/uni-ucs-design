@@ -1,26 +1,28 @@
 # ucs-admin-common
 
-供同一服务空间的后台业务云对象使用。依赖 uni-id-common 和 uni-config-center，使用与 uni-id-co 相同的 uni-id 配置。业务对象在 package.json 的 dependencies 中加入以下依赖并上传公共模块及依赖它的云对象。
+供同一服务空间的后台业务云对象使用。依赖 uni-id-common 和 uni-config-center，使用与 uni-id-co 相同的 uni-id 配置。项目根目录 `uniCloud-alipay/cloudfunctions/<domain>-co/` 下的对象在 package.json 的 dependencies 中加入以下依赖并上传公共模块及依赖它的云对象。
 
 ```json
 {
-  "ucs-admin-common": "file:../common/ucs-admin-common"
+  "ucs-admin-common": "file:../../../uni_modules/ucs-design-admin/uniCloud/cloudfunctions/common/ucs-admin-common"
 }
 ```
+
+同一 uniCloud 模块内与 common 同级的对象沿用 `file:../common/ucs-admin-common`。完整示例见[独立业务模板](../../../../templates/business/README.md)。
 
 ## 接入示例
 
 ```js
-const { createContext } = require('ucs-admin-common')
+const { createContext, listPage } = require('ucs-admin-common')
 
 module.exports = {
   async _before() {
     this.admin = await createContext(this, { collections: ['orders'] })
   },
 
-  async getOrders() {
+  async getOrders(params = {}) {
     this.admin.checkPermission('ORDER_READ')
-    return this.admin.db.collection('orders').where({}).limit(20).get()
+    return { errCode: 0, ...await listPage(this.admin.db, 'orders', params, ['name'], [['_id', 'asc']]) }
   },
 
   async addOrder({ name } = {}) {
@@ -45,3 +47,13 @@ module.exports = {
 - collections 必须由服务端固定配置，默认空列表。只声明业务表，不要传入客户端指定的表名或系统表。仅通过上下文 db 访问的操作受租户过滤约束。
 - 业务表须有 tenant_id 和 create_id、create_name、create_date、update_id、update_name、update_date 字段。新增与更新时自动写入租户和实际操作人信息，禁止客户端指定审计字段。没有 tenant_id 的记录对业务对象不可见。
 - 使用 collection(name).where({}) 查询当前租户，或 doc(id) 按主键操作。事务通过 db.startTransaction() 创建，并由调用方提交或回滚。后台共享表、应用目录等特殊访问规则仅存在于 uni-id-co。
+
+## 业务数据工具
+
+- `businessCode(value, label)` 去除首尾空格后校验 1～32 位编码，首字符为英文字母，其余允许字母、数字、下划线和短横线，返回大写。
+- `listPage(db, table, params, fields, order, { where, projection } = {})` 使用作用域数据库。客户端仅传 keyword、page 和 pageSize，页容量为 1～100。服务器指定可搜索字段、排序、额外过滤条件和响应投影。返回 data、total、page 和 pageSize，自动回退越界页。
+- `admin.writeUnique(table, keys, ownId, write, label)` 在当前租户内按服务端构造的唯一字段组合检查。新增传 null，编辑传自身 ID。回调使用 admin.db 写入。重复时返回 BUSINESS_DUPLICATE，回收占用返回 BUSINESS_RECYCLED。为同一组合建立包含 tenant_id 的唯一索引以防并发冲突。
+- `createContext(this, { collections: ['orders'], softDelete: ['orders'] })` 为指定表启用软删除。新增自动设置 is_deleted 为 false。查询和事务按有效状态过滤，remove 返回更新结果，删除审计使用真实操作人。未启用的表仍物理删除。已有表缺失 false 标记的行不会出现在有效列表中。
+- `admin.listDeleted(table, { current, size }, { title: 'name', code: 'order_code', where })` 仅返回本租户已删除记录的展示字段和 pagination。业务接口另行返回 auth.restore。
+- `admin.restore(table, id, { where, validate } = {})` 仅恢复指定范围内仍已删除的记录，保留删除痕迹。可在异步 validate(row) 中拒绝不满足条件的恢复。涉及跨表强一致性的业务需单独设计事务。
+- 权限检查由云对象方法执行。表名、字段名、过滤条件及校验回调只能来自服务端，不能透传客户端输入。回收列表和恢复也需执行相同的业务数据范围检查。

@@ -1,0 +1,30 @@
+[
+  {
+    "menu_id": "business_products",
+    "permission_id": "PRODUCT_READ",
+    "permission_name": "查看商品",
+    "sort": 1,
+    "is_deleted": false
+  },
+  {
+    "menu_id": "business_products",
+    "permission_id": "PRODUCT_CREATE",
+    "permission_name": "新增商品",
+    "sort": 2,
+    "is_deleted": false
+  },
+  {
+    "menu_id": "business_products",
+    "permission_id": "PRODUCT_UPDATE",
+    "permission_name": "编辑商品",
+    "sort": 3,
+    "is_deleted": false
+  },
+  {
+    "menu_id": "business_products",
+    "permission_id": "PRODUCT_DELETE",
+    "permission_name": "删除商品",
+    "sort": 4,
+    "is_deleted": false
+  }
+]

@@ -1,0 +1,8 @@
+{
+  "name": "product-co",
+  "version": "1.0.0",
+  "main": "index.obj.js",
+  "dependencies": {
+    "ucs-admin-common": "file:../../../uni_modules/ucs-design-admin/uniCloud/cloudfunctions/common/ucs-admin-common"
+  }
+}

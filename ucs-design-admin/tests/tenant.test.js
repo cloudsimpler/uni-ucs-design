@@ -96,7 +96,7 @@ test('管理表唯一字段覆盖回收站、作用域、编辑及并发冲突',
 
 
 test('业务编码统一格式、大小写及数据库约束', () => {
-  const normalize = require(path.join(root, 'module/admin/business-code'))
+  const normalize = require('ucs-admin-common').businessCode
   const schemas = [
     ['department', 'department_code'], ['dict-types', 'dict_code'],
     ['product-packages', 'package_code'], ['asset-groups', 'group_code']
@@ -197,6 +197,232 @@ function memoryDatabase() {
     } }
   } }
 }
+
+test('标准业务模板：公共字段与新增、修改、软删除、恢复的审计数据一致', async () => {
+  const template = path.join(root, '../../../templates/business')
+  const { base, softDelete } = require(path.join(template, 'config/common-fields.example.json'))
+  const schema = require(path.join(template, 'database/product.schema.json'))
+  const fields = { ...base.properties, ...softDelete.properties }
+  for (const [key, definition] of Object.entries(fields)) {
+    assert.deepEqual(schema.properties[key], definition)
+    assert.equal(schema.required.includes(key), [...base.required, ...softDelete.required].includes(key))
+  }
+  assert.equal(fields.is_deleted.defaultValue, false)
+  const source = memoryDatabase()
+  const data = actor => require('ucs-admin-common/lib/business-data').businessData(
+    source, { tenantId: 'A', uid: 'effective' }, { uid: actor, name: actor + '姓名' }, ['product'], ['product'])
+  const product = data('creator').db.collection('product')
+  const { id } = await product.add({ name: '测试', product_code: 'TEST' })
+  const read = async () => (await source.collection('product').doc(id).get()).data[0]
+  const created = await read()
+  for (const key of schema.required) assert.ok(Object.hasOwn(created, key), key)
+  assert.equal(created.is_deleted, false)
+  assert.equal(created.create_date, created.update_date)
+  assert.equal(created.create_id, created.update_id)
+  assert.equal(created.create_name, created.update_name)
+  assert.equal(created.delete_date, undefined)
+  const editor = data('editor').db.collection('product').doc(id)
+  for (const key of ['create_name', 'update_date', 'delete_id', 'is_deleted']) {
+    assert.throws(() => editor.update({ [key]: 'forged' }))
+  }
+  await editor.update({ name: '修改' })
+  assert.equal((await read()).update_id, 'editor')
+  await editor.remove()
+  const deleted = await read()
+  assert.equal(deleted.is_deleted, true)
+  assert.equal(deleted.delete_date, deleted.update_date)
+  await data('restorer').restore('product', id)
+  const restored = await read()
+  assert.equal(restored.is_deleted, false)
+  assert.equal(restored.create_date, created.create_date)
+  assert.equal(restored.delete_date, deleted.delete_date)
+  for (const [action, actor] of Object.entries({ create: 'creator', update: 'restorer', delete: 'editor' })) {
+    assert.equal(restored[action + '_id'], actor)
+    assert.equal(restored[action + '_name'], actor + '姓名')
+    assert.ok(Number.isFinite(restored[action + '_date']))
+    assert.equal(fields[action + '_date'].bsonType, 'timestamp')
+  }
+})
+
+test('独立商品云对象按租户分页、编码防重、逻辑删除和恢复', async () => {
+  const product = require(path.join(root, '../../../templates/business/cloudfunctions/product-co/index.obj.js'))
+  const { businessData } = require('ucs-admin-common/lib/business-data')
+  const source = memoryDatabase()
+  function context(tenantId, permissions) {
+    const actor = { uid: 'operator', name: '实际管理员' }
+    const admin = businessData(source, { tenantId }, actor, ['product', 'other'], ['product'])
+    admin.hasPermission = id => !permissions || permissions.includes(id)
+    admin.checkPermission = id => { if (!admin.hasPermission(id)) throw new Error('无权限') }
+    return { admin }
+  }
+  const a = context('A'), b = context('B'), viewer = context('A', ['PRODUCT_READ'])
+  const input = { product_code: 'ab-1', name: '商品 [A]', tenant_id: 'B', create_id: 'forged' }
+  await assert.rejects(product.createProduct.call(viewer, input), /无权限/)
+  const { id } = await product.createProduct.call(a, input)
+  await product.createProduct.call(b, input)
+  await assert.rejects(product.createProduct.call(a, input), { errCode: 'BUSINESS_DUPLICATE' })
+  await assert.rejects(product.updateProduct.call(b, { _id: id, name: '越权' }))
+  await assert.rejects(product.deleteProduct.call(b, { _id: id }))
+  await assert.rejects(product.updateProduct.call(a, { _id: id, name: '修改', product_code: 'NEW' }))
+  await product.updateProduct.call(a, { _id: id, name: '修改 [A]' })
+  await product.createProduct.call(a, { name: '其他', product_code: 'abcd' })
+  const page = await product.listProducts.call(viewer, { keyword: '[A]', pageSize: 1, page: 5 })
+  assert.equal(page.total, 1)
+  assert.equal(page.page, 1)
+  assert.equal(page.data[0].product_code, 'AB-1')
+  assert.equal(page.auth.delete, false)
+  assert.equal(page.data[0].create_id, undefined)
+  await assert.rejects(product.listProducts.call(a, { pageSize: 101 }))
+  const items = a.admin.db.collection('product')
+  assert.throws(() => items.doc(id).update({ is_deleted: true }))
+  await product.deleteProduct.call(a, { _id: id })
+  assert.equal((await items.doc(id).get()).data.length, 0)
+  assert.equal((await product.listProducts.call(a)).total, 1)
+  await assert.rejects(product.createProduct.call(a, input), { errCode: 'BUSINESS_RECYCLED' })
+  await assert.rejects(product.listDeletedRecords.call(viewer), /无权限/)
+  await assert.rejects(product.restoreRecord.call(viewer, { _id: id }), /无权限/)
+  assert.equal((await product.listDeletedRecords.call(b)).pagination.count, 0)
+  await assert.rejects(product.restoreRecord.call(b, { _id: id }))
+  const trash = await product.listDeletedRecords.call(a)
+  assert.equal(trash.data[0].delete_name, '实际管理员')
+  assert.equal(trash.data[0].code, 'AB-1')
+  const tx = await a.admin.db.startTransaction()
+  await assert.rejects(tx.collection('product').doc(id).update({ name: '已删除' }))
+  await tx.rollback()
+  await assert.rejects(a.admin.restore('product', id, { validate() { throw new Error('父记录已停用') } }), /父记录/)
+  await product.restoreRecord.call(a, { _id: id })
+  await assert.rejects(product.restoreRecord.call(a, { _id: id }))
+  const [row] = (await items.doc(id).get()).data
+  assert.equal(row.tenant_id, 'A')
+  assert.equal(row.create_id, 'operator')
+  assert.equal(row.delete_id, 'operator')
+  assert.equal(row.is_deleted, false)
+  const filtered = await require('ucs-admin-common').listPage(a.admin.db, 'product',
+    { keyword: 'AB' }, ['product_code'], [['_id', 'asc']], { where: { _id: id } })
+  assert.deepEqual(filtered.data.map(item => item._id), [id])
+  const deletion = await a.admin.db.startTransaction()
+  await deletion.collection('product').doc(id).remove()
+  await deletion.commit()
+  assert.equal((await items.doc(id).get()).data.length, 0)
+  assert.equal((await product.listDeletedRecords.call(a)).pagination.count, 1)
+  await assert.rejects(a.admin.restore('other', id))
+  await assert.rejects(a.admin.writeUnique('product', { product_code: 'RACE' }, null, () => {
+    throw new Error('duplicate key')
+  }), { errCode: 'BUSINESS_DUPLICATE' })
+})
+
+test('标准业务模板：页面、表单、回收站与独立云对象契约一致', async () => {
+  const compiler = require('vue/compiler-sfc')
+  const { ref, reactive, computed } = require('vue')
+  const adminRoot = path.resolve(root, '../../..')
+  const template = path.join(adminRoot, 'templates/business')
+  const read = file => fs.readFileSync(path.join(adminRoot, file), 'utf8')
+  const config = key => require(path.join(template, 'config', key + '.example.json'))
+  const [route] = config('pages').pages
+  const [menu] = config('menu')
+  const permissions = config('permissions')
+  assert.equal(menu.url, '/' + route.path)
+  assert.equal(menu.name, route.style.navigationBarTitleText)
+  assert.equal(menu.feature_scope, 'product')
+  assert.ok(menu.enable && menu.client_type.includes('pc'))
+  assert.ok(permissions.every(item => item.menu_id === menu.menu_id && !item.is_deleted))
+
+  // Execute the actual Vue setup functions and cloud methods. Replace UI, transport and storage only.
+  const grants = new Set(permissions.map(item => item.permission_id))
+  const checked = new Set()
+  const expected = {
+    listProducts: 'PRODUCT_READ', createProduct: 'PRODUCT_CREATE', updateProduct: 'PRODUCT_UPDATE',
+    deleteProduct: 'PRODUCT_DELETE', listDeletedRecords: 'PRODUCT_DELETE', restoreRecord: 'PRODUCT_DELETE'
+  }
+  const admin = require('ucs-admin-common/lib/business-data').businessData(
+    memoryDatabase(), { tenantId: 'A' }, { uid: 'manager', name: '测试员' }, ['product'], ['product'])
+  admin.hasPermission = key => grants.has(key)
+  admin.checkPermission = key => {
+    assert.ok(grants.has(key), '权限示例缺少 ' + key)
+    checked.add(key)
+  }
+  const calls = []
+  function importTenantAdmin(name) {
+    const folder = path.join(template, 'cloudfunctions', name)
+    assert.equal(require(path.join(folder, 'package.json')).name, name)
+    const methods = require(path.join(folder, 'index.obj.js'))
+    return Object.fromEntries(Object.entries(methods).map(([method, fn]) => [method, async params => {
+      calls.push([method, JSON.parse(JSON.stringify(params))])
+      const checkPermission = key => {
+        assert.equal(key, expected[method], method)
+        admin.checkPermission(key)
+      }
+      const result = await fn.call({ admin: { ...admin, checkPermission } }, params)
+      assert.equal(result.errCode, 0)
+      return result
+    }]))
+  }
+  const context = {
+    ref, reactive, computed, importTenantAdmin, RecycleTools: {}, ProductEditor: {}, onMounted() {}, onBeforeUnmount() {},
+    ElMessageBox: { confirm: async () => true }, ElMessage: { success() {} },
+    tableLoadError(e) { throw e }, describeRequestError(e) { throw e }
+  }
+  for (const file of ['pagination', 'business-code']) {
+    const source = read('common/' + file + '.js').replace(/^import .*$/gm, '')
+    const names = [...source.matchAll(/export (?:function|const) (\w+)/g)].map(match => match[1])
+    Object.assign(context, vm.runInNewContext(source.replace(/^export /gm, '') + '\n({' + names + '})', context))
+  }
+  const events = []
+  function setup(filename, props = {}) {
+    const { descriptor, errors } = compiler.parse(read(filename), { filename })
+    assert.deepEqual(errors, [])
+    const script = compiler.compileScript(descriptor, { id: 'test', genDefaultAs: 'component' })
+    const view = compiler.compileTemplate({ source: descriptor.template.content, filename, id: 'test',
+      compilerOptions: { bindingMetadata: script.bindings } })
+    assert.deepEqual(view.errors, [])
+    const component = vm.runInNewContext(script.content.replace(/^import .*$/gm, '') + '\ncomponent', { ...context })
+    return component.setup(props, { expose() {}, emit: event => events.push(event) })
+  }
+  const page = setup('templates/business/' + route.path + '.vue')
+  const editor = row => setup('templates/business/pages/product/components/product-editor.vue', { api: page.api, row })
+  const create = editor(null)
+  create.formRef.value = { validate: async () => true }
+  Object.assign(create.form, { name: ' 商品A ', product_code: create.uppercaseCode('abc-01') })
+  await Promise.all([create.save(), create.save()])
+  assert.deepEqual(calls, [['createProduct', { name: '商品A', product_code: 'ABC-01' }]])
+  page.keyword.value = ' ABC-01 '
+  await page.search()
+  assert.deepEqual(calls.at(-1), ['listProducts', { keyword: 'ABC-01', page: 1, pageSize: 20 }])
+  assert.equal(page.pagination.count, 1)
+  assert.deepEqual({ ...page.auth.value }, { read: true, create: true, update: true, delete: true })
+  const [row] = page.rows.value
+  assert.ok(row._id && row.create_date)
+  assert.equal(row.name, '商品A')
+  const edit = editor(row)
+  assert.equal(edit.form.product_code, 'ABC-01')
+  edit.form.name = '商品B'
+  assert.equal(row.name, '商品A')
+  edit.formRef.value = { validate: async () => true }
+  await edit.save()
+  assert.deepEqual(calls.at(-1), ['updateProduct', { _id: row._id, name: '商品B' }])
+  await page.remove(row)
+  assert.equal(page.pagination.count, 0)
+  const bin = setup('components/ucs-admin-recycle-bin/ucs-admin-recycle-bin.vue',
+    { objectName: page.objectName, kind: 'product', title: menu.name })
+  await bin.load()
+  assert.equal(bin.page.count, 1)
+  assert.equal(bin.canRestore.value, true)
+  assert.equal(bin.rows.value[0].name, '商品B')
+  await bin.restore(bin.rows.value[0])
+  assert.equal(bin.page.count, 0)
+  await page.load()
+  assert.equal(page.rows.value[0]._id, row._id)
+  assert.deepEqual(events, ['saved', 'saved', 'restored'])
+  assert.deepEqual(checked, grants)
+  assert.deepEqual(new Set(calls.map(([method]) => method)), new Set(Object.keys(expected)))
+  grants.clear()
+  grants.add('PRODUCT_READ')
+  await page.load()
+  assert.deepEqual({ ...page.auth.value }, { read: true, create: false, update: false, delete: false })
+  const count = calls.length
+  await page.remove(page.rows.value[0])
+  assert.equal(calls.length, count)
+})
 
 test('登录链接识别有效租户，重新登录链接携带原租户号', async () => {
   const db = memoryDatabase()
@@ -1407,6 +1633,12 @@ test('签名用户代管限制租户和权限，绑定操作者与父会话并�
       getParams: () => [{ tenant_id: 'tenant-b' }]
     }
     await assert.rejects(createContext({ ...object, getUniIdToken: () => '' }), { errCode: 'uni-id-check-token-failed' })
+    const product = require(path.join(root, '../../../templates/business/cloudfunctions/product-co/index.obj.js'))
+    const instance = { ...object, getMethodName: () => 'listProducts' }
+    await product._before.call(instance)
+    assert.equal(instance.admin.tenantId, 'tenant-a')
+    assert.throws(() => instance.admin.db.collection('orders'))
+    await assert.rejects(product.listProducts.call(instance), { errCode: 'ADMIN_ACCESS_FORBIDDEN' })
     const ctx = await createContext(object, { collections: ['orders'] })
     assert.equal(ctx.tenantId, 'tenant-a')
     assert.equal(ctx.tenantNo, '00001')
@@ -1426,9 +1658,14 @@ test('签名用户代管限制租户和权限，绑定操作者与父会话并�
     await orders.doc('foreign').remove()
     assert.equal((await db.collection('orders').where({}).get()).data.length, 2)
     const entry = await enterUserManagement.call(operator, { uid: 'target' })
-    const delegated = await createContext({ ...object, getParams: () => [{}, { userDelegationToken: entry.userDelegationToken }] })
+    const delegated = await createContext({ ...object, getParams: () => [{}, { userDelegationToken: entry.userDelegationToken }] }, { collections: ['orders'] })
     assert.equal(delegated.uid, 'target')
     assert.equal(delegated.actor.uid, 'operator')
+    const { id: orderId } = await delegated.db.collection('orders').add({ name: '代管记录' })
+    const [order] = (await db.collection('orders').doc(orderId).get()).data
+    assert.equal(order.tenant_id, delegated.tenantId)
+    assert.equal(order.create_id, 'operator')
+    assert.equal(order.update_id, 'operator')
     assert.equal(delegated.isDelegated, true)
     assert.equal(delegated.hasPermission(update), false)
     assert.equal((await db.collection('uni-id-log').where({ operation: 'getOrders' }).get()).data.length, 1)

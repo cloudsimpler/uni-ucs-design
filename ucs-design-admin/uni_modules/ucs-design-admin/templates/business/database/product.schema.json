@@ -1,0 +1,85 @@
+{
+  "bsonType": "object",
+  "description": "租户商品",
+  "required": [
+    "tenant_id",
+    "create_id",
+    "create_name",
+    "create_date",
+    "update_id",
+    "update_name",
+    "update_date",
+    "is_deleted",
+    "name",
+    "product_code"
+  ],
+  "permission": {
+    "read": false,
+    "create": false,
+    "update": false,
+    "delete": false
+  },
+  "properties": {
+    "_id": {
+      "bsonType": "string",
+      "description": "文档主键，由数据库生成"
+    },
+    "tenant_id": {
+      "bsonType": "string",
+      "minLength": 1,
+      "description": "有效租户的文档 ID"
+    },
+    "create_id": {
+      "bsonType": "string",
+      "description": "创建人账号 ID"
+    },
+    "create_name": {
+      "bsonType": "string",
+      "description": "创建人姓名快照"
+    },
+    "create_date": {
+      "bsonType": "timestamp",
+      "description": "创建时间"
+    },
+    "update_id": {
+      "bsonType": "string",
+      "description": "最后更新人账号 ID"
+    },
+    "update_name": {
+      "bsonType": "string",
+      "description": "最后更新人姓名快照"
+    },
+    "update_date": {
+      "bsonType": "timestamp",
+      "description": "最后更新时间"
+    },
+    "name": {
+      "bsonType": "string",
+      "minLength": 1,
+      "maxLength": 100,
+      "description": "商品名称"
+    },
+    "product_code": {
+      "bsonType": "string",
+      "pattern": "^[A-Z][A-Z0-9_-]{0,31}$",
+      "description": "租户内唯一的商品编码"
+    },
+    "is_deleted": {
+      "bsonType": "bool",
+      "defaultValue": false,
+      "description": "是否已删除"
+    },
+    "delete_id": {
+      "bsonType": "string",
+      "description": "最近删除人账号 ID"
+    },
+    "delete_name": {
+      "bsonType": "string",
+      "description": "最近删除人姓名快照"
+    },
+    "delete_date": {
+      "bsonType": "timestamp",
+      "description": "最近删除时间"
+    }
+  }
+}

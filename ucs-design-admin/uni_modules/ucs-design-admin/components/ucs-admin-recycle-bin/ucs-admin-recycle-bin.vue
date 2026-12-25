@@ -72,10 +72,10 @@ import { PAGE_SIZE, PAGE_SIZES, PAGER_COUNT } from '../../common/pagination.js';
 import '../../common/styles/dialog.css';
 
 const assetTypes = { image: '图片', video: '视频', audio: '音频', document: '文档', file: '文件' };
-const props = defineProps({ kind: String, title: String, parent: String, customer: Boolean, request: Function, departments: Array });
+const props = defineProps({ objectName: String, kind: String, title: String, parent: String, customer: Boolean, request: Function, departments: Array });
 const emit = defineEmits(['closed', 'restored']);
 const label = computed(() => props.title || (props.customer ? '社区用户' : '系统用户'));
-const api = props.kind ? importTenantAdmin() : null;
+const api = props.kind ? importTenantAdmin(props.objectName) : null;
 async function request(method, params) {
 	if (!api) return props.request(method, params);
 	const result = await api[method]({ ...params, kind: props.kind, parent: props.parent });

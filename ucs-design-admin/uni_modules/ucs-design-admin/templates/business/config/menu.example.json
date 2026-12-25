@@ -1,0 +1,17 @@
+[
+  {
+    "menu_id": "business_products",
+    "name": "商品管理",
+    "menu_type": 1,
+    "feature_scope": "product",
+    "parent_id": "",
+    "icon": "Collection",
+    "client_type": [
+      "pc"
+    ],
+    "url": "/pages/product/product",
+    "sort": 50,
+    "enable": true,
+    "is_deleted": false
+  }
+]

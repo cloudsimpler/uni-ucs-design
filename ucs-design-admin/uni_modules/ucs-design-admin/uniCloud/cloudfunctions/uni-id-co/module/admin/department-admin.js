@@ -1,4 +1,4 @@
-const businessCode = require('./business-code')
+const { businessCode } = require('ucs-admin-common')
 const { accessContext, fail } = require('ucs-admin-common').adminAccess;
 const { hasManagementIdentity } = require('ucs-admin-common').accountTypes;
 const { createFields, updateFields, deleteFields } = require('ucs-admin-common').recordMetadata;

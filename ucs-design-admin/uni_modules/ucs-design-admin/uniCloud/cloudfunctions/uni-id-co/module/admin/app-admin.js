@@ -1,4 +1,4 @@
-const listPage = require('./list-page');
+const { listPage } = require('ucs-admin-common');
 const { accessContext, fail } = require('ucs-admin-common').adminAccess;
 const { createFields, updateFields, deleteFields } = require('ucs-admin-common').recordMetadata;
 const table = 'ucsdb-app-list';

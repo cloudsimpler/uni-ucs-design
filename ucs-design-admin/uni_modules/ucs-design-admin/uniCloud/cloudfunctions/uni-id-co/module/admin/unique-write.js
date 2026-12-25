@@ -1,4 +1,4 @@
-const { adminAccess: { fail }, tenantScope: { tenantWhere }, platformTenant: { PLATFORM_TENANT_ID } } = require('ucs-admin-common')
+const { isDuplicate, adminAccess: { fail }, tenantScope: { tenantWhere }, platformTenant: { PLATFORM_TENANT_ID } } = require('ucs-admin-common')
 
 // Keep these keys aligned with the database unique indexes. Only the lookup
 // includes deleted records. Writes still go through the authorized collection.
@@ -13,11 +13,6 @@ const rules = {
   'ucsdb-dict-items': ['value', '字典项', '存储值', 'DELETE_UCSDB_DICT', 'DICT_VALUE'],
   'ucsdb-tenants': ['tenant_no', '租户', '号', 'DELETE_UCSDB_TENANTS', 'TENANT_NO'],
   'ucsdb-product-packages': ['package_code', '产品包', '编码', 'DELETE_UCSDB_PRODUCT_PACKAGES', 'PACKAGE_CODE']
-}
-
-function isDuplicate(error) {
-  return /duplicate|E?11000|document (?:is )?already exists|唯一索引|键值重复/i
-    .test([error?.code, error?.errCode, error?.message, error?.errMsg].join(' '))
 }
 
 function guardUniqueWrites(db, source, actor) {

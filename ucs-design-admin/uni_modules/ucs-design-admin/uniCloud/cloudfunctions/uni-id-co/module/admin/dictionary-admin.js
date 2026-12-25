@@ -1,5 +1,4 @@
-const listPage = require('./list-page')
-const businessCode = require('./business-code')
+const { listPage, businessCode } = require('ucs-admin-common')
 const { accessContext, fail } = require('ucs-admin-common').adminAccess;
 const { createFields, updateFields, deleteFields } = require('ucs-admin-common').recordMetadata;
 const TYPES = 'ucsdb-dict-types', ITEMS = 'ucsdb-dict-items', SUFFIX = 'UCSDB_DICT';
