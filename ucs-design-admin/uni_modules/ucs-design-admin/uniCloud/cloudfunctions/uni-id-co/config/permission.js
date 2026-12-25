@@ -16,7 +16,6 @@ module.exports = {
   getDictionaryOptions: { auth: true },
 
   listAssets: { auth: true },
-  listAssetReferences: { auth: true },
   listAssetGroups: { auth: true },
   saveAssetGroup: { auth: true },
   deleteAssetGroup: { auth: true },

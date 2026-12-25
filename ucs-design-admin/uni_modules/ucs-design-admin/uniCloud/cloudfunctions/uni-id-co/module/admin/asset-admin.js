@@ -2,7 +2,7 @@ const businessCode = require('./business-code')
 const crypto = require('crypto');
 const { accessContext, fail } = require('ucs-admin-common').adminAccess;
 const { actorName, createFields, updateFields, deleteFields } = require('ucs-admin-common').recordMetadata;
-const ASSETS = 'ucsdb-assets', GROUPS = 'ucsdb-asset-groups', REFERENCES = 'ucsdb-asset-references';
+const ASSETS = 'ucsdb-assets', GROUPS = 'ucsdb-asset-groups';
 const formats = {
  jpg: ['image', 'image/jpeg'], jpeg: ['image', 'image/jpeg'], png: ['image', 'image/png'], webp: ['image', 'image/webp'], gif: ['image', 'image/gif'],
  mp4: ['video', 'video/mp4'], webm: ['video', 'video/webm'], mp3: ['audio', 'audio/mpeg'], wav: ['audio', 'audio/wav'],
@@ -35,12 +35,6 @@ function createAssetAdmin({ db, uid, appId }) {
  const removeOne = async (_id, auth) => {
    const row = await find(ASSETS, _id);
    if (row.state !== 'ready') fail('素材暂不可删除');
-   const checks = [
-    [REFERENCES, { asset_id: _id }], ['ucsdb-app-list', { icon_url: row.file_id }],
-    ['ucsdb-admin-menus', { app_icon: row.file_id }], ['uni-id-users', { 'avatar_file.url': row.file_id }],
-    ['uni-id-users', { avatar: row.file_id }]
-   ];
-   for (const [table, where] of checks) if (one(await db.collection(table).where(where).field({ _id: true }).limit(1).get())) fail('素材正在使用中，请先解除引用');
    await db.collection(ASSETS).doc(_id).update(deleteFields(auth)); return { errCode: 0 };
  };
  return {
@@ -68,17 +62,6 @@ function createAssetAdmin({ db, uid, appId }) {
    const creatorNames = new Map(creators.map(user => [user._id, actorName(user)]));
    for (const row of data) row.create_name ||= creatorNames.get(row.create_id) || '';
    return { errCode: 0, data, total, page, pageSize, auth: ctx.capabilities(auth, 'UCSDB_ASSETS') };
-  },
-  async references({ _id, page = 1, pageSize = 20 } = {}) {
-   await authorize('read'); await find(ASSETS, _id);
-   page = Math.max(1, Math.min(10000, Math.trunc(Number(page)) || 1));
-   pageSize = [20, 40, 60, 80, 100].includes(Number(pageSize)) ? Number(pageSize) : 20;
-   const query = () => db.collection(REFERENCES).where({ asset_id: _id });
-   const { total } = await query().count();
-   page = Math.min(page, Math.max(1, Math.ceil(total / pageSize)));
-   const { data } = await query().field({ _id: true, business_type: true, business_id: true, field: true, create_date: true })
-    .orderBy('create_date', 'desc').orderBy('_id', 'asc').skip((page - 1) * pageSize).limit(pageSize).get();
-   return { errCode: 0, data, total, page, pageSize };
   },
   async groups() { await authorize('read'); return { errCode: 0, data: await ctx.all(GROUPS) }; },
   async saveGroup({ _id, name, group_code } = {}) {

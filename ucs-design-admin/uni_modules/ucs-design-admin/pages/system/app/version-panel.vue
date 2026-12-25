@@ -5,14 +5,14 @@
 		width="1180px"
 		align-center
 		append-to-body
-		class="version-panel admin-form-dialog"
+		class="admin-form-dialog admin-table-dialog" body-class="admin-table-dialog-body"
 		modal-class="version-overlay"
 		:close-on-click-modal="false"
 		:show-close="!busy"
 		:close-on-press-escape="!busy"
 		@close="$emit('close')"
 	>
-		<div class="version-toolbar">
+		<div class="admin-table-toolbar">
 			<el-tabs v-model="activePlatform" type="card" class="version-platforms" @tab-change="changePlatform">
 				<el-tab-pane
 					v-for="platform in platforms"
@@ -22,7 +22,7 @@
 					:disabled="busy || editor"
 				/>
 			</el-tabs>
-			<div class="version-toolbar-actions">
+			<div class="admin-table-toolbar-actions">
 				<el-button v-if="auth.create" type="primary" :disabled="busy || loading" @click="edit()">
 					新增版本
 				</el-button>
@@ -35,7 +35,7 @@
 			v-loading="loading"
 			:data="rows"
 			row-key="_id"
-			class="version-table"
+			height="100%"
 		>
 			<template #empty>
 				<ucs-admin-table-empty :loading="loading" :error="error" :description="`暂无 ${platformLabel(activePlatform)} 版本，请新增版本`" />
@@ -110,18 +110,18 @@
 				</template>
 			</el-table-column>
 		</el-table>
-		<div class="version-pagination">
+		<template #footer>
 			<el-pagination :pager-count="PAGER_COUNT"
 				:current-page="page"
 				:page-size="pageSize"
-                :page-sizes="PAGE_SIZES"
-                @update:page-size="changePageSize"
+				:page-sizes="PAGE_SIZES"
+				@update:page-size="changePageSize"
 				:total="total"
 				:disabled="loading || busy"
 				@update:current-page="changePage"
 				background layout="total, sizes, prev, pager, next, jumper"
 			/>
-		</div>
+		</template>
 	</el-dialog>
 	<el-dialog
 		v-if="detail"
@@ -550,25 +550,12 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-.version-toolbar {
-	display: flex;
-	justify-content: space-between;
-	align-items: center;
-	gap: 16px;
-	margin-bottom: 16px;
-}
 .version-platforms {
 	flex: 1;
 	min-width: 0;
 }
 .version-platforms :deep(.el-tabs__header) {
 	margin: 0;
-}
-.version-toolbar-actions {
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	flex-shrink: 0;
 }
 .hint {
 	font-size: 12px;
@@ -581,14 +568,8 @@ onBeforeUnmount(() => {
 	justify-content: center;
 	gap: var(--admin-action-gap);
 }
-.version-toolbar-actions :deep(.el-button + .el-button),
 .version-actions :deep(.el-button + .el-button) {
 	margin-left: 0;
-}
-.version-pagination {
-	display: flex;
-	justify-content: flex-end;
-	padding-top: 16px;
 }
 .version-field {
 	display: flex;

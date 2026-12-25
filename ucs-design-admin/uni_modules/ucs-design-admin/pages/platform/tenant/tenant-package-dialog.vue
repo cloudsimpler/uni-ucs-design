@@ -2,12 +2,14 @@
 	<el-dialog v-model="visible" :title="'产品包 · ' + tenant.name" width="760px" align-center append-to-body
 		class="admin-form-dialog admin-table-dialog" body-class="admin-table-dialog-body" :close-on-click-modal="false" :show-close="!busy" :close-on-press-escape="!busy"
 		@closed="emit('closed')">
-		<div class="package-toolbar">
-			<el-button type="primary" :icon="Plus" :disabled="loading || busy || !!error" @click="openPicker">添加产品包</el-button>
+		<div class="admin-table-toolbar">
+			<div class="admin-table-toolbar-actions">
+				<el-button type="primary" :icon="Plus" :disabled="loading || busy || !!error" @click="openPicker">添加产品包</el-button>
+			</div>
 		</div>
 		<el-table v-loading="loading || busy" :data="assigned" row-key="_id" height="100%">
 			<template #empty>
-				<ucs-admin-table-empty :loading="loading || busy" :image-size="80" :error="error" description="暂未分配产品包" />
+				<ucs-admin-table-empty :loading="loading || busy" :error="error" description="暂未分配产品包" />
 			</template>
 			<el-table-column type="index" label="序号" width="70" align="center" />
 			<el-table-column prop="package_code" label="产品包编码" min-width="180" show-overflow-tooltip />
@@ -161,7 +163,3 @@ async function removePackage(row) {
 	}), '产品包已移除');
 }
 </script>
-
-<style scoped>
-.package-toolbar { display: flex; justify-content: flex-end; padding: 12px var(--admin-dialog-inset); }
-</style>

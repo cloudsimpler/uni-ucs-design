@@ -165,13 +165,12 @@
 		:detail-method="detailMethod"
 		:options="{ ...options, apps: appOptions }"
 	/>
-	<el-dialog v-model="logsVisible" :title="'登录日志 · ' + logsName" width="840px" class="admin-form-dialog"
+	<el-dialog v-model="logsVisible" :title="'登录日志 · ' + logsName" width="840px" class="admin-form-dialog admin-table-dialog" body-class="admin-table-dialog-body"
 		align-center append-to-body destroy-on-close :close-on-click-modal="false">
-		<ucs-admin-login-log-table :loading="logsLoading" :logs="loginLogs" :error="logsError" />
-		<div v-if="!logsError" class="login-log-pagination">
+		<ucs-admin-login-log-table fill :loading="logsLoading" :logs="loginLogs" :error="logsError" />
+		<template v-if="!logsError" #footer>
 			<el-pagination
 				background
-				size="small"
 				layout="total, prev, pager, next"
 				:pager-count="PAGER_COUNT"
 				:current-page="logsPage.current"
@@ -180,7 +179,7 @@
 				:disabled="logsLoading"
 				@update:current-page="changeLogsPage"
 			/>
-		</div>
+		</template>
 	</el-dialog>
 
 	<el-dialog
@@ -1040,12 +1039,6 @@ const resetPassword = async () => {
 </script>
 
 <style scoped>
-.login-log-pagination {
-	display: flex;
-	justify-content: flex-end;
-	margin-top: 12px;
-	overflow-x: auto;
-}
 .user-content {
 	display: flex;
 	flex-direction: column;

@@ -1,7 +1,7 @@
 <template>
-	<div class="permission-panel">
-		<div class="permission-toolbar">
-			<el-input v-model="keyword" placeholder="权限名称或标识" aria-label="搜索权限" clearable class="keyword" />
+	<div class="admin-table-toolbar">
+		<el-input v-model="keyword" placeholder="权限名称或标识" aria-label="搜索权限" clearable class="keyword" />
+		<div class="admin-table-toolbar-actions">
 			<el-button v-if="auth.create && isPage" type="primary" :disabled="loading || saving" @click="edit()">
 				新增权限
 			</el-button>
@@ -20,53 +20,54 @@
 				<el-button :icon="Refresh" :disabled="loading || saving" aria-label="刷新权限" @click="load" />
 			</RecycleTools>
 		</div>
-		<el-table
-			v-loading="loading"
-			:data="filtered"
-			row-key="_id"
-			:max-height="540"
-		>
-			<template #empty>
-				<ucs-admin-table-empty :loading="loading" :error="error" description="暂无权限，请新增或初始化菜单权限" />
-			</template>
-			<el-table-column prop="permission_name" label="权限名称" min-width="150" align="center" />
-			<el-table-column prop="permission_id" label="权限标识" min-width="260" align="center" show-overflow-tooltip />
-			<el-table-column label="所属菜单" min-width="140" align="center">
-				<template #default="{ row }">{{ menuName(row.menu_id) }}</template>
-			</el-table-column>
-			<el-table-column label="排序" width="70" align="center">
-				<template #default="{ row }">{{ row.sort || 0 }}</template>
-			</el-table-column>
-			<el-table-column prop="comment" label="描述" min-width="160" align="center" show-overflow-tooltip />
-			<el-table-column label="操作" width="150" align="center" fixed="right">
-				<template #default="{ row }">
-					<div class="actions">
-						<el-button
-							v-if="auth.update"
-							type="primary"
-							plain
-							size="small"
-							:disabled="saving || loading"
-							@click="edit(row)"
-						>
-							编辑
-						</el-button>
-						<el-button
-							v-if="auth.delete"
-							type="danger"
-							plain
-							size="small"
-							:disabled="saving || loading"
-							@click="remove(row)"
-						>
-							删除
-						</el-button>
-						<span v-if="!auth.update && !auth.delete">只读</span>
-					</div>
-				</template>
-			</el-table-column>
-		</el-table>
 	</div>
+	<el-table
+		v-loading="loading"
+		:data="filtered"
+		row-key="_id"
+		height="100%"
+		class="permission-table"
+	>
+		<template #empty>
+			<ucs-admin-table-empty :loading="loading" :error="error" description="暂无权限，请新增或初始化菜单权限" />
+		</template>
+		<el-table-column prop="permission_name" label="权限名称" min-width="150" align="center" />
+		<el-table-column prop="permission_id" label="权限标识" min-width="260" align="center" show-overflow-tooltip />
+		<el-table-column label="所属菜单" min-width="140" align="center">
+			<template #default="{ row }">{{ menuName(row.menu_id) }}</template>
+		</el-table-column>
+		<el-table-column label="排序" width="70" align="center">
+			<template #default="{ row }">{{ row.sort || 0 }}</template>
+		</el-table-column>
+		<el-table-column prop="comment" label="描述" min-width="160" align="center" show-overflow-tooltip />
+		<el-table-column label="操作" width="150" align="center" fixed="right">
+			<template #default="{ row }">
+				<div class="actions">
+					<el-button
+						v-if="auth.update"
+						type="primary"
+						plain
+						size="small"
+						:disabled="saving || loading"
+						@click="edit(row)"
+					>
+						编辑
+					</el-button>
+					<el-button
+						v-if="auth.delete"
+						type="danger"
+						plain
+						size="small"
+						:disabled="saving || loading"
+						@click="remove(row)"
+					>
+						删除
+					</el-button>
+					<span v-if="!auth.update && !auth.delete">只读</span>
+				</div>
+			</template>
+		</el-table-column>
+	</el-table>
 	<el-dialog
 		v-model="visible"
 		:title="form._id ? '编辑权限' : '新增权限'"
@@ -283,20 +284,12 @@ onBeforeUnmount(() => {
 });
 </script>
 <style scoped>
-.permission-panel :deep(table) {
+.permission-table :deep(table) {
 	user-select: text;
 }
-.permission-toolbar {
-	display: flex;
-	align-items: center;
-	flex-wrap: wrap;
-	gap: 8px;
-	margin-bottom: 16px;
-}
-.permission-toolbar .keyword {
+.keyword {
 	width: 220px;
 }
-.permission-toolbar :deep(.el-button + .el-button),
 .actions :deep(.el-button + .el-button) {
 	margin-left: 0;
 }

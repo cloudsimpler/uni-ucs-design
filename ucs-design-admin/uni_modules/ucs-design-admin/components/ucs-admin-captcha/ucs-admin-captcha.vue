@@ -4,7 +4,7 @@
 			图形验证码
 		</template>
 		<div class="Gtrsa">
-			<div v-loading="isCaptcha" element-loading-text="验证码加载中">
+			<div v-loading="isCaptcha" :aria-busy="isCaptcha">
 				<image class="Raghj" @click="refresh" :src="captchaBase64" />
 			</div>
 			<el-input-otp ref="otpRef" class="Asdst" size="large" :length="4" v-model="verificationCode"

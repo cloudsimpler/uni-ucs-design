@@ -5,7 +5,7 @@ const { tenantDatabase } = require('ucs-admin-common').database
 const tenantTables = new Set([
   'uni-id-users', 'uni-id-roles', 'uni-id-log',
   'ucsdb-department',
-  'ucsdb-assets', 'ucsdb-asset-groups', 'ucsdb-asset-references', 'ucsdb-app-list'
+  'ucsdb-assets', 'ucsdb-asset-groups', 'ucsdb-app-list'
 ])
 const sharedTables = new Set(['ucsdb-admin-menus', 'uni-id-permissions', 'ucsdb-dict-types', 'ucsdb-dict-items'])
 

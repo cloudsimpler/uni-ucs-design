@@ -1110,6 +1110,35 @@ test('签名权限按租户隔离，新的签发读取最新的产品包', async
     ...type, dict_code: 'tenant_status'
   }), { errCode: 'ADMIN_ACCESS_FORBIDDEN' })
 
+  // Dictionary icons use direct storage without registering assets.
+  const saveIcon = (icon, remark = '') => dictionaryMethods.saveDictionaryItem.call(platformDictionary, { ...savedItem, icon, remark })
+  const cloudIcon = 'cloud://space/dict-icons/123-abc.png'
+  const nextIcon = 'https://example.org/dict-icons/124-def.webp'
+  const assetsBefore = await db.collection('ucsdb-assets').where({}).count()
+  await assert.rejects(saveIcon('cloud://space/private.png'))
+  await assert.rejects(saveIcon('cloud://space/movie.mp4'))
+  await assert.rejects(saveIcon('https://example.org/arbitrary.png'))
+  await assert.rejects(saveIcon('', '字'.repeat(201)))
+  await saveIcon(cloudIcon, ' 内部备注 ')
+  assert.equal((await db.collection('ucsdb-dict-items').doc(savedItem._id).get()).data[0].remark, '内部备注')
+  const originalCloud = global.uniCloud
+  let received
+  try {
+    global.uniCloud = { ...originalCloud, async getTempFileURL({ fileList }) {
+      received = fileList
+      return { fileList: [{ fileID: cloudIcon, tempFileURL: 'https://example.org/signed' }] }
+    } }
+    const result = await dictionaryMethods.getDictionaryOptions.call(tenantDictionary, { codes: ['status'] })
+    assert.deepEqual(received, [cloudIcon])
+    assert.equal(result.data.status[0].icon, 'https://example.org/signed')
+    assert.equal(Object.hasOwn(result.data.status[0], 'remark'), false)
+  } finally { global.uniCloud = originalCloud }
+  await saveIcon(nextIcon)
+  assert.equal((await dictionaryMethods.getDictionaryOptions.call(tenantDictionary, { codes: ['status'] })).data.status[0].icon, nextIcon)
+  await saveIcon('')
+  assert.equal((await db.collection('ucsdb-dict-items').doc(savedItem._id).get()).data[0].icon, '')
+  assert.deepEqual(await db.collection('ucsdb-assets').where({}).count(), assetsBefore)
+
   const rootMenus = createMenuAdmin({ db: platformDictionary.adminDb, uid: 'root', appId: 'test' })
   const menuTable = db.collection('ucsdb-admin-menus')
   const { data: menuEditorRows } = await rootMenus.list({ includePermissions: false })
@@ -1656,6 +1685,10 @@ test('业务回收站限制权限、租户和父记录，素材恢复保留文�
   await createAssetAdmin({ db: foreign.adminDb }).saveGroup({ name: '照片', group_code: 'PHOTO' })
   const files = db.collection('ucsdb-assets')
   await files.add({ _id: 'file', name: '封面', state: 'ready', group_id: 'group', tenant_id: 'one', file_id: 'https://example.org/file' })
+  await assert.rejects(admin.deleteGroup({ _id: 'group' }), { errMsg: /分组内还有素材/ })
+  await files.add({ _id: 'other-file', state: 'ready', tenant_id: 'two' })
+  await files.add({ _id: 'pending-file', state: 'uploading', tenant_id: 'one' })
+  await assert.rejects(admin.remove({ _id: 'other-file' }))
   await admin.remove({ _id: 'file' })
   assert.equal((await owner.adminDb.collection('ucsdb-assets').doc('file').get()).data.length, 0)
   const params = { kind: 'asset', _id: 'file' }
@@ -1680,6 +1713,13 @@ test('业务回收站限制权限、租户和父记录，素材恢复保留文�
   await recycle.restoreRecord.call(owner, params)
   await assert.rejects(recycle.restoreRecord.call(owner, params))
   const row = (await files.doc('file').get()).data[0]
+  await files.add({ _id: 'batch-file', state: 'ready', tenant_id: 'one' })
+  const batch = await admin.removeBatch({ ids: ['batch-file', 'other-file', 'pending-file', 'batch-file'] })
+  assert.deepEqual(batch.deleted, ['batch-file'])
+  assert.deepEqual(batch.failed.map(item => item.id).sort(), ['other-file', 'pending-file'])
+  for (const id of ['other-file', 'pending-file', 'batch-file']) {
+    assert.equal((await files.doc(id).get()).data[0].is_deleted, id === 'batch-file')
+  }
   assert.equal(row.file_id, 'https://example.org/file')
   assert.equal(row.is_deleted, false)
   assert.equal(row.delete_date, list.data[0].delete_date)

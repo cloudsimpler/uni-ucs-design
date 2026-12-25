@@ -125,7 +125,6 @@
 					</text>
 					<el-tree
 						v-loading="treeLoading"
-						element-loading-text="加载中…"
 						:aria-busy="treeLoading"
 						:key="treeVersion"
 						ref="treeRef"
@@ -135,12 +134,12 @@
 						show-checkbox
 						check-strictly
 						:expand-on-click-node="false"
-						:empty-text="treeLoading ? '' : '暂无菜单，请先在菜单管理中添加'"
 						class="authorization-tree"
 						@check="onAuthorizationCheck"
 					>
-						<template v-if="treeError" #empty>
-							<el-button link type="primary" @click="loadAuthorization">菜单权限加载失败，点击重试</el-button>
+						<template #empty>
+							<el-button v-if="!treeLoading && treeError" link type="primary" @click="loadAuthorization">菜单权限加载失败，点击重试</el-button>
+							<span v-else-if="!treeLoading">暂无菜单，请先在菜单管理中添加</span>
 						</template>
 						<template #default="{ data }">
 							<span class="tree-node">

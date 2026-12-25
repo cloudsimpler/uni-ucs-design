@@ -1,6 +1,6 @@
 const { createAssetAdmin } = require('./asset-admin');
 module.exports = Object.fromEntries(Object.entries({
- listAssetReferences: 'references', listAssets: 'list', listAssetGroups: 'groups', saveAssetGroup: 'saveGroup', deleteAssetGroup: 'deleteGroup',
+ listAssets: 'list', listAssetGroups: 'groups', saveAssetGroup: 'saveGroup', deleteAssetGroup: 'deleteGroup',
  prepareAssetUpload: 'prepare', completeAssetUpload: 'complete', cancelAssetUpload: 'cancel', updateAsset: 'save', deleteAsset: 'remove', deleteAssets: 'removeBatch'
 }).map(([name, action]) => [name, function(params) {
  return createAssetAdmin({ db: this.adminDb, uid: this.authInfo.uid,

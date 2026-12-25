@@ -38,9 +38,7 @@
 				</el-table-column>
 				<el-table-column label="主题色" width="84" align="center">
 					<template #default="{ row }">
-						<span class="theme-selection">
-							<span class="theme-swatch" :style="{ backgroundColor: rowColor(row) }" />
-						</span>
+						<span class="theme-swatch" :style="{ backgroundColor: rowColor(row) }" />
 					</template>
 				</el-table-column>
 				<el-table-column label="到期日期" min-width="140" align="center">
@@ -118,25 +116,9 @@
 					@uploading-change="imageUploading = $event" @error="showOperationError" />
 			</el-form-item>
 			<el-form-item label="主题色">
-				<el-popover v-if="editor" placement="bottom-start" trigger="click" width="max-content"
-					:popper-style="{ padding: 0 }" :disabled="busy || imageUploading">
-					<template #reference>
-					<el-button aria-label="选择租户主题色">
-							<span class="theme-selection">
-								<span class="theme-swatch" :style="{ backgroundColor: themePickerColor }" aria-hidden="true" />
-								<span>{{ themeLabel }}</span>
-							</span>
-						</el-button>
-					</template>
-					<el-color-picker-panel v-model="themePickerColor" color-format="hex" :predefine="predefinedThemeColors"
-						:border="false" :disabled="busy || imageUploading">
-						<template #footer>
-							<el-button link :disabled="!form.theme_color || busy || imageUploading" @click="form.theme_color = ''">
-								{{ editingPlatform ? '恢复内置默认' : '恢复平台默认' }}
-							</el-button>
-						</template>
-					</el-color-picker-panel>
-				</el-popover>
+				<ucs-admin-color-picker v-if="editor" v-model="form.theme_color" label="选择租户主题色"
+					:fallback="editingPlatform ? defaultTenantThemeColor : platformThemeColor || defaultTenantThemeColor"
+					:empty-label="editingPlatform ? '系统默认' : '跟随平台'" />
 			</el-form-item>
 			<template v-if="!editingPlatform">
 				<h3 class="tenant-section">企业资质</h3>
@@ -166,10 +148,8 @@ import RecycleTools from '../../../components/ucs-admin-recycle-bin/RecycleTools
 import TenantPackageDialog from './tenant-package-dialog.vue';
 import { PAGE_SIZE } from '../../../common/pagination.js';
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue';
-import { ElButton, ElColorPickerPanel, ElDatePicker, ElDialog, ElDropdown, ElDropdownItem, ElDropdownMenu, ElIcon, ElForm, ElFormItem, ElInput, ElMessage, ElMessageBox, ElPopover, ElTable, ElTableColumn, ElTag, vLoading } from 'element-plus';
-import 'element-plus/es/components/color-picker-panel/style/css.mjs';
+import { ElButton, ElDatePicker, ElDialog, ElDropdown, ElDropdownItem, ElDropdownMenu, ElIcon, ElForm, ElFormItem, ElInput, ElMessage, ElMessageBox, ElTable, ElTableColumn, ElTag, vLoading } from 'element-plus';
 import 'element-plus/es/components/date-picker/style/css.mjs';
-import 'element-plus/es/components/popover/style/css.mjs';
 import manifest from '@/manifest.json';
 import { defaultLogo } from '../../../common/tenant-brand.js';
 import { resolveFileUrls } from '../../../common/storage.js';
@@ -181,7 +161,7 @@ import UcsAdminImageUpload from '../../../components/ucs-admin-image-upload/ucs-
 import '../platform-management.css';
 import { defaultMenuRoute } from '../../../common/navigation.js';
 import { exitDelegation, setDelegation } from '../../../common/tenant-session.js';
-import { defaultTenantThemeColor, normalizeTenantThemeColor, tenantThemeOptions } from '../../../common/tenant-theme.js';
+import { defaultTenantThemeColor, normalizeTenantThemeColor } from '../../../common/tenant-theme.js';
 import store from '../../../common/store.js';
 import { tenantLoginUrl } from '../../../common/login-tenant.js';
 
@@ -231,15 +211,6 @@ function refreshLogos() {
 		if (list === rows.value) logoUrls.value = urls;
 	});
 }
-const predefinedThemeColors = tenantThemeOptions.map(option => option.value);
-const themePickerColor = computed({
-	get: () => form.theme_color || (!editingPlatform.value && platformThemeColor.value) || defaultTenantThemeColor,
-	set: value => { form.theme_color = normalizeTenantThemeColor(value); }
-});
-const themeLabel = computed(() =>
-	tenantThemeOptions.find(option => option.value === form.theme_color)?.label || form.theme_color ||
-	(editingPlatform.value ? '内置默认' : '平台默认')
-);
 const imageUploading = ref(false);
 const now = ref(Date.now());
 let clock;
@@ -387,13 +358,9 @@ onUnmounted(() => clearInterval(clock));
 .tenant-section::after { content: ''; flex: 1; border-top: 1px solid var(--el-border-color-lighter); }
 .tenant-logo { display: block; width: 28px; height: 28px; object-fit: contain; margin: auto; }
 .platform-tag + .el-button, .el-button + .tenant-more, .el-tag + .tenant-more { margin-left: var(--admin-action-gap); }
-.tenant-more, .theme-selection { vertical-align: middle; }
-.theme-selection {
-	display: inline-flex;
-	align-items: center;
-	gap: 8px;
-}
+.tenant-more, .theme-swatch { vertical-align: middle; }
 .theme-swatch {
+	display: inline-block;
 	width: 16px;
 	height: 16px;
 	border: 1px solid var(--el-border-color);

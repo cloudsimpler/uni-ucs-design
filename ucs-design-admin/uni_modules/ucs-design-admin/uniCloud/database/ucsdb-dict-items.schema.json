@@ -31,6 +31,16 @@
       "description": "字典项存储值，同一字典内唯一",
       "bsonType": "string"
     },
+    "icon": {
+      "description": "字典项图标的永久文件标识",
+      "bsonType": "string",
+      "maxLength": 2048
+    },
+    "remark": {
+      "description": "字典项管理备注",
+      "bsonType": "string",
+      "maxLength": 200
+    },
     "color": {
       "description": "字典项标签颜色，使用十六进制色值",
       "bsonType": "string"

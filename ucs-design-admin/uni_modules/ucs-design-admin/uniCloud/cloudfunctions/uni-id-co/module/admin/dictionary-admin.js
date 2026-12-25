@@ -4,9 +4,34 @@ const { accessContext, fail } = require('ucs-admin-common').adminAccess;
 const { createFields, updateFields, deleteFields } = require('ucs-admin-common').recordMetadata;
 const TYPES = 'ucsdb-dict-types', ITEMS = 'ucsdb-dict-items', SUFFIX = 'UCSDB_DICT';
 const one = result => Array.isArray(result.data) ? result.data[0] : result.data;
+const { PLATFORM_TENANT_ID } = require('ucs-admin-common').platformTenant;
+
+// Only resolve icons attached to the requested dictionaries. Never accept file IDs from consumers.
+async function iconUrls(items) {
+ const files = [...new Set(items.map(item => item.icon).filter(Boolean))];
+ const urls = new Map(files.filter(file => /^https?:\/\//i.test(file)).map(file => [file, file]));
+ const cloud = files.filter(file => file.startsWith('cloud://'));
+ for (let i = 0; i < cloud.length; i += 50) {
+  const fileList = cloud.slice(i, i + 50);
+  try {
+   const result = await uniCloud.getTempFileURL({ fileList });
+   for (const entry of result.fileList || []) {
+    if (fileList.includes(entry.fileID) && /^https?:\/\//i.test(entry.tempFileURL)) urls.set(entry.fileID, entry.tempFileURL);
+   }
+  } catch { /* A missing image must not prevent the dictionary from loading. */ }
+ }
+ return urls;
+}
+
 function createDictionaryAdmin({db, uid, appId}) {
  const ctx = accessContext({db,uid,appId});
- const authorize = async action => { const auth=await ctx.actor(); action==='read' ? ctx.requireRead(auth,SUFFIX) : ctx.requirePermission(auth,`${action.toUpperCase()}_${SUFFIX}`); return auth; };
+ const authorize = async action => {
+  const auth = await ctx.actor();
+  if (auth.tenantId !== PLATFORM_TENANT_ID) fail('系统字典由平台维护', 'ADMIN_ACCESS_FORBIDDEN');
+  if (action === 'read') ctx.requireRead(auth, SUFFIX);
+  else ctx.requirePermission(auth, action.toUpperCase() + '_' + SUFFIX);
+  return auth;
+ };
  const str = (value,max=100) => { if(typeof value!=='string'||!value.trim()||value.length>max) fail('请填写有效的名称或标识'); return value.trim(); };
  const find = async (table,id) => { const row=one(await db.collection(table).doc(str(id)).get()); if(!row) fail('记录不存在，请刷新'); return row; };
  const fields = params => {
@@ -43,9 +68,14 @@ function createDictionaryAdmin({db, uid, appId}) {
    const old=params._id ? await find(ITEMS,params._id) : null;
    if(old && old.dict_id!==type._id) fail('所属字典不可修改');
    if(!old && !type.enabled) fail('请先启用字典类型');
-   if(old) await db.writeUnique(ITEMS, {dict_id:type._id,value:data.value}, old._id,
-    () => db.collection(ITEMS).doc(old._id).update({...data,...updateFields(auth)}));
-   else await db.collection(ITEMS).add({...data,dict_id:type._id,...createFields(auth)});
+   const { icon = old?.icon || '', remark = old?.remark || '' } = params;
+   if (typeof icon !== 'string' || icon.length > 2048 ||
+       (icon && icon !== old?.icon && !/^(?:cloud|https):\/\/[^\s<>?#]+\/dict-icons\/[\w-]+\.(?:jpg|jpeg|png|webp)$/i.test(icon))) fail('图标格式不正确');
+   if (typeof remark !== 'string' || remark.length > 200) fail('备注最多200字');
+   Object.assign(data, { dict_id: type._id, icon: icon.trim(), remark: remark.trim() });
+   if (old) await db.writeUnique(ITEMS, data, old._id,
+    () => db.collection(ITEMS).doc(old._id).update({ ...data, ...updateFields(auth) }));
+   else await db.collection(ITEMS).add({ ...data, ...createFields(auth) });
    return {errCode:0};
   },
   async removeType({_id}={}) {
@@ -67,8 +97,9 @@ function createDictionaryAdmin({db, uid, appId}) {
    const keys=codes.map(code=>businessCode(code,'字典编码'));
    const types=await ctx.all(TYPES,{dict_code:db.command.in([...new Set(keys)])});
    const items=types.length?await ctx.all(ITEMS,{dict_id:db.command.in(types.map(x=>x._id))}):[];
+   const urls = await iconUrls(items);
    const byCode=new Map();
-   for(const type of types) byCode.set(type.dict_code, items.filter(x=>x.dict_id===type._id).sort((a,b)=>a.sort-b.sort).map(x=>({label:x.label,value:x.value,color:x.color||'',enabled:type.enabled&&x.enabled})));
+   for(const type of types) byCode.set(type.dict_code, items.filter(x=>x.dict_id===type._id).sort((a,b)=>a.sort-b.sort).map(x=>({label:x.label,value:x.value,icon:urls.get(x.icon)||'',color:x.color||'',enabled:type.enabled&&x.enabled})));
    const data=Object.fromEntries(codes.map((code,i)=>[code,byCode.get(keys[i])||[]]));
    return {errCode:0,data};
   }

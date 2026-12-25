@@ -34,7 +34,7 @@
      </div>
     </div>
     <div class="group-section-heading"><span>自定义分组</span><span v-if="!groupsLoading && !groupsError" class="group-count">{{ groups.length }}</span></div>
-    <div class="group-list">
+    <div v-loading="groupsLoading" :aria-busy="groupsLoading" class="group-list custom-group-list">
      <div v-for="item in groups" :key="item._id" class="group-row has-actions" :class="{active: groupId === item._id, 'has-two-actions': auth.create}">
       <el-button text class="group-item" :aria-pressed="groupId === item._id" :title="item.name" @click="selectGroup(item._id)"><el-icon><Folder /></el-icon><span class="group-name">{{ item.name }}</span></el-button>
       <div class="group-actions">
@@ -44,9 +44,8 @@
       </el-dropdown>
       </div>
      </div>
-     <div v-if="groupsLoading && !groups.length" class="group-empty" role="status">正在加载分组…</div>
-     <div v-else-if="groupsError" v-show="!loading && !error" class="group-empty" role="alert">{{ groupsError }}</div>
-     <div v-else-if="!groups.length" class="group-empty">暂无自定义分组</div>
+     <div v-if="!groupsLoading && groupsError" v-show="!loading && !error" class="group-empty" role="alert">{{ groupsError }}</div>
+     <div v-else-if="!groupsLoading && !groups.length" class="group-empty">暂无自定义分组</div>
     </div>
    </aside>
    <main class="asset-main">
@@ -56,7 +55,7 @@
      <span>已选择 {{ selectedIds.length }} 项</span>
      <el-button v-if="selectedIds.length" text :disabled="busy || loading" @click="selectedIds = []">取消选择</el-button>
     </div>
-    <div v-loading="loading" element-loading-text="正在加载素材…" class="asset-scroll">
+    <div v-loading="loading" :aria-busy="loading" class="asset-scroll">
      <ucs-admin-table-empty :loading="loading" v-if="!rows.length" class="asset-empty" :error="error" description="暂无符合条件的素材" />
      <div v-else class="asset-grid">
       <article v-for="row in rows" :key="row._id" class="asset-card" :class="{'is-selected': selectedIds.includes(row._id)}">
@@ -68,7 +67,7 @@
         <span class="file-kind">{{ types[row.type] }}</span>
        </button>
        <div class="asset-info"><strong :title="row.name">{{ row.name }}</strong><span>{{ sizeLabel(row.size) }} · {{ dateLabel(row.create_date) }}<template v-if="row.create_name"> · {{ row.create_name }}</template></span></div>
-       <div class="asset-actions"><el-button size="small" text type="primary" @click="preview(row)">详情</el-button><el-button size="small" text type="primary" @click="showReferences(row)">使用记录</el-button><el-button v-if="auth.update" size="small" text type="warning" :disabled="busy" @click="edit(row)">编辑</el-button><el-button v-if="auth.delete" size="small" text type="danger" :disabled="busy" @click="remove(row)">删除</el-button></div>
+       <div class="asset-actions"><el-button size="small" text type="primary" @click="preview(row)">详情</el-button><el-button v-if="auth.update" size="small" text type="warning" :disabled="busy" @click="edit(row)">编辑</el-button><el-button v-if="auth.delete" size="small" text type="danger" :disabled="busy" @click="remove(row)">删除</el-button></div>
       </article>
      </div>
     </div>
@@ -127,25 +126,6 @@
   </template>
   <template #footer><el-button :loading="copyingAddress" :disabled="!selected" @click="copyAddress(selected)">复制临时地址</el-button><el-button type="primary" :loading="downloading" @click="downloadFile(selected)">下载文件</el-button></template>
  </el-dialog>
- <el-dialog v-model="referencesVisible" title="使用记录" width="760px" align-center class="asset-dialog admin-form-dialog" @closed="referenceAsset = null">
-   <section class="asset-references">
-    <p class="reference-name">{{ referenceAsset?.name }}</p>
-    <p class="reference-note">仅显示已登记的引用；暂无记录不代表素材未被使用。</p>
-    <div v-loading="referencesLoading" element-loading-text="正在查询使用记录…" class="reference-table">
-     <el-table :data="references">
-      <template #empty>
-       <ucs-admin-table-empty :loading="referencesLoading" :image-size="80" :error="referencesError" description="暂无已登记的使用记录" />
-      </template>
-      <el-table-column prop="business_type" label="业务类型" width="120" />
-      <el-table-column prop="business_id" label="业务记录 ID" min-width="170" show-overflow-tooltip />
-      <el-table-column prop="field" label="使用字段" min-width="120" show-overflow-tooltip />
-      <el-table-column label="登记时间" min-width="170"><template #default="{ row }">{{ row.create_date ? dateLabel(row.create_date, true) : '—' }}</template></el-table-column>
-     </el-table>
-    </div>
-    <el-pagination :pager-count="PAGER_COUNT" v-if="referencesTotal > 0" v-model:current-page="referencesPage" :page-size="referencesPageSize" :page-sizes="PAGE_SIZES" :total="referencesTotal" layout="total, sizes, prev, pager, next" @update:page-size="changeReferencesPageSize" :disabled="referencesLoading" @current-change="loadReferences" />
-   </section>
-  <template #footer><el-button @click="referencesVisible = false">关闭</el-button></template>
- </el-dialog>
 </template>
 
 <script setup>
@@ -154,10 +134,10 @@ import { codePlaceholder, codePattern, codeHint, uppercaseCode } from '../../../
 import { showOperationError } from '../../../common/operation-error.js';
 import RecycleBin from '../../../components/ucs-admin-recycle-bin/ucs-admin-recycle-bin.vue';
 import RecycleTools from '../../../components/ucs-admin-recycle-bin/RecycleTools.vue';
-import { PAGE_SIZE, PAGE_SIZES, PAGER_COUNT } from '../../../common/pagination.js';
+import { PAGE_SIZE } from '../../../common/pagination.js';
 import '../../../common/styles/dialog.css';
 import { computed, onMounted, onBeforeUnmount, reactive, ref } from 'vue';
-import { ElAlert, ElButton, ElCheckbox, ElDescriptions, ElDescriptionsItem, ElDialog, ElDropdown, ElDropdownItem, ElDropdownMenu, ElForm, ElFormItem, ElIcon, ElInput, ElMessage, ElMessageBox, ElOption, ElPagination, ElProgress, ElSelect, ElTable, ElTableColumn, ElUpload, vLoading } from 'element-plus';
+import { ElAlert, ElButton, ElCheckbox, ElDescriptions, ElDescriptionsItem, ElDialog, ElDropdown, ElDropdownItem, ElDropdownMenu, ElForm, ElFormItem, ElIcon, ElInput, ElMessage, ElMessageBox, ElOption, ElProgress, ElSelect, ElUpload, vLoading } from 'element-plus';
 import 'element-plus/es/components/checkbox/style/css.mjs';
 import { ArrowDown, ArrowRight, Delete, Document, Folder, Grid, Headset, MoreFilled, Picture, Plus, Refresh, Search, Upload, UploadFilled, VideoPlay } from '@element-plus/icons-vue';
 import { resolveFileUrls } from '../../../common/storage.js';
@@ -169,13 +149,11 @@ import 'element-plus/es/components/dialog/style/css.mjs';
 import 'element-plus/es/components/dropdown/style/css.mjs';
 import 'element-plus/es/components/form/style/css.mjs';
 import 'element-plus/es/components/form-item/style/css.mjs';
-import 'element-plus/es/components/table/style/css.mjs';
 import 'element-plus/es/components/icon/style/css.mjs';
 import 'element-plus/es/components/input/style/css.mjs';
 import 'element-plus/es/components/loading/style/css.mjs';
 import 'element-plus/es/components/message/style/css.mjs';
 import 'element-plus/es/components/message-box/style/css.mjs';
-import 'element-plus/es/components/pagination/style/css.mjs';
 import 'element-plus/es/components/progress/style/css.mjs';
 import 'element-plus/es/components/select/style/css.mjs';
 import 'element-plus/es/components/upload/style/css.mjs';
@@ -196,11 +174,6 @@ const saving = ref(false), uploading = ref(false), deleting = ref(false), busy =
 const uploadVisible = ref(false), uploadGroup = ref(''), files = ref([]), uploadRef = ref(), progress = ref(0), uploadError = ref(''), uploadStage = ref('');
 const editVisible = ref(false), form = reactive({ _id: '', name: '', group_id: '' });
 const previewVisible = ref(false), selected = ref(null);
-const referencesVisible = ref(false), referenceAsset = ref(null);
-const references = ref([]), referencesLoading = ref(false), referencesError = ref('');
-const referencesPageSize = ref(PAGE_SIZE);
-const referencesPage = ref(1), referencesTotal = ref(0);
-let referenceSequence = 0;
 const downloading = ref(false);
 const copyingAddress = ref(false);
 const groupInfoVisible = ref(false), groupInfo = ref(null);
@@ -368,30 +341,6 @@ async function remove(row) {
 async function preview(row) {
  selected.value = row; previewVisible.value = true;
 }
-async function showReferences(row) {
- referenceAsset.value = row; referencesVisible.value = true;
- references.value = []; referencesPage.value = 1; referencesTotal.value = 0;
- await loadReferences();
-}
-function changeReferencesPageSize(value) {
- referencesPageSize.value = value; referencesPage.value = 1; loadReferences();
-}
-async function loadReferences() {
- const id = referenceAsset.value?._id;
- if (!id) return;
- const request = ++referenceSequence;
- referencesLoading.value = true; referencesError.value = '';
- try {
-  const result = await call('listAssetReferences', { _id: id, page: referencesPage.value, pageSize: referencesPageSize.value });
-  if (request !== referenceSequence || referenceAsset.value?._id !== id) return;
-  references.value = result.data || []; referencesTotal.value = result.total; referencesPage.value = result.page;
- } catch (e) {
-  if (request !== referenceSequence || referenceAsset.value?._id !== id) return;
-  references.value = [];
-  referencesTotal.value = 0;
-  referencesError.value = tableLoadError(e);
- } finally { if (request === referenceSequence) referencesLoading.value = false; }
-}
 async function address(row) { const value = (await resolveFileUrls([row.file_id], uniCloud)).get(row.file_id); if (!value) throw new Error('文件地址获取失败，请重试'); return value; }
 async function copyAddress(row) {
  if (!row || copyingAddress.value) return;
@@ -455,7 +404,7 @@ async function removeSelected() {
  finally { deleting.value = false; }
 }
 onMounted(() => refresh());
-onBeforeUnmount(() => { sequence++; groupSequence++; referenceSequence++; });
+onBeforeUnmount(() => { sequence++; groupSequence++; });
 </script>
 
 <style scoped>
@@ -499,6 +448,7 @@ onBeforeUnmount(() => { sequence++; groupSequence++; referenceSequence++; });
 .group-row.active .group-more-button { color: var(--el-color-primary); }
 .group-section-heading { display: flex; align-items: center; justify-content: space-between; margin: 18px 12px 10px; padding-top: 16px; border-top: 1px solid var(--el-border-color-lighter); color: var(--el-text-color-secondary); font-size: 12px; }
 .group-count { font-variant-numeric: tabular-nums; }
+.custom-group-list { min-height: 64px; }
 .group-empty { padding: 10px 12px; color: var(--el-text-color-placeholder); font-size: 12px; }
 .asset-main { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .asset-scroll { flex: 1; min-height: 180px; overflow-y: auto; padding: 20px; }
@@ -520,11 +470,6 @@ onBeforeUnmount(() => { sequence++; groupSequence++; referenceSequence++; });
 .upload-copy span { color: var(--el-color-primary); }
 .upload-tip { color: var(--el-text-color-secondary); font-size: 12px; line-height: 1.7; margin: 8px 0 16px; }
 .upload-error { margin-top: 12px; }
-.asset-references { min-width: 0; }
-.reference-name { margin: 0 0 12px; font-size: 14px; overflow-wrap: anywhere; }
-.reference-note { margin: 0 0 12px; color: var(--el-text-color-secondary); font-size: 12px; }
-.reference-table { min-height: 100px; }
-.asset-references .el-pagination { margin-top: 12px; justify-content: flex-end; }
 .preview-content { display: flex; justify-content: center; align-items: center; min-height: 160px; margin-bottom: 20px; background: var(--el-fill-color-light); padding: 12px; }
 .preview-content img, .preview-content video { max-width: 100%; max-height: 45vh; object-fit: contain; }
 .asset-edit-form :deep(.el-form-item) { margin-bottom: 24px; }

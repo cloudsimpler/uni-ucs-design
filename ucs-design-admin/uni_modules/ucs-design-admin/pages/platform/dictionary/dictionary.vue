@@ -73,17 +73,16 @@
 	<el-dialog
 		v-model="itemsVisible"
 		:title="'字典项 · ' + (active?.name || '')"
-		width="960px"
+		width="1000px"
 		align-center
-		class="dict-dialog dict-items-dialog admin-form-dialog"
+		append-to-body
+		class="admin-form-dialog admin-table-dialog" body-class="admin-table-dialog-body"
 		:close-on-click-modal="false"
 	>
-		<div class="dict-toolbar">
-			<div class="dict-context">
-				<span>字典编码</span>
-				<code>{{ active?.dict_code }}</code>
-			</div>
-			<div class="dict-item-actions">
+		<div class="admin-table-toolbar">
+			<span>字典编码</span>
+			<el-tag type="info">{{ active?.dict_code }}</el-tag>
+			<div class="admin-table-toolbar-actions">
 				<el-button v-if="auth.create" type="primary" :disabled="!active?.enabled || itemsLoading" @click="editItem()">
 					新增字典项
 				</el-button>
@@ -93,63 +92,69 @@
 			</div>
 		</div>
 		<el-alert v-if="!active?.enabled" title="该字典已停用，业务页面不再提供新增选择。" type="info" :closable="false" />
-		<div class="dict-items-table">
-			<el-table v-loading="itemsLoading" :data="items" row-key="_id" height="100%">
-				<template #empty>
-					<ucs-admin-table-empty :loading="itemsLoading" :image-size="80" :error="itemsError" description="暂无字典项" />
+		<el-table class="dict-table" v-loading="itemsLoading" :data="items" row-key="_id" height="100%">
+			<template #empty>
+				<ucs-admin-table-empty :loading="itemsLoading" :error="itemsError" description="暂无字典项" />
+			</template>
+			<el-table-column
+				type="index"
+				label="序号"
+				width="65"
+				align="center"
+				:index="(i) => (itemPage - 1) * itemSize + i + 1"
+			/>
+			<el-table-column prop="label" label="名称" min-width="160" show-overflow-tooltip>
+				<template #default="{ row }">
+					<div class="dict-item-name" :title="row.remark || row.label">
+						<img v-if="row.iconUrl" :src="row.iconUrl" alt="" @error="row.iconUrl = ''" />
+						<span>{{ row.label }}</span>
+					</div>
 				</template>
-				<el-table-column
-					type="index"
-					label="序号"
-					width="65"
-					align="center"
-					:index="(i) => (itemPage - 1) * itemSize + i + 1"
-				/>
-				<el-table-column prop="label" label="名称" min-width="160" show-overflow-tooltip />
-				<el-table-column prop="value" label="存储值" min-width="150" show-overflow-tooltip />
-				<el-table-column label="颜色" width="130">
-					<template #default="{ row }">
-						<span v-if="row.color" class="dict-color">
-							<i class="color-dot" :style="{ backgroundColor: row.color }" />
-							{{ row.color }}
-						</span>
-						<span v-else>—</span>
-					</template>
-				</el-table-column>
-				<el-table-column prop="sort" label="排序" width="80" align="center" />
-				<el-table-column label="状态" width="90" align="center">
-					<template #default="{ row }">
-						<el-tag :type="row.enabled ? 'success' : 'info'" size="small">{{ row.enabled ? '启用' : '停用' }}</el-tag>
-					</template>
-				</el-table-column>
-				<el-table-column v-if="auth.update || auth.delete" label="操作" width="160" align="center" fixed="right">
-					<template #default="{ row }">
-						<el-button
-							v-if="auth.update"
-							size="small"
-							plain
-							type="primary"
-							:disabled="!!deletingId"
-							@click="editItem(row)"
-						>
-							编辑
-						</el-button>
-						<el-button
-							v-if="auth.delete"
-							size="small"
-							plain
-							type="danger"
-							:loading="deletingId === row._id"
-							:disabled="!!deletingId && deletingId !== row._id"
-							@click="deleteItem(row)"
-						>
-							删除
-						</el-button>
-					</template>
-				</el-table-column>
-			</el-table>
-		</div>
-		<div class="dict-pagination">
+			</el-table-column>
+			<el-table-column prop="value" label="存储值" min-width="150" show-overflow-tooltip />
+			<el-table-column label="颜色" width="130">
+				<template #default="{ row }">
+					<span v-if="row.color" class="dict-color">
+						<i class="color-dot" :style="{ backgroundColor: row.color }" />
+						{{ row.color }}
+					</span>
+					<span v-else>—</span>
+				</template>
+			</el-table-column>
+			<el-table-column prop="sort" label="排序" width="80" align="center" />
+			<el-table-column label="状态" width="90" align="center">
+				<template #default="{ row }">
+					<el-tag :type="row.enabled ? 'success' : 'info'" size="small">{{ row.enabled ? '启用' : '停用' }}</el-tag>
+				</template>
+			</el-table-column>
+			<el-table-column v-if="auth.update || auth.delete" label="操作" width="160" align="center" fixed="right">
+				<template #default="{ row }">
+					<el-button
+						v-if="auth.update"
+						size="small"
+						plain
+						type="primary"
+						:disabled="!!deletingId"
+						@click="editItem(row)"
+					>
+						编辑
+					</el-button>
+					<el-button
+						v-if="auth.delete"
+						size="small"
+						plain
+						type="danger"
+						:loading="deletingId === row._id"
+						:disabled="!!deletingId && deletingId !== row._id"
+						@click="deleteItem(row)"
+					>
+						删除
+					</el-button>
+				</template>
+			</el-table-column>
+		</el-table>
+		<template #footer>
+			<span class="admin-table-dialog-note">停用不影响历史显示，修改存储值或删除字典项不会更新已有业务数据。</span>
 			<el-pagination
 				background
 				:current-page="itemPage"
@@ -162,8 +167,7 @@
 				@update:current-page="changeItemPage"
 				@update:page-size="changeItemSize"
 			/>
-		</div>
-		<p class="dict-note">停用后保留历史显示；修改存储值或删除字典项不会同步修改已有业务数据。</p>
+		</template>
 	</el-dialog>
 	<el-dialog
 		v-model="editorVisible"
@@ -172,18 +176,18 @@
 		align-center
 		class="dict-dialog dict-editor-dialog admin-form-dialog"
 		:close-on-click-modal="false"
-		:show-close="!saving"
-		:close-on-press-escape="!saving"
+		:show-close="!saving && !imageUploading"
+		:close-on-press-escape="!saving && !imageUploading"
 	>
 		<el-form
 			class="dict-editor-form"
 			label-position="right"
 			label-width="110px"
-			:disabled="saving"
+			:disabled="saving || imageUploading"
 			@submit.prevent="save"
 		>
 			<el-form-item :label="editingItem ? '名称' : '字典名称'" required>
-				<el-input v-model="form.name" maxlength="50" :placeholder="editingItem ? '请输入名称（key）' : '请输入名称'" />
+				<el-input v-model="form.name" maxlength="50" :placeholder="editingItem ? '请输入字典项名称' : '请输入名称'" />
 			</el-form-item>
 			<el-form-item :label="editingItem ? '存储值' : '字典编码'" required>
 				<el-input
@@ -191,23 +195,19 @@
 					@input="form.inputValue = editingItem ? $event : uppercaseCode($event)"
 					:disabled="!!form._id && !editingItem"
 					:maxlength="editingItem ? 100 : 32"
-					:placeholder="editingItem ? '请输入存储值（value）' : codePlaceholder"
+					:placeholder="editingItem ? '请输入存储值' : codePlaceholder"
 				/>
 			</el-form-item>
 			<el-form-item v-if="!editingItem" label="说明">
 				<el-input v-model="form.description" type="textarea" maxlength="300" :rows="2" placeholder="请输入字典用途" />
 			</el-form-item>
-			<el-form-item v-else label="标签颜色">
-				<div class="dict-color-field">
-					<el-color-picker
-						v-model="form.color"
-						color-format="hex"
-						:show-alpha="false"
-						:predefine="presetColors"
-						aria-label="选择标签颜色"
-					/>
-					<span class="dict-color-value">{{ form.color || '未设置颜色' }}</span>
-				</div>
+			<el-form-item v-if="editingItem" label="图标">
+				<ucs-admin-image-upload v-if="editorVisible" v-model="form.icon" :initial-preview="form.iconUrl"
+					label="图标" directory="dict-icons" :width="104" :disabled="saving"
+					@uploading-change="imageUploading = $event" @error="$event && showOperationError($event)" />
+			</el-form-item>
+			<el-form-item v-if="editingItem" label="标签颜色">
+				<ucs-admin-color-picker v-model="form.color" label="选择标签颜色" />
 			</el-form-item>
 			<el-form-item label="排序">
 				<el-input-number
@@ -225,14 +225,18 @@
 					<span>{{ form.enabled ? '已启用' : '已停用' }}</span>
 				</div>
 			</el-form-item>
+			<el-form-item v-if="editingItem" label="备注">
+				<el-input v-model="form.remark" type="textarea" maxlength="200" show-word-limit :rows="2" placeholder="请输入备注" />
+			</el-form-item>
 		</el-form>
 		<template #footer>
-			<el-button :disabled="saving" @click="editorVisible = false">取消</el-button>
-			<el-button type="primary" :loading="saving" @click="save">保存</el-button>
+			<el-button :disabled="saving || imageUploading" @click="editorVisible = false">取消</el-button>
+			<el-button type="primary" :loading="saving" :disabled="imageUploading" @click="save">保存</el-button>
 		</template>
 	</el-dialog>
 </template>
 <script setup>
+import { resolveFileUrls } from '../../../common/storage.js';
 import { codePlaceholder, codePattern, codeHint, uppercaseCode } from '../../../common/business-code.js';
 import { showOperationError } from '../../../common/operation-error.js';
 import RecycleTools from '../../../components/ucs-admin-recycle-bin/RecycleTools.vue';
@@ -242,7 +246,6 @@ import { ref, reactive, onMounted, onBeforeUnmount } from 'vue';
 import {
 	ElAlert,
 	ElButton,
-	ElColorPicker,
 	ElDialog,
 	ElForm,
 	ElFormItem,
@@ -261,7 +264,6 @@ import { Search, Refresh } from '@element-plus/icons-vue';
 import { importTenantAdmin, describeRequestError, tableLoadError } from '../../../common/session-errors.js';
 import 'element-plus/es/components/alert/style/css.mjs';
 import 'element-plus/es/components/button/style/css.mjs';
-import 'element-plus/es/components/color-picker/style/css.mjs';
 import 'element-plus/es/components/dialog/style/css.mjs';
 import 'element-plus/es/components/form/style/css.mjs';
 import 'element-plus/es/components/form-item/style/css.mjs';
@@ -276,11 +278,11 @@ import 'element-plus/es/components/tag/style/css.mjs';
 import 'element-plus/es/components/loading/style/css.mjs';
 
 const api = importTenantAdmin();
-const presetColors = ['#409EFF', '#67C23A', '#E6A23C', '#F56C6C', '#909399', '#8B5CF6', '#14B8A6', '#EC4899'];
 const types = ref([]),
 	loading = ref(true),
 	error = ref('');
 const { keyword, pagination, changePage, search, listParams, syncPage } = useListPagination(loadTypes);
+const imageUploading = ref(false);
 const auth = reactive({ create: false, update: false, delete: false });
 const active = ref(null),
 	itemsVisible = ref(false),
@@ -343,6 +345,10 @@ async function loadItems() {
 		});
 		if (request !== itemRequest) return;
 		items.value = result.data;
+		const rows = items.value;
+		resolveFileUrls(rows.map(row => row.icon), uniCloud).then(urls => {
+			if (request === itemRequest) rows.forEach(row => { row.iconUrl = urls.get(row.icon); });
+		});
 		itemTotal.value = result.total;
 		itemPage.value = result.current;
 	} catch (e) {
@@ -383,6 +389,9 @@ function editItem(row) {
 	Object.assign(form, {
 		_id: row?._id || '',
 		name: row?.label || '',
+		icon: row?.icon || '',
+		iconUrl: row?.iconUrl || '',
+		remark: row?.remark || '',
 		inputValue: row?.value || '',
 		description: '',
 		enabled: row?.enabled ?? true,
@@ -428,7 +437,7 @@ async function deleteItem(row) {
 	}
 }
 async function save() {
-	if (saving.value) return;
+	if (saving.value || imageUploading.value) return;
 	if (!form.name.trim() || !form.inputValue.trim()) return ElMessage.warning('请填写名称和编码/存储值');
 	if (!editingItem.value && !codePattern.test(form.inputValue)) return ElMessage.warning(codeHint);
 	saving.value = true;
@@ -436,7 +445,7 @@ async function save() {
 		await call(
 			editingItem.value ? 'saveDictionaryItem' : 'saveDictionaryType',
 			editingItem.value
-				? { _id: form._id, dict_id: active.value._id, label: form.name, value: form.inputValue, color: form.color, enabled: form.enabled, sort: form.sort }
+				? { _id: form._id, dict_id: active.value._id, label: form.name, icon: form.icon, remark: form.remark, value: form.inputValue, color: form.color, enabled: form.enabled, sort: form.sort }
 				: { _id: form._id, name: form.name, dict_code: form.inputValue, description: form.description, enabled: form.enabled, sort: form.sort }
 		);
 		ElMessage.success('保存成功');
@@ -473,8 +482,7 @@ onBeforeUnmount(() => {
 	min-height: 0;
 	width: 100%;
 }
-.dict-table :deep(.el-button + .el-button),
-.dict-items-table :deep(.el-button + .el-button) {
+.dict-table :deep(.el-button + .el-button) {
 	margin-left: var(--admin-action-gap);
 }
 @media (max-width: 600px) {
@@ -483,48 +491,21 @@ onBeforeUnmount(() => {
 	}
 }
 
-.dict-pagination {
-	padding: 18px 0 0;
-	display: flex;
-	justify-content: flex-end;
-	overflow-x: auto;
-}
-.dict-toolbar {
+.dict-item-name {
 	display: flex;
 	align-items: center;
-	justify-content: space-between;
-	gap: 16px;
-	margin-bottom: 20px;
-	flex-wrap: wrap;
-}
-.dict-context {
-	display: flex;
-	align-items: center;
-	gap: 10px;
-	min-width: 0;
-	color: var(--el-text-color-secondary);
-	font-size: 13px;
-}
-.dict-context code {
-	color: var(--el-text-color-regular);
-	background: var(--el-fill-color-light);
-	padding: 5px 9px;
-	border-radius: 4px;
-	overflow-wrap: anywhere;
-}
-.dict-item-actions {
-	display: flex;
 	gap: 8px;
-	margin-left: auto;
 }
-.dict-item-actions .el-button + .el-button {
-	margin-left: 0;
+.dict-item-name img {
+	flex: none;
+	width: 24px;
+	height: 24px;
+	object-fit: contain;
 }
-.dict-items-table {
-	height: clamp(220px, 40vh, 400px);
-	border: 1px solid var(--el-border-color-lighter);
-	border-radius: 6px;
+.dict-item-name span {
 	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 .dict-color {
 	display: inline-flex;
@@ -532,21 +513,7 @@ onBeforeUnmount(() => {
 	font-size: 12px;
 	font-family: ui-monospace, Consolas, monospace;
 }
-.dict-color-field {
-	display: flex;
-	align-items: center;
-	gap: 12px;
-}
-.dict-color-value {
-	font-size: 13px;
-	color: var(--el-text-color-secondary);
-}
 
-.dict-note {
-	font-size: 12px;
-	color: var(--el-text-color-secondary);
-	margin: 12px 0;
-}
 .color-dot {
 	display: inline-block;
 	width: 10px;
@@ -572,9 +539,6 @@ onBeforeUnmount(() => {
 .dict-editor-form :deep(.dict-sort-input .el-input__inner) {
 	height: 30px;
 	line-height: 30px;
-}
-.dict-color-field {
-	min-height: 40px;
 }
 .dict-switch-field {
 	display: flex;

@@ -156,7 +156,7 @@
 		align-center
 		append-to-body
 		destroy-on-close
-		class="menu-permissions-dialog admin-form-dialog"
+		class="admin-form-dialog admin-table-dialog" body-class="admin-table-dialog-body"
 		:close-on-click-modal="false"
 	>
 		<PermissionPanel :menu-id="permissionMenuId" @change="load" />

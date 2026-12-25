@@ -1,20 +1,9 @@
 import { onScopeDispose, watch } from 'vue';
 
 export const defaultTenantThemeColor = '#409EFF';
-export const tenantThemeOptions = [
-	{ value: '#F53F3F', label: '浪漫红' },
-	{ value: '#F77234', label: '晚秋红' },
-	{ value: '#FF7D00', label: '活力橙' },
-	{ value: '#F7BA1E', label: '黄昏' },
-	{ value: '#FADC19', label: '柠檬黄' },
-	{ value: '#9FDB1D', label: '新生绿' },
-	{ value: '#00B42A', label: '仙野绿' },
-	{ value: '#14C9C9', label: '碧涛青' },
-	{ value: '#3491FA', label: '海蔚蓝' },
-	{ value: '#165DFF', label: '极致蓝' },
-	{ value: '#722ED1', label: '暗夜紫' },
-	{ value: '#D91AD9', label: '青春紫' },
-	{ value: '#F5319D', label: '品红' }
+export const themePresetColors = [
+	defaultTenantThemeColor,
+	'#F53F3F', '#F77234', '#FF7D00', '#F7BA1E', '#FADC19', '#9FDB1D', '#00B42A', '#14C9C9', '#3491FA', '#165DFF', '#722ED1', '#D91AD9', '#F5319D'
 ];
 
 const lightLevels = Array.from({ length: 9 }, (_, index) => index + 1);
