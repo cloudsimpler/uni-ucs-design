@@ -23,11 +23,21 @@ test('部门负责人候选和分页总数排除初始管理员', async () => {
   await users.add({ _id: 'admin', tenant_id: '00000', nickname: '候选普通管理员', mobile: '13800000001', account_type: 0, role: ['admin'], is_root: false })
   await users.add({ _id: 'employee', tenant_id: '00000', nickname: '候选员工', account_type: 0 })
   const { createDepartmentAdmin } = require(path.join(root, 'module/admin/department-admin'))
+  await db.collection('ucsdb-department').add({ _id: 'rd', tenant_id: '00000', name: '研发', department_code: 'RD' })
+  await db.collection('uni-id-roles').add({ role_id: 'dev', tenant_id: '00000', role_name: '研发人员' })
+  await users.doc('employee').update({ department_id: 'rd', gender: 2, role: ['dev'], avatar: 'avatar.png' })
   const departments = createDepartmentAdmin({ db, uid: 'root', appId: 'test' })
   const result = await departments.managers({ keyword: '候选' })
   assert.deepEqual(result.data.map(user => user._id), ['admin', 'employee'])
   assert.equal(result.data[0].mobile, '138****0001')
   assert.equal(Object.hasOwn(result.data[0], 'role'), false)
+  const employee = result.data.find(row => row._id === 'employee')
+  assert.equal(employee.department_code, 'RD')
+  assert.equal(employee.department_name, '研发')
+  assert.equal(employee.gender, 2)
+  assert.equal(employee.avatar, 'avatar.png')
+  assert.deepEqual(employee.role_names, ['研发人员'])
+  assert.equal(Object.hasOwn(employee, 'role'), false)
   assert.equal(result.total, 2)
   assert.equal((await departments.managers({ keyword: '初始管理员' })).total, 0)
 })
@@ -2395,7 +2405,8 @@ test('角色和部门成员弹窗及角色标签在编译时绑定到实际组�
     ['pages/system/role/role.vue', 'MemberDialog'],
     ['pages/system/department/department.vue', 'MemberDialog'],
     ['components/ucs-admin-member-dialog/ucs-admin-member-dialog.vue', 'MemberColumns'],
-    ['components/ucs-admin-member-dialog/member-picker.vue', 'MemberColumns'],
+    ['components/ucs-admin-user-picker/ucs-admin-user-picker.vue', 'MemberColumns'],
+    ['components/ucs-admin-member-dialog/ucs-admin-member-dialog.vue', 'UserPicker'],
     ['components/ucs-admin-member-dialog/member-columns.vue', 'RoleTags'],
     ['pages/system/user/user-manager.vue', 'RoleTags']
   ]) {

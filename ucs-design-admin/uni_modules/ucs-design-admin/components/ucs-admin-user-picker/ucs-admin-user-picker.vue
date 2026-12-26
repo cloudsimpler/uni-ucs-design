@@ -1,13 +1,14 @@
 <template>
-	<ucs-admin-picker-dialog
+	<PickerDialog
 		v-model="dialogVisible"
 		:title="title"
-		width="1040px"
-		placeholder="昵称、账号、手机号"
+		width="1000px"
+		placeholder="账号、姓名或手机号"
 		:page="page"
 		:page-size="pageSize"
 		:total="total"
 		:loading="loading"
+ :saving="saving"
 		:confirm-disabled="!selected.length || selected.some(isDisabled) || !!error"
 		@update:page="changePage"
 		@update:page-size="changePageSize"
@@ -30,7 +31,7 @@
 						<el-checkbox
 							v-if="multiple"
 							:model-value="isSelected(row)"
-							:disabled="isDisabled(row) || loading"
+							:disabled="isDisabled(row) || loading || saving"
 							:aria-label="'选择' + getUserLabel(row)"
 							@change="selectUser(row)"
 						/>
@@ -47,22 +48,14 @@
 					</span>
 				</template>
 			</el-table-column>
-			<el-table-column label="账号" min-width="140" show-overflow-tooltip>
-				<template #default="{ row }">{{ row.username }}</template>
-			</el-table-column>
-			<el-table-column label="昵称" min-width="120" show-overflow-tooltip>
-				<template #default="{ row }">{{ row.nickname }}</template>
-			</el-table-column>
-			<el-table-column label="部门" min-width="140" show-overflow-tooltip>
-				<template #default="{ row }">{{ row.department_name }}</template>
-			</el-table-column>
-			<el-table-column label="手机号" min-width="140">
-				<template #default="{ row }">{{ row.mobile }}</template>
-			</el-table-column>
+			<MemberColumns />
 		</el-table>
-	</ucs-admin-picker-dialog>
+	</PickerDialog>
 </template>
 <script setup>
+import PickerDialog from '../ucs-admin-picker-dialog/ucs-admin-picker-dialog.vue';
+import MemberColumns from '../ucs-admin-member-dialog/member-columns.vue';
+import { resolveUserAvatars } from '../../common/avatar.js';
 import { tableLoadError } from '../../common/session-errors.js';
 import { PAGE_SIZE } from '../../common/pagination.js';
 import { ref, computed, watch, onBeforeUnmount } from 'vue';
@@ -71,19 +64,19 @@ import {
 	ElMessage,
 	ElRadio,
 	ElTable,
-	ElTableColumn,
-	ElTag
+	ElTableColumn
 } from 'element-plus';
 import 'element-plus/es/components/checkbox/style/css.mjs';
 import 'element-plus/es/components/message/style/css.mjs';
 import 'element-plus/es/components/radio/style/css.mjs';
 import 'element-plus/es/components/table/style/css.mjs';
-import 'element-plus/es/components/tag/style/css.mjs';
 const props = defineProps({
 	modelValue: { type: [String, Array], default: '' },
 	visible: { type: Boolean, default: false },
 	title: { type: String, default: '选择系统用户' },
 	multiple: { type: Boolean, default: false },
+ saving: Boolean,
+ closeOnConfirm: { type: Boolean, default: true },
 	limit: { type: Number, default: 0 },
 	disabledIds: { type: Array, default: () => [] },
 	selectedUsers: { type: Array, default: () => [] },
@@ -105,7 +98,7 @@ const isDisabled = (row) => props.disabledIds.includes(row._id);
 const isSelected = (row) => selected.value.some((user) => user._id === row._id);
 const rowClass = ({ row }) => (isDisabled(row) ? 'is-locked' : isSelected(row) ? 'is-picked' : '');
 function selectUser(row) {
-	if (loading.value || isDisabled(row)) return;
+	if (loading.value || props.saving || isDisabled(row)) return;
 	if (!props.multiple) {
 		selected.value = [{ ...row }];
 		return;
@@ -122,7 +115,7 @@ function selectUser(row) {
 }
 function confirm() {
 	if (
-		!selected.value.length ||
+		props.saving || !selected.value.length ||
 		selected.value.some(isDisabled) ||
 		loading.value ||
 		error.value ||
@@ -132,19 +125,21 @@ function confirm() {
 	const chosen = selected.value.map((user) => ({ ...user }));
 	emit('update:modelValue', props.multiple ? chosen.map((user) => user._id) : chosen[0]._id);
 	emit('confirm', props.multiple ? chosen : chosen[0]);
-	dialogVisible.value = false;
+	if (props.closeOnConfirm) dialogVisible.value = false;
 }
 function search(value) {
+ if (loading.value || props.saving) return;
 	appliedKeyword.value = value;
 	page.value = 1;
 	loadUsers();
 }
 function changePage(value) {
-	if (value === page.value) return;
+	if (loading.value || props.saving || value === page.value) return;
 	page.value = value;
 	loadUsers();
 }
 function changePageSize(value) {
+ if (loading.value || props.saving) return;
 	pageSize.value = value;
 	page.value = 1;
 	loadUsers();
@@ -155,9 +150,10 @@ async function loadUsers() {
 	error.value = '';
 	try {
 		const result = await props.fetchUsers({ keyword: appliedKeyword.value, current: page.value, size: pageSize.value });
-		if (id !== requestId) return;
 		if (result.errCode) throw result;
-		users.value = result.data;
+ const resolved = await resolveUserAvatars(result.data, uniCloud).catch(() => result.data);
+ if (id !== requestId) return;
+ users.value = resolved;
 		total.value = result.total;
 		page.value = result.current;
 		selected.value = selected.value.map((user) => ({ ...(result.data.find((row) => row._id === user._id) || user) }));

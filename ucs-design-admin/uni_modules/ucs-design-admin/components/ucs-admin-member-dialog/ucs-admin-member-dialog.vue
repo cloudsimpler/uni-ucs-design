@@ -30,11 +30,13 @@
 				@update:page-size="size => changePage({ current: 1, size })" />
 		</template>
 	</el-dialog>
-<MemberPicker v-if="pickerOpen" :type="type" :record="record" @closed="pickerOpen = false" @changed="changed" />
+<UserPicker v-if="pickerOpen" :visible="pickerOpen" title="添加人员" multiple :limit="100"
+ :fetch-users="fetchCandidates" :saving="saving" :close-on-confirm="false"
+ @update:visible="pickerOpen = $event" @confirm="addMembers" />
 </template>
 
 <script setup>
-import MemberPicker from './member-picker.vue';
+import UserPicker from '../ucs-admin-user-picker/ucs-admin-user-picker.vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { showOperationError } from '../../common/operation-error.js';
 import { describeRequestError } from '../../common/session-errors.js';
@@ -63,6 +65,28 @@ const saving = ref(false);
 const pickerOpen = ref(false);
 const targetParams = () => isDepartment ? { department_id: props.record._id } : { role_id: props.record.role_id };
 function openPicker() { pickerOpen.value = true; }
+async function fetchCandidates({ keyword, current, size }) {
+ const result = await api[isDepartment ? 'searchDepartmentMemberCandidates' : 'searchRoleMemberCandidates']({
+  ...targetParams(), keyword, page: current, pageSize: size
+ });
+ return { ...result, current: result.page };
+}
+async function addMembers(users) {
+ if (saving.value) return;
+ saving.value = true;
+ try {
+  const transfers = isDepartment ? users.filter(row => row.department_id) : [];
+  if (transfers.length) await ElMessageBox.confirm('所选人员中有 ' + transfers.length + ' 人已有所属部门，确认转入「' + props.record.name + '」吗？', '确认转入部门', { type: 'warning', confirmButtonText: '确认转入', cancelButtonText: '取消' });
+  await api[isDepartment ? 'addDepartmentMembers' : 'addRoleMembers']({
+   ...targetParams(), members: users.map(row => ({ uid: row._id, department_id: row.department_id }))
+  });
+  ElMessage.success('添加成功');
+  pickerOpen.value = false;
+  await changed();
+ } catch(e) {
+  if (e !== 'cancel' && e !== 'close') showOperationError(describeRequestError(e, '添加失败，请重试').message);
+ } finally { saving.value = false; }
+}
 async function changed() { emit('changed'); await load(); }
 async function remove(row) {
  if (saving.value || loading.value) return;

@@ -1,4 +1,4 @@
-const { listMembers, maskMobile } = require('./member-list')
+const { listMembers, presentMembers } = require('./member-list')
 const { excludeRoot } = require('./admin-database')
 const { businessCode } = require('ucs-admin-common')
 const { accessContext, fail } = require('ucs-admin-common').adminAccess;
@@ -78,11 +78,8 @@ function createDepartmentAdmin({ db, uid, appId }) {
    const query = () => db.collection('uni-id-users').where(db.command.and(filters));
    const { total } = await query().count();
    current = Math.min(current, Math.max(1, Math.ceil(total / size)));
-   const { data } = await query().field({ _id: true, nickname: true, username: true, mobile: true, department_id: true }).orderBy('_id', 'asc').skip((current - 1) * size).limit(size).get();
-   const departmentIds = [...new Set(data.map(user => user.department_id).filter(Boolean))];
-   const departments = departmentIds.length ? await ctx.all(TABLE, { _id: db.command.in(departmentIds) }) : [];
-   const departmentNames = new Map(departments.map(department => [department._id, department.name]));
-   return { errCode: 0, data: data.map(({ department_id, mobile, ...user }) => ({ ...user, mobile: maskMobile(mobile), department_name: departmentNames.get(department_id) || '' })), total, current };
+   const { data } = await query().field({ _id: true, nickname: true, username: true, mobile: true, department_id: true, avatar: true, gender: true, role: true, status: true }).orderBy('_id', 'asc').skip((current - 1) * size).limit(size).get();
+   return { errCode: 0, data: await presentMembers(db, data), total, current };
   },
   async save(params = {}) {
    const auth = await authorize(params._id ? 'update' : 'create');

@@ -1,5 +1,5 @@
 <template>
- <ucs-admin-layout title="素材管理" mode="table" :loading="loading" :pagination="pagination" @change="changePage">
+ <ucs-admin-layout title="素材管理" mode="split" :loading="loading || busy" :pagination="pagination" @change="changePage">
   <template #header-left>
    <div class="search-bar">
     <el-input v-model="keyword" :prefix-icon="Search" aria-label="素材名称" placeholder="搜索素材名称" clearable @keyup.enter="search" @clear="search" />
@@ -9,12 +9,18 @@
   <template #header-right>
    <el-button v-if="auth.create && groups.length" type="primary" :disabled="busy || groupsLoading" @click="openUpload(groupId || (groups.length === 1 ? groups[0]._id : null))">上传素材</el-button>
    <el-button v-else-if="auth.create && !groupsLoading && !groupsError && !groups.length" type="primary" :disabled="busy" @click="editGroup()">新增分组</el-button>
-   <el-button v-if="auth.delete" type="danger" plain :loading="deleting" :disabled="busy || loading || !selectedIds.length" @click="removeSelected">批量删除{{ selectedIds.length ? `（${selectedIds.length}）` : '' }}</el-button>
    <RecycleTools :allowed="!!auth.delete" kind="asset" label="素材" @restored="refresh()">
     <el-button :icon="Refresh" :disabled="loading || busy" aria-label="刷新素材" @click="refresh" />
    </RecycleTools>
   </template>
-  <div class="asset-workspace">
+  <template v-if="auth.delete" #footer-left>
+   <el-checkbox :model-value="rows.length > 0 && selectedIds.length === rows.length"
+    :indeterminate="selectedIds.length > 0 && selectedIds.length < rows.length"
+    :disabled="busy || loading || !rows.length" @change="selectAll">全选当前页</el-checkbox>
+   <span class="selection-count">已选择 {{ selectedIds.length }} 项</span>
+   <el-button type="danger" plain :loading="deleting" :disabled="busy || loading || !selectedIds.length" @click="removeSelected">批量删除</el-button>
+  </template>
+  <template #aside>
    <aside class="groups">
     <div class="group-heading">
      <strong>素材分组</strong>
@@ -48,13 +54,10 @@
      <div v-else-if="!groupsLoading && !groups.length" class="group-empty">暂无自定义分组</div>
     </div>
    </aside>
+  </template>
    <main class="asset-main">
     <el-alert v-if="deleteReport" :title="deleteReport" type="warning" show-icon @close="deleteReport = ''" />
-    <div v-if="auth.delete && rows.length" class="selection-bar">
-     <el-checkbox :model-value="selectedIds.length === rows.length" :indeterminate="selectedIds.length > 0 && selectedIds.length < rows.length" :disabled="busy || loading" @change="selectAll">全选当前页</el-checkbox>
-     <span>已选择 {{ selectedIds.length }} 项</span>
-     <el-button v-if="selectedIds.length" text :disabled="busy || loading" @click="selectedIds = []">取消选择</el-button>
-    </div>
+
     <div v-loading="loading" :aria-busy="loading" class="asset-scroll">
      <ucs-admin-table-empty :loading="loading" v-if="!rows.length" class="asset-empty" :error="error" description="暂无符合条件的素材" />
      <div v-else class="asset-grid">
@@ -72,7 +75,6 @@
      </div>
     </div>
    </main>
-  </div>
  </ucs-admin-layout>
  <el-dialog v-model="groupEditor" :title="groupForm._id ? '编辑分组' : '新增分组'" width="520px" align-center
   class="asset-dialog admin-form-dialog" :close-on-click-modal="false" :show-close="!saving" :close-on-press-escape="!saving">
@@ -96,7 +98,7 @@
    <el-descriptions-item label="分组 ID"><span class="group-id">{{ groupInfo._id }}</span></el-descriptions-item>
    <el-descriptions-item label="创建时间">{{ groupInfo.create_date != null ? dateLabel(groupInfo.create_date, true) : '' }}</el-descriptions-item>
   </el-descriptions>
-  <template #footer><el-button type="primary" :disabled="!groupInfo?._id" @click="copyGroupId">复制分组 ID</el-button></template>
+  <template #footer><el-button type="primary" :disabled="!groupInfo?.group_code" @click="copyGroupCode">复制分组编码</el-button></template>
  </el-dialog>
  <el-dialog v-model="uploadVisible" title="上传素材" width="600px" align-center :close-on-click-modal="false" :close-on-press-escape="!uploading" :show-close="!uploading" class="asset-dialog admin-form-dialog">
   <el-form label-position="top">
@@ -228,9 +230,9 @@ function handleGroupCommand(command, row) {
  else if (command === 'edit' && auth.update) editGroup(row);
  else if (command === 'delete' && auth.delete) removeGroup(row);
 }
-async function copyGroupId() {
- if (!groupInfo.value?._id) return;
- try { await uni.setClipboardData({ data: groupInfo.value._id, showToast: false }); ElMessage.success('分组 ID 已复制'); }
+async function copyGroupCode() {
+ if (!groupInfo.value?.group_code) return;
+ try { await uni.setClipboardData({ data: groupInfo.value.group_code, showToast: false }); ElMessage.success('分组编码已复制'); }
  catch (e) { showOperationError(message(e)); }
 }
 const groupEditor = ref(false), groupFormRef = ref();
@@ -412,8 +414,7 @@ onBeforeUnmount(() => { sequence++; groupSequence++; });
 .search-bar .el-button + .el-button { margin-left: 0; }
 .search-bar .el-input { width: var(--admin-search-width); }
 .search-bar .el-select { width: 130px; }
-.asset-workspace { display: flex; height: 100%; min-width: 0; min-height: 0; }
-.groups { width: 208px; flex-shrink: 0; padding: 20px 12px; border-right: 1px solid var(--el-border-color-light); overflow-y: auto; box-sizing: border-box; }
+.groups { padding: 20px 12px; box-sizing: border-box; }
 .group-heading { display: flex; align-items: center; justify-content: space-between; min-height: 28px; margin: 0 4px 16px 12px; font-size: 14px; }
 .group-heading strong { font-weight: 600; }
 .group-heading-actions { display: flex; align-items: center; gap: 4px; }
@@ -451,13 +452,13 @@ onBeforeUnmount(() => { sequence++; groupSequence++; });
 .custom-group-list { min-height: 64px; }
 .group-empty { padding: 10px 12px; color: var(--el-text-color-placeholder); font-size: 12px; }
 .asset-main { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
-.asset-scroll { flex: 1; min-height: 180px; overflow-y: auto; padding: 20px; }
+.asset-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 20px; }
 .asset-empty { min-height: 100%; }
 .asset-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 18px; }
 .asset-card { position: relative; display: flex; flex-direction: column; min-width: 0; border: 1px solid var(--el-border-color-light); border-radius: 8px; overflow: hidden; background: var(--el-bg-color); }
-.asset-card.is-selected { border-color: var(--el-color-primary); box-shadow: 0 0 0 1px var(--el-color-primary); }
+.asset-card.is-selected { border-color: var(--el-color-primary); }
 .asset-check { position: absolute; top: 8px; left: 8px; z-index: 1; height: 26px; padding: 0 6px; margin: 0; border-radius: 4px; background: var(--el-bg-color); }
-.selection-bar { display: flex; align-items: center; flex-shrink: 0; gap: 16px; padding: 8px 20px; border-bottom: 1px solid var(--el-border-color-lighter); font-size: 13px; color: var(--el-text-color-secondary); }
+.selection-count { color: var(--el-text-color-secondary); }
 .asset-cover { width: 100%; height: 154px; flex-shrink: 0; background: var(--el-fill-color-light); position: relative; display: flex; align-items: center; justify-content: center; color: var(--el-text-color-placeholder); cursor: pointer; }
 .asset-cover img { width: 100%; height: 100%; object-fit: contain; }
 .file-kind { position: absolute; bottom: 8px; right: 8px; background: rgba(0,0,0,.5); color: white; padding: 2px 6px; font-size: 11px; border-radius: 3px; }
@@ -476,5 +477,5 @@ onBeforeUnmount(() => { sequence++; groupSequence++; });
 .asset-edit-form :deep(.el-form-item:last-child) { margin-bottom: 0; }
 .asset-edit-form :deep(.el-select) { width: 100%; }
 .asset-edit-form :deep(.el-input__wrapper), .asset-edit-form :deep(.el-select__wrapper) { min-height: 40px; box-sizing: border-box; }
-@media (max-width: 900px) { .groups { width: 176px; padding: 16px 8px; } .asset-scroll { padding: 12px; } .asset-grid { gap: 12px; } }
+@media (max-width: 900px) { .groups { padding: 16px 8px; } .asset-scroll { padding: 12px; } .asset-grid { gap: 12px; } }
 </style>

@@ -47,10 +47,10 @@
 							<div v-if="$slots['footer-left']" class="layout-footer-left">
 								<slot name="footer-left" />
 							</div>
-							<div v-if="mode === 'table' || $slots['footer-right']" class="layout-footer-right">
+							<div v-if="hasPagination() || $slots['footer-right']" class="layout-footer-right">
 								<slot name="footer-right">
 									<el-pagination
-										v-if="mode === 'table'"
+										v-if="hasPagination()"
 										background
 										:disabled="loading"
 										:page-sizes="pageSizes"
@@ -202,8 +202,11 @@ import 'element-plus/es/components/skeleton/style/css.mjs';
 	});
 
 	const slots = useSlots();
+	function hasPagination() {
+		return props.mode === 'table' || (props.mode === 'split' && props.pagination.count !== undefined);
+	}
 	function hasFooter() {
-		return props.mode === 'table' || !!(slots.footer || slots['footer-left'] || slots['footer-right']);
+		return hasPagination() || !!(slots.footer || slots['footer-left'] || slots['footer-right']);
 	}
 
 	const layoutRef = ref(null);
