@@ -302,19 +302,20 @@ async function load() {
 }
 async function edit(row, viewOnly = false, permissionsOnly = false) {
 	permissionMode.value = permissionsOnly;
-	treeEpoch++;
-	treeVersion.value++;
-	menus.value = [];
-	permissions.value = [];
 	treeLoading.value = permissionsOnly;
-	treeError.value = '';
+	treeEpoch++;
+    if (permissionsOnly) {
+        treeVersion.value++;
+        menus.value = [];
+        permissions.value = [];
+        treeError.value = '';
+    }
 	readOnly.value = viewOnly;
 	Object.assign(form, empty(), row ? { ...row, menu_ids: [...(row.menu_ids || [])], permission: [...(row.permission || [])] } : {});
 	visible.value = true;
 	if (permissionsOnly) loadAuthorization();
 	await nextTick();
 	formRef.value?.clearValidate();
-	refreshTreeChecks();
 }
 function editPermissions(row) {
 	return edit(row, !auth.value.update, true);

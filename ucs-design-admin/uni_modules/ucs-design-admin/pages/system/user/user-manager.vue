@@ -324,14 +324,6 @@
 			<div v-if="!customer" class="user-editor-section">
 				<h3 class="user-editor-section-title">账号与授权</h3>
 				<div class="user-editor-grid">
-					<el-form-item label="角色">
-						<ucs-admin-role-picker
-							v-model="form.role"
-							:roles="originalRoles"
-							:request="requestRoles"
-							:disabled="saving || readOnly || !canWrite"
-						/>
-					</el-form-item>
 
 					<el-form-item
 						class="user-field-full user-app-mode"
@@ -351,7 +343,7 @@
 						label-position="right"
 						:label-width="compactEditor ? '100px' : '108px'"
 					>
-						<el-checkbox-group v-model="form.authorizedApp" class="user-app-checkboxes">
+						<el-checkbox-group v-loading="appsLoading" v-model="form.authorizedApp" class="user-app-checkboxes" :disabled="appsLoading || !!appsError">
 							<el-checkbox
 								v-for="item in selectableApps"
 								:key="item.appid"
@@ -362,9 +354,18 @@
 								{{ item.name }}
 							</el-checkbox>
 						</el-checkbox-group>
-						<text v-if="!form.authorizedApp.length" class="user-field-help">
+						<text v-if="appsError" class="user-field-help" role="alert">{{ appsError }}</text>
+						<text v-else-if="!appsLoading && !form.authorizedApp.length" class="user-field-help">
 							未选择应用，该用户将不能登录任何应用。
 						</text>
+					</el-form-item>
+					<el-form-item label="角色">
+						<ucs-admin-role-picker
+							v-model="form.role"
+							:roles="originalRoles"
+							:request="requestRoles"
+							:disabled="saving || readOnly || !canWrite"
+						/>
 					</el-form-item>
 				</div>
 			</div>
@@ -380,7 +381,7 @@
 			<el-button :disabled="saving || avatarUploading" @click="editorVisible = false">
 				{{ readOnly ? '关闭' : '取消' }}
 			</el-button>
-			<el-button v-if="!readOnly" type="primary" :loading="saving" :disabled="avatarUploading" @click="saveUser">
+			<el-button v-if="!readOnly" type="primary" :loading="saving" :disabled="avatarUploading || (appAccessMode === 'partial' && (appsLoading || !!appsError))" @click="saveUser">
 				{{ editingId || compactEditor ? '保存' : '创建' + accountLabel }}
 			</el-button>
 		</template>
@@ -522,7 +523,7 @@ const actionColumnWidth = computed(() =>
 const hasStatusAction = (row) => canWrite.value && [0, 1].includes(row.status || 0);
 const appOptions = computed(() => [
 	{ appid: '*', name: '全部应用' },
-	{ appid: manifest.appid, name: manifest.name + '（当前应用）' },
+	{ appid: manifest.appid, name: manifest.name },
 	...(options.value.apps || []).filter((item) => item.appid !== manifest.appid && item.appid !== '*')
 ]);
 const pageRoles = ref([]), originalRoles = ref([]);
@@ -669,6 +670,7 @@ const editorVisible = ref(false),
 	editingId = ref(''),
 	original = ref({}),
 	form = ref({});
+const appsLoading = ref(false), appsError = ref('');
 const partialAppSelection = ref([]);
 const appAccessMode = computed({
 	get: () => (form.value.authorizedApp?.includes('*') ? 'all' : 'partial'),
@@ -680,6 +682,14 @@ const appAccessMode = computed({
 			form.value.authorizedApp = [...partialAppSelection.value];
 		}
 	}
+});
+watch(() => [editorVisible.value, appAccessMode.value], async ([visible, mode]) => {
+ if (!visible || props.customer || mode !== 'partial' || appsLoading.value) return;
+ appsLoading.value = true;
+ appsError.value = '';
+ try { await loadOptions({ apps: true }); }
+ catch (e) { appsError.value = message(e); }
+ finally { appsLoading.value = false; }
 });
 const selectableApps = computed(() => {
 	const apps = appOptions.value.filter((item) => item.appid !== '*');
@@ -789,7 +799,7 @@ const openEditor = async (row, detail = false) => {
 			return;
 		}
 		if (!(row ? canWrite.value : canCreate.value)) return;
-		if (!props.customer) await loadOptions({ apps: true, departments: true });
+		if (!props.customer) await loadOptions({ departments: true });
 		if (disposed) return;
 		// 列表已包含全部编辑字段和头像预览，直接回填，避免打开弹窗时重复请求。
 		originalRoles.value = pageRoles.value.filter(role => row?.role?.includes(role.role_id));

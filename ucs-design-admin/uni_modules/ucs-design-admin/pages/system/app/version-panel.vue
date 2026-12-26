@@ -416,10 +416,11 @@ async function edit(row) {
 		ElMessage.warning('此历史版本的多平台或包类型配置暂不支持编辑，请新增对应平台版本');
 		return;
 	}
-	Object.assign(form, empty());
+	const defaults = empty();
+	Object.assign(form, defaults);
 	packageUrl.value = '';
 	if (row)
-		for (const key of Object.keys(empty()))
+		for (const key of Object.keys(defaults))
 			if (row[key] != null) form[key] = key === 'platform' ? row.platform[0] : row[key];
 	uploadError.value = '';
 	editor.value = true;

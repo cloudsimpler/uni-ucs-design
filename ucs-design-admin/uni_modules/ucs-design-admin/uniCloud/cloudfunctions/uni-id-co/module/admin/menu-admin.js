@@ -181,7 +181,8 @@ function createMenuAdmin({ db, uid, appId }) {
 		async list(params = {}) {
 			const auth = await authorize('read');
 			if (!params || typeof params !== 'object' || Array.isArray(params)) fail('菜单参数不正确');
-			const { includeMenus = true, includePermissions = true } = params;
+			const { includeMenus = true, includePermissions = true, permission_menu_id } = params;
+            if (permission_menu_id !== undefined && (typeof permission_menu_id !== 'string' || !permission_menu_id.trim() || permission_menu_id.length > 100)) fail('菜单标识不正确');
 			if (typeof includeMenus !== 'boolean' || typeof includePermissions !== 'boolean') fail('查询选项不正确');
 			const lazy = Object.hasOwn(params, 'parent_id');
 			let rows, permissions;
@@ -219,7 +220,7 @@ function createMenuAdmin({ db, uid, appId }) {
 				// Browsing loads the entire menu tree once; permission options are requested only by dialogs.
 				[rows, permissions] = await Promise.all([
 					includeMenus ? all(table, {}, Object.fromEntries(['_id', ...fields].map((key) => [key, true]))) : [],
-					includePermissions ? all('uni-id-permissions', {}, { permission_id: true, permission_name: true, menu_id: true }) : []
+					includePermissions ? all('uni-id-permissions', permission_menu_id === undefined ? {} : { menu_id: permission_menu_id }, { permission_id: true, permission_name: true, menu_id: true }) : []
 				]);
 			}
 			return {

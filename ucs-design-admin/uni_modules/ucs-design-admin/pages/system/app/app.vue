@@ -284,8 +284,9 @@ async function load() {
 }
 async function edit(row) {
 	const session = ++editorSession;
-	Object.assign(form, emptyForm());
-	if (row) for (const key of Object.keys(emptyForm())) if (row[key] != null) form[key] = row[key];
+	const defaults = emptyForm();
+	Object.assign(form, defaults);
+	if (row) for (const key of Object.keys(defaults)) if (row[key] != null) form[key] = row[key];
 	iconPreview.value = previews.value[form.icon_url] || '';
 	uploadError.value = '';
 	visible.value = true;

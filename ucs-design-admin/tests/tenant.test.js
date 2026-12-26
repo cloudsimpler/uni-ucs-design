@@ -2530,3 +2530,68 @@ test('公共弹窗正文使用单个滚动容器，表格直通，底部插槽�
  assert.equal(table.includes('data-scroll'), false)
  assert.ok(table.includes('正文'))
 })
+
+test('菜单编辑权限查询只返回当前菜单，保留菜单查询权限校验', async () => {
+ const source = memoryDatabase()
+ const { createMenuAdmin } = require(path.join(root, 'module/admin/menu-admin'))
+ for (const menu_id of ['a', 'b']) await source.collection('uni-id-permissions').add({ menu_id, permission_id: 'READ_' + menu_id })
+ const api = permissions => createMenuAdmin({ db: scopedDatabase(source, { tenantId: '00000', uid: 'operator', permissions }) })
+ const result = await api(['READ_UCSDB_ADMIN_MENUS']).list({ includeMenus: false, permission_menu_id: 'a' })
+ assert.deepEqual(result.data, [])
+ assert.deepEqual(result.permissions.map(p => p.permission_id), ['READ_a'])
+ await assert.rejects(api([]).list({ includeMenus: false, permission_menu_id: 'a' }))
+ await assert.rejects(api(['READ_UCSDB_ADMIN_MENUS']).list({ permission_menu_id: '' }))
+})
+
+test('菜单新增直接默认0且不查询，编辑仅请求当前菜单权限', async () => {
+ const source = fs.readFileSync(path.resolve(root, '../../../pages/platform/menu/menu.vue'), 'utf8')
+ const code = source.slice(source.indexOf('async function openEditor('), source.indexOf('function changeType('))
+ const calls = []
+ const ctx = {
+  editorSession: 0, releaseLocalIcon() {}, emptyForm: () => ({ sort: 0, menu_type: 0, app_icon: '' }),
+  MENU_TYPE: { DIRECTORY: 0, PAGE: 1 }, MENU_TYPE_OPTIONS: [{ value: 0 }, { value: 1 }], menuClients: () => ['pc'],
+  form: {}, auth: {}, permissions: { value: [{ menu_id: 'other', permission_id: 'READ_other' }] },
+  nextTick: async () => {}, formRef: { value: null }, check: value => value,
+  api: { listMenus: async params => { calls.push(params); return { permissions: [{ menu_id: 'target', permission_id: 'READ_target' }], auth: {} } } },
+  resolveAppIcon: async () => '', showOperationError(e) { throw e }, message: e => e
+ }
+ for (const name of ['appIconPreview', 'editing', 'originalUrl', 'editorReady', 'editorLoading', 'editorVisible']) ctx[name] = { value: '' }
+ const open = vm.runInNewContext(code + '\nopenEditor', ctx)
+ await open(undefined, 'parent')
+ assert.equal(ctx.form.sort, 0)
+ assert.equal(ctx.form.parent_id, 'parent')
+ assert.equal(calls.length, 0)
+ await open({ _id: 'id', menu_id: 'target', menu_type: 1, sort: 8 })
+ assert.deepEqual(JSON.parse(JSON.stringify(calls)), [{ includeMenus: false, permission_menu_id: 'target' }])
+ assert.equal(ctx.form.sort, 8)
+ assert.equal(ctx.permissions.value.length, 2)
+})
+
+test('系统用户应用选项只在部分应用模式加载，并复用已加载选项', async () => {
+ const source = fs.readFileSync(path.resolve(root, '../../../pages/system/user/user-manager.vue'), 'utf8')
+ const loader = source.slice(source.indexOf('async function loadOptions('), source.indexOf('async function recycleRequest('))
+ const start = source.indexOf('watch(() => [editorVisible.value, appAccessMode.value]')
+ const watcher = source.slice(start, source.indexOf('const selectableApps =', start))
+ const requests = []
+ let callback
+ const ctx = {
+  options: { value: {} }, disposed: false, appsLoading: { value: false }, appsError: { value: '' },
+  props: { customer: false }, editorVisible: { value: false }, appAccessMode: { value: 'all' },
+  message: e => e.message, watch: (_, fn) => { callback = fn },
+  call: async (method, params) => { requests.push({ method, params }); return { apps: [{ appid: 'app' }] } }
+ }
+ vm.runInNewContext(loader + '\n' + watcher, ctx)
+ await callback([false, 'partial'])
+ await callback([true, 'all'])
+ assert.equal(requests.length, 0)
+ await callback([true, 'partial'])
+ assert.equal(requests.length, 1)
+ assert.deepEqual(JSON.parse(JSON.stringify(requests[0])), { method: 'getUserOptions', params: { apps: true, departments: false } })
+ await callback([true, 'partial'])
+ assert.equal(requests.length, 1)
+ ctx.options.value = {}
+ ctx.call = async () => { throw new Error('加载失败') }
+ await callback([true, 'partial'])
+ assert.equal(ctx.appsError.value, '加载失败')
+ assert.equal(ctx.appsLoading.value, false)
+})

@@ -618,17 +618,19 @@ async function openEditor(row, parent = '') {
 		form.url = '';
 		form.app_url = '';
 	}
-	editorReady.value = false;
-	editorLoading.value = true;
+	editorReady.value = !row;
+	editorLoading.value = !!row;
 	editorVisible.value = true;
 	await nextTick();
 	formRef.value?.clearValidate();
 	try {
-		const result = check(await api.listMenus({ includeMenus: false }));
-		if (session !== editorSession) return;
-		permissions.value = result.permissions || [];
-		Object.assign(auth, result.auth);
-		editorReady.value = true;
+		if (row) {
+            const result = check(await api.listMenus({ includeMenus: false, permission_menu_id: row.menu_id }));
+            if (session !== editorSession) return;
+            permissions.value = [...permissions.value.filter(item => item.menu_id !== row.menu_id), ...(result.permissions || [])];
+            Object.assign(auth, result.auth);
+            editorReady.value = true;
+        }
 	} catch (e) {
 		if (session === editorSession) showOperationError(message(e));
 	} finally {
