@@ -1,6 +1,8 @@
 <template>
-	<ucs-admin-layout title="测试页面" mode="card">
-		
+	<ucs-admin-layout>
+		<div v-for="i in 100">
+			{{i}}
+		</div>
 	</ucs-admin-layout>
 </template>
 

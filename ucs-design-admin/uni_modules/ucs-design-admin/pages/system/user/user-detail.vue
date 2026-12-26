@@ -1,5 +1,5 @@
 <template>
-	<el-dialog
+	<AdminDialog
 		v-model="visible"
 		:title="accountLabel + '详情'"
 		class="admin-form-dialog"
@@ -101,15 +101,15 @@
 				</el-tab-pane>
 			</el-tabs>
 		</div>
-	</el-dialog>
+	</AdminDialog>
 </template>
 
 <script setup>
+import AdminDialog from "../../../components/ucs-admin-dialog/ucs-admin-dialog.vue";
 import UcsAdminException from '../../../components/ucs-admin-exception/ucs-admin-exception.vue';
 import { importTenantAdmin, describeRequestError } from '../../../common/session-errors.js';
-import { ElAvatar, ElDialog, ElIcon, ElSkeleton, ElTabPane, ElTabs, ElTag, vLoading } from 'element-plus';
+import { ElAvatar, ElIcon, ElSkeleton, ElTabPane, ElTabs, ElTag, vLoading } from 'element-plus';
 import 'element-plus/es/components/avatar/style/css.mjs';
-import 'element-plus/es/components/dialog/style/css.mjs';
 import '../../../common/styles/dialog.css';
 import 'element-plus/es/components/icon/style/css.mjs';
 import 'element-plus/es/components/skeleton/style/css.mjs';

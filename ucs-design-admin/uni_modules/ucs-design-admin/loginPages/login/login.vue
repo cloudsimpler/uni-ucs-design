@@ -1,9 +1,11 @@
 <template>
   <main class="login-page" :class="{ 'is-confirming-tenant': !tenantReady }">
-    <UcsAdminException v-if="entryError" :icon="entryError.icon" :title="entryError.title"
+    <el-scrollbar v-if="entryError" class="login-state-scroll" view-class="login-state-view">
+    <UcsAdminException :icon="entryError.icon" :title="entryError.title"
       :description="entryError.description" retry @retry="resolveEntry">
       <el-button @click="returnToLogin">返回登录</el-button>
     </UcsAdminException>
+    </el-scrollbar>
     <div v-else-if="!tenantReady" class="tenant-loading" role="status">
       <span class="tenant-loading-spinner" aria-hidden="true"></span>
       <span>正在确认登录系统…</span>
@@ -25,7 +27,7 @@
         <p>连接团队与业务，开启高效有序的一天</p>
       </div>
     </section>
-    <section v-show="tenantReady" class="signin-panel" aria-label="登录管理工作台">
+    <el-scrollbar v-show="tenantReady" class="signin-scroll" view-class="signin-panel" aria-label="登录管理工作台">
       <div class="signin-content">
         <TenantSwitch v-if="switchInfo" :info="switchInfo" :action="switchAction"
           @check="checkTarget()" @confirm="checkTarget(true)" @back="returnToCurrent" />
@@ -33,7 +35,7 @@
           :resolved-tenant="verifiedTenant" @tenant-resolved="loginTenant = $event" />
       </div>
       <footer v-if="tenantReady" class="login-footer">© {{ currentYear }} {{ brandName }}</footer>
-    </section>
+    </el-scrollbar>
   </main>
 </template>
 
@@ -48,7 +50,8 @@ import { getLoginTenantNo, isTenantNo } from '../../common/login-tenant.js';
 import { clearLocalSession } from '../../common/tenant-session.js';
 import { describeLoginError, requestResult, loginTenantMessages } from '../../common/session-errors.js';
 import UcsAdminException from '../../components/ucs-admin-exception/ucs-admin-exception.vue';
-import { ElButton } from 'element-plus';
+import { ElButton, ElScrollbar } from 'element-plus';
+import 'element-plus/es/components/scrollbar/style/css.mjs';
 import 'element-plus/es/components/button/style/css.mjs';
 import { useTenantBrand } from '../../common/tenant-brand.js';
 import { useTenantTheme } from '../../common/tenant-theme.js';
@@ -202,7 +205,7 @@ const currentYear = new Date().getFullYear();
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
   -webkit-font-smoothing: antialiased;
 }
-.login-page.is-confirming-tenant { grid-template-columns: minmax(0, 1fr); place-items: center; overflow: auto; }
+.login-page.is-confirming-tenant { grid-template-columns: minmax(0, 1fr); place-items: center; }
 .tenant-loading {
   display: flex;
   flex-direction: column;
@@ -258,31 +261,34 @@ const currentYear = new Date().getFullYear();
 .welcome-copy h1 { margin: 0; color: #233650; font-size: clamp(30px, 3.15vw, 48px); line-height: 1.5; letter-spacing: 1.5px; font-weight: 600; }
 .welcome-copy h1 span { color: var(--el-color-primary); }
 .welcome-copy p { margin: 22px 0 0; max-width: 340px; font-size: clamp(14px, 1.1vw, 16px); color: #6b809b; line-height: 1.9; }
-.signin-panel { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; box-sizing: border-box; min-width: 0; min-height: 0; padding: clamp(24px, 8vh, 96px) 48px 24px; overflow: auto; scrollbar-width: none; }
-/* 极矮窗口或软键盘弹出时仍可滚动访问表单，但不显示滚动条。 */
-.signin-panel::-webkit-scrollbar { display: none; }
+.signin-scroll :deep(.signin-panel) { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; box-sizing: border-box; min-width: 0; min-height: 0; padding: clamp(24px, 8vh, 96px) 48px 24px;  }
+.signin-scroll { min-width: 0; min-height: 0; height: 100%; }
+.signin-scroll :deep(.signin-panel) { min-height: 100%; }
+.login-state-scroll { width: 100%; height: 100%; min-height: 0; }
+.login-state-scroll :deep(.login-state-view) { display: flex; justify-content: center; align-items: center; min-height: 100%; }
 .signin-content { width: 100%; max-width: 464px; flex-shrink: 0; }
 .login-footer { flex-shrink: 0; margin-top: auto; padding-top: 24px; text-align: center; color: var(--el-text-color-secondary); font-size: 12px; line-height: 20px; }
 @media (max-width: 1100px) {
   .brand { padding-left: 8%; padding-right: 8%; }
   .brand-name { font-size: 21px; }
   .welcome-copy { margin-left: 8%; margin-right: 8%; }
-  .signin-panel { padding-left: 32px; padding-right: 32px; }
+  .signin-scroll :deep(.signin-panel) { padding-left: 32px; padding-right: 32px; }
 }
 @media (min-width: 801px) and (max-height: 800px) {
   .brand { padding-top: 32px; }
   .welcome-copy { margin-top: 58px; }
-  .signin-panel { padding-top: 32px; }
+  .signin-scroll :deep(.signin-panel) { padding-top: 32px; }
 }
 @media (max-width: 800px) {
   .login-page { display: flex; flex-direction: column; }
+  .signin-scroll { flex: 1; height: auto; }
   .welcome-panel { flex-shrink: 0; background: var(--el-bg-color); }
   .workspace-art, .welcome-copy { display: none; }
   .brand { padding: 24px 28px 0; }
   .brand-logo { width: 44px; height: 44px; }
   .brand-name { color: var(--el-text-color-primary); font-size: 21px; }
   .brand-caption { font-size: 13px; }
-  .signin-panel { flex: 1; padding: 24px 28px 20px; }
+  .signin-scroll :deep(.signin-panel) { flex: 1; padding: 24px 28px 20px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .login-page :deep(*) { transition: none !important; }

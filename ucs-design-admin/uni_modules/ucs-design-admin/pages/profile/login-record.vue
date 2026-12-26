@@ -2,7 +2,7 @@
 	<div class="profile-panel">
 		<div class="profile-scroll"><ucs-admin-login-log-table fill :logs="logs" :loading="loadingLogs" :error="logsError" /></div>
 		<footer class="profile-footer">
-			<el-pagination
+			<el-scrollbar height="40px" class="profile-pagination"><el-pagination
 				background
 				:current-page="page"
 				:page-size="PAGE_SIZE"
@@ -11,14 +11,15 @@
 				layout="total, prev, pager, next"
 				:disabled="loadingLogs"
 				@current-change="loadLogs"
-			/>
+			/></el-scrollbar>
 		</footer>
 	</div>
 </template>
 <script setup>
 import { ref, onMounted } from 'vue';
-import { ElPagination } from 'element-plus';
+import { ElPagination, ElScrollbar } from 'element-plus';
 import 'element-plus/es/components/pagination/style/css.mjs';
+import 'element-plus/es/components/scrollbar/style/css.mjs';
 import { PAGE_SIZE, PAGER_COUNT } from '../../common/pagination.js';
 const logs = ref([]),
 	page = ref(1),

@@ -158,7 +158,7 @@
 		:detail-method="detailMethod"
 		:options="{ ...options, apps: appOptions }"
 	/>
-	<el-dialog v-model="logsVisible" :title="'登录日志 · ' + logsName" width="840px" class="admin-form-dialog admin-table-dialog" body-class="admin-table-dialog-body"
+	<AdminDialog v-model="logsVisible" :title="'登录日志 · ' + logsName" width="840px" class="admin-form-dialog admin-table-dialog" body-class="admin-table-dialog-body"
 		align-center append-to-body destroy-on-close :close-on-click-modal="false">
 		<ucs-admin-login-log-table fill :loading="logsLoading" :logs="loginLogs" :error="logsError" />
 		<template v-if="!logsError" #footer>
@@ -173,9 +173,9 @@
 				@update:current-page="changeLogsPage"
 			/>
 		</template>
-	</el-dialog>
+	</AdminDialog>
 
-	<el-dialog
+	<AdminDialog
 		v-model="editorVisible"
 		:title="readOnly ? accountLabel + '详情' : (editingId ? '编辑' : '新增') + accountLabel"
 		width="600px"
@@ -384,9 +384,9 @@
 				{{ editingId || compactEditor ? '保存' : '创建' + accountLabel }}
 			</el-button>
 		</template>
-	</el-dialog>
+	</AdminDialog>
 
-	<el-dialog
+	<AdminDialog
 		v-model="passwordVisible"
 		class="admin-form-dialog"
 		:title="resetCredentials ? '密码重置成功' : '重置密码'"
@@ -430,11 +430,12 @@
 			<el-button v-if="resetCredentials" type="primary" :icon="CopyDocument" @click="copyResetCredentials">复制账号和密码</el-button>
 			<el-button v-else type="primary" :loading="saving" @click="resetPassword">确认重置</el-button>
 		</template>
-	</el-dialog>
+	</AdminDialog>
 
 </template>
 
 <script setup>
+import AdminDialog from "../../../components/ucs-admin-dialog/ucs-admin-dialog.vue";
 import RoleTags from '../../../components/ucs-admin-role-tags/ucs-admin-role-tags.vue';
 import { importTenantAdmin, describeRequestError, tableLoadError } from '../../../common/session-errors.js';
 import { showOperationError } from '../../../common/operation-error.js';
@@ -443,14 +444,13 @@ import { clearLocalSession, exitDelegation, setDelegation } from '../../../commo
 import { getLoginRedirectUrl } from '../../../common/login-tenant.js';
 import { defaultMenuRoute } from '../../../common/navigation.js';
 import '../../../common/styles/dialog.css';
-import { ElAlert, ElAvatar, ElButton, ElButtonGroup, ElCheckbox, ElCheckboxGroup, ElDialog, ElDropdown, ElDropdownItem, ElDropdownMenu, ElForm, ElFormItem, ElIcon, ElImage, ElInput, ElPagination, ElProgress, ElRadio, ElRadioButton, ElRadioGroup, ElTable, ElTableColumn, ElTag, ElUpload, vLoading } from 'element-plus';
+import { ElAlert, ElAvatar, ElButton, ElButtonGroup, ElCheckbox, ElCheckboxGroup, ElDropdown, ElDropdownItem, ElDropdownMenu, ElForm, ElFormItem, ElIcon, ElImage, ElInput, ElPagination, ElProgress, ElRadio, ElRadioButton, ElRadioGroup, ElTable, ElTableColumn, ElTag, ElUpload, vLoading } from 'element-plus';
 import 'element-plus/es/components/alert/style/css.mjs';
 import 'element-plus/es/components/avatar/style/css.mjs';
 import 'element-plus/es/components/button/style/css.mjs';
 import 'element-plus/es/components/button-group/style/css.mjs';
 import 'element-plus/es/components/checkbox/style/css.mjs';
 import 'element-plus/es/components/checkbox-group/style/css.mjs';
-import 'element-plus/es/components/dialog/style/css.mjs';
 import 'element-plus/es/components/dropdown/style/css.mjs';
 import 'element-plus/es/components/dropdown-item/style/css.mjs';
 import 'element-plus/es/components/dropdown-menu/style/css.mjs';

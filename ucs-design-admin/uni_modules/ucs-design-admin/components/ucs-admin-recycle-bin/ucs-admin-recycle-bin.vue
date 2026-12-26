@@ -1,5 +1,5 @@
 <template>
-	<el-dialog v-model="visible" :title="label + '回收站'" width="1000px" align-center append-to-body
+	<AdminDialog v-model="visible" :title="label + '回收站'" width="1000px" align-center append-to-body
 		class="admin-form-dialog admin-table-dialog" body-class="admin-table-dialog-body" :close-on-click-modal="false"
 		:show-close="!saving" :close-on-press-escape="!saving" @closed="emit('closed')">
 		<el-table v-loading="loading || saving" :data="rows" row-key="_id" height="100%">
@@ -59,14 +59,15 @@
 				:pager-count="PAGER_COUNT" :page-sizes="PAGE_SIZES" layout="total, sizes, prev, pager, next" :disabled="saving || loading"
 				@update:current-page="load" @update:page-size="size => load(1, size)" />
 		</template>
-	</el-dialog>
+	</AdminDialog>
 </template>
 
 <script setup>
+import AdminDialog from "../ucs-admin-dialog/ucs-admin-dialog.vue";
 import { importTenantAdmin, describeRequestError, tableLoadError } from '../../common/session-errors.js';
 import { showOperationError } from '../../common/operation-error.js';
 import { computed, onMounted, reactive, ref } from 'vue';
-import { ElButton, ElDialog, ElMessage, ElMessageBox, ElPagination, ElTable, ElTableColumn, ElTag, ElTooltip, vLoading } from 'element-plus';
+import { ElButton, ElMessage, ElMessageBox, ElPagination, ElTable, ElTableColumn, ElTag, ElTooltip, vLoading } from 'element-plus';
 import dayjs from 'dayjs';
 import { PAGE_SIZE, PAGE_SIZES, PAGER_COUNT } from '../../common/pagination.js';
 import '../../common/styles/dialog.css';

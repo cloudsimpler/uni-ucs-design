@@ -87,7 +87,7 @@
 		</el-table>
 	</ucs-admin-layout>
 	<VersionPanel v-if="versionApp" :app="versionApp" @close="versionApp = null" />
-	<el-dialog
+	<AdminDialog
 		v-model="visible"
 		:title="form._id ? '编辑应用' : '新增应用'"
 		width="600px"
@@ -177,19 +177,19 @@
 			<el-button :disabled="saving || uploading" @click="visible = false">取消</el-button>
 			<el-button type="primary" :loading="saving" :disabled="uploading" @click="save">保存</el-button>
 		</template>
-	</el-dialog>
+	</AdminDialog>
 </template>
 
 <script setup>
+import AdminDialog from "../../../components/ucs-admin-dialog/ucs-admin-dialog.vue";
 import { importTenantAdmin, describeRequestError, tableLoadError } from '../../../common/session-errors.js';
 import { showOperationError } from '../../../common/operation-error.js';
 import RecycleTools from '../../../components/ucs-admin-recycle-bin/RecycleTools.vue';
 import { useListPagination } from '../../../common/pagination.js';
 import '../../../common/styles/dialog.css';
-import { ElAvatar, ElButton, ElDialog, ElForm, ElFormItem, ElIcon, ElImage, ElInput, ElRadio, ElRadioGroup, ElTable, ElTableColumn, ElTag, ElUpload, vLoading } from 'element-plus';
+import { ElAvatar, ElButton, ElForm, ElFormItem, ElIcon, ElImage, ElInput, ElRadio, ElRadioGroup, ElTable, ElTableColumn, ElTag, ElUpload, vLoading } from 'element-plus';
 import 'element-plus/es/components/avatar/style/css.mjs';
 import 'element-plus/es/components/button/style/css.mjs';
-import 'element-plus/es/components/dialog/style/css.mjs';
 import 'element-plus/es/components/form/style/css.mjs';
 import 'element-plus/es/components/form-item/style/css.mjs';
 import 'element-plus/es/components/icon/style/css.mjs';

@@ -5,11 +5,13 @@
 	box-sizing: border-box;
 	overflow: hidden;
 	background: var(--el-fill-color-light);
+}
+.admin-viewport--spaced {
 	padding: 12px 0 0 12px;
 }
 @media (max-width: 600px) {
-	.admin-viewport { padding: 8px 0 0 8px; }
+	.admin-viewport--spaced { padding: 8px 0 0 8px; }
 }
-:global(uni-layout:not(.uni-app--showleftwindow):not(.uni-app--showtopwindow) .admin-viewport) {
+:global(uni-layout:not(.uni-app--showleftwindow):not(.uni-app--showtopwindow) .admin-viewport--spaced) {
 	padding: 0;
 }

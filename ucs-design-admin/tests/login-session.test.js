@@ -46,7 +46,7 @@ function browser(overrides = {}) {
   load('common/tenant-session.js', 'clearLocalSession, createTenantAdmin')
   load('common/session-errors.js', 'importTenantAdmin, requestResult, describeRequestError, describeLoginError, loginTenantMessages, showLoginError, tableLoadError, withSessionHandling, leaveAdmin, logoutAdmin')
   load('common/navigation.js', 'loginEntryRoute, loadNavigation')
-  load('pages/login/login.vue', 'entryError, routeOptions, resolveEntry, returnToLogin, options, switchInfo, checkTarget, returnToCurrent, verifiedTenant')
+  load('loginPages/login/login.vue', 'entryError, routeOptions, resolveEntry, returnToLogin, options, switchInfo, checkTarget, returnToCurrent, verifiedTenant')
   context.options.tenant_no = '00001'
   return { context, storage, store, api, redirects }
 }

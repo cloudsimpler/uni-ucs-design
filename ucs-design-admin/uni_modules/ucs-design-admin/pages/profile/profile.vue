@@ -1,5 +1,5 @@
 <template>
-	<ucs-admin-layout mode="split" :title="sections.find((item) => item.id === active).label">
+	<ucs-admin-layout mode="split" :scrollable="active !== 'logs'" :title="sections.find((item) => item.id === active).label">
 		<template v-if="profile && !fetching && !profileError && !store.delegation" #aside>
 			<div class="identity">
 				<el-avatar :size="64" :src="profile.avatarPreview">

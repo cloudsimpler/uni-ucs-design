@@ -37,7 +37,7 @@
 			</el-table>
 		</div>
 	</ucs-admin-layout>
-	<el-dialog v-model="editor" class="admin-form-dialog platform-editor" :title="editingPermissions ? '菜单权限 · ' + draft.name : draft._id ? '编辑产品包' : '新增产品包'" :width="editingPermissions ? '640px' : '560px'" align-center append-to-body
+	<AdminDialog v-model="editor" class="admin-form-dialog platform-editor" :title="editingPermissions ? '菜单权限 · ' + draft.name : draft._id ? '编辑产品包' : '新增产品包'" :width="editingPermissions ? '640px' : '560px'" align-center append-to-body
 		:close-on-click-modal="false" :show-close="!saving" :close-on-press-escape="!saving">
 		<el-form id="platform-package-form" label-position="top" :disabled="saving" @submit.prevent="save">
 			<template v-if="!editingPermissions">
@@ -82,16 +82,17 @@
 			<el-button :disabled="saving" @click="editor = false">{{ editingPermissions && !auth.update ? '关闭' : '取消' }}</el-button>
 			<el-button v-if="!editingPermissions || auth.update" type="primary" native-type="submit" form="platform-package-form" :loading="saving" :disabled="editingPermissions && !authorizationLoaded">保存</el-button>
 		</template>
-	</el-dialog>
+	</AdminDialog>
 </template>
 
 <script setup>
+import AdminDialog from "../../../components/ucs-admin-dialog/ucs-admin-dialog.vue";
 import { importTenantAdmin, describeRequestError } from '../../../common/session-errors.js';
 import { codePlaceholder, codePattern, codeHint, uppercaseCode } from '../../../common/business-code.js';
 import { showOperationError } from '../../../common/operation-error.js';
 import RecycleTools from '../../../components/ucs-admin-recycle-bin/RecycleTools.vue';
 import { computed, onMounted, reactive, ref } from 'vue';
-import { ElAlert, ElButton, ElCheckbox, ElDialog, ElForm, ElFormItem, ElInput, ElMessage, ElMessageBox, ElTable, ElTableColumn, ElTree, vLoading } from 'element-plus';
+import { ElAlert, ElButton, ElCheckbox, ElForm, ElFormItem, ElInput, ElMessage, ElMessageBox, ElTable, ElTableColumn, ElTree, vLoading } from 'element-plus';
 import { Refresh, Search } from '@element-plus/icons-vue';
 import 'element-plus/es/components/tree/style/css.mjs';
 import { menuTree, MENU_TYPE } from '../../../common/menu.js';

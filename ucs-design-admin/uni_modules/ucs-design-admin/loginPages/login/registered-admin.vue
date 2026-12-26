@@ -1,6 +1,6 @@
 <!-- 注册管理员 -->
 <template>
-	<el-dialog v-model="visible" class="auth-dialog" title="注册初始管理员" :close-on-click-modal="false" :close-on-press-escape="!submitting" :show-close="!submitting" align-center>
+	<AdminDialog v-model="visible" class="auth-dialog" title="注册初始管理员" :close-on-click-modal="false" :close-on-press-escape="!submitting" :show-close="!submitting" align-center>
 		<el-form :model="form" :disabled="submitting" label-position="top" @submit.prevent="handleSubmit" ref="formRef">
 			<el-form-item prop="username" label="管理员账号" required
 				:rules="[{required:true,message:'账号不能为空'},{min:5,message:'账号最少为五位字符'}]">
@@ -15,15 +15,15 @@
 			</el-form-item>
 			<el-button class="auth-dialog-primary" native-type="submit" type="primary" :loading="submitting">{{ submitting ? '注册中…' : '确认注册' }}</el-button>
 		</el-form>
-	</el-dialog>
+	</AdminDialog>
 </template>
 
 <script setup>
+import AdminDialog from "../../components/ucs-admin-dialog/ucs-admin-dialog.vue";
 import { describeRequestError } from '../../common/session-errors.js';
-import { ElButton, ElDialog, ElForm, ElFormItem, ElInput } from 'element-plus';
+import { ElButton, ElForm, ElFormItem, ElInput } from 'element-plus';
 import { Lock, OfficeBuilding, User } from '@element-plus/icons-vue';
 import 'element-plus/es/components/button/style/css.mjs';
-import 'element-plus/es/components/dialog/style/css.mjs';
 import 'element-plus/es/components/form/style/css.mjs';
 import 'element-plus/es/components/form-item/style/css.mjs';
 import 'element-plus/es/components/input/style/css.mjs';

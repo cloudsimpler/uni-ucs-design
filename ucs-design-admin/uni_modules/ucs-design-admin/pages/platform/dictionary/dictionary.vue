@@ -70,7 +70,7 @@
 			</el-table>
 		</div>
 	</ucs-admin-layout>
-	<el-dialog
+	<AdminDialog
 		v-model="itemsVisible"
 		:title="'字典项 · ' + (active?.name || '')"
 		width="1000px"
@@ -167,8 +167,8 @@
 				@update:page-size="changeItemSize"
 			/>
 		</template>
-	</el-dialog>
-	<el-dialog
+	</AdminDialog>
+	<AdminDialog
 		v-model="editorVisible"
 		:title="(form._id ? '编辑' : '新增') + (editingItem ? '字典项' : '字典')"
 		width="560px"
@@ -232,9 +232,10 @@
 			<el-button :disabled="saving || imageUploading" @click="editorVisible = false">取消</el-button>
 			<el-button type="primary" :loading="saving" :disabled="imageUploading" @click="save">保存</el-button>
 		</template>
-	</el-dialog>
+	</AdminDialog>
 </template>
 <script setup>
+import AdminDialog from "../../../components/ucs-admin-dialog/ucs-admin-dialog.vue";
 import { resolveFileUrls } from '../../../common/storage.js';
 import { codePlaceholder, codePattern, codeHint, uppercaseCode } from '../../../common/business-code.js';
 import { showOperationError } from '../../../common/operation-error.js';
@@ -245,7 +246,6 @@ import { ref, reactive, onMounted, onBeforeUnmount } from 'vue';
 import {
 	ElAlert,
 	ElButton,
-	ElDialog,
 	ElForm,
 	ElFormItem,
 	ElInput,
@@ -263,7 +263,6 @@ import { Search, Refresh } from '@element-plus/icons-vue';
 import { importTenantAdmin, describeRequestError, tableLoadError } from '../../../common/session-errors.js';
 import 'element-plus/es/components/alert/style/css.mjs';
 import 'element-plus/es/components/button/style/css.mjs';
-import 'element-plus/es/components/dialog/style/css.mjs';
 import 'element-plus/es/components/form/style/css.mjs';
 import 'element-plus/es/components/form-item/style/css.mjs';
 import 'element-plus/es/components/input/style/css.mjs';

@@ -57,7 +57,7 @@
 			</template>
 		</el-table-column>
 	</el-table>
-	<el-dialog
+	<AdminDialog
 		v-model="visible"
 		:title="form._id ? '编辑权限' : '新增权限'"
 		width="580px"
@@ -105,16 +105,16 @@
 			<el-button :disabled="saving" @click="visible = false">取消</el-button>
 			<el-button type="primary" :loading="saving" @click="save">保存</el-button>
 		</template>
-	</el-dialog>
+	</AdminDialog>
 </template>
 <script setup>
+import AdminDialog from "../../../components/ucs-admin-dialog/ucs-admin-dialog.vue";
 import { importTenantAdmin, describeRequestError, tableLoadError } from '../../../common/session-errors.js';
 import { showOperationError } from '../../../common/operation-error.js';
 import RecycleTools from '../../../components/ucs-admin-recycle-bin/RecycleTools.vue';
 import '../../../common/styles/dialog.css';
-import { ElButton, ElDialog, ElForm, ElFormItem, ElInput, ElInputNumber, ElTable, ElTableColumn, vLoading } from 'element-plus';
+import { ElButton, ElForm, ElFormItem, ElInput, ElInputNumber, ElTable, ElTableColumn, vLoading } from 'element-plus';
 import 'element-plus/es/components/button/style/css.mjs';
-import 'element-plus/es/components/dialog/style/css.mjs';
 import 'element-plus/es/components/form/style/css.mjs';
 import 'element-plus/es/components/form-item/style/css.mjs';
 import 'element-plus/es/components/input/style/css.mjs';
@@ -291,7 +291,7 @@ onBeforeUnmount(() => {
 }
 :global(.permission-editor .el-dialog__body) {
 	min-height: 0;
-	overflow-y: auto;
+	overflow: hidden;
 	overscroll-behavior: contain;
 }
 </style>

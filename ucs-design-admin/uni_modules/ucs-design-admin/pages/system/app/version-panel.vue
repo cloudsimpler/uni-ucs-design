@@ -1,5 +1,5 @@
 <template>
-	<el-dialog
+	<AdminDialog
 		:model-value="true"
 		:title="`版本管理 · ${app.name}`"
 		width="1180px"
@@ -122,8 +122,8 @@
 				background layout="total, sizes, prev, pager, next, jumper"
 			/>
 		</template>
-	</el-dialog>
-	<el-dialog
+	</AdminDialog>
+	<AdminDialog
 		v-if="detail"
 		:model-value="true"
 		:title="`版本详情 · ${detail.version}`"
@@ -166,8 +166,8 @@
 			</el-descriptions-item>
 			<el-descriptions-item label="上传时间">{{ formatTime(detail.create_date) }}</el-descriptions-item>
 		</el-descriptions>
-	</el-dialog>
-	<el-dialog
+	</AdminDialog>
+	<AdminDialog
 		v-model="editor"
 		:title="`${form._id ? '编辑版本' : '新增版本'} · ${platformLabel(form.platform)}`"
 		width="680px"
@@ -254,20 +254,20 @@
 			<el-button :disabled="busy" @click="editor = false">取消</el-button>
 			<el-button type="primary" :loading="saving" :disabled="uploading" @click="save">保存</el-button>
 		</template>
-	</el-dialog>
+	</AdminDialog>
 </template>
 
 <script setup>
+import AdminDialog from "../../../components/ucs-admin-dialog/ucs-admin-dialog.vue";
 import { importTenantAdmin, describeRequestError, tableLoadError } from '../../../common/session-errors.js';
 import { showOperationError } from '../../../common/operation-error.js';
 import RecycleTools from '../../../components/ucs-admin-recycle-bin/RecycleTools.vue';
 import { PAGE_SIZE, PAGE_SIZES, PAGER_COUNT } from '../../../common/pagination.js';
 import '../../../common/styles/dialog.css';
-import { ElButton, ElDescriptions, ElDescriptionsItem, ElDialog, ElForm, ElFormItem, ElInput, ElPagination, ElProgress, ElRadio, ElRadioGroup, ElSwitch, ElTabPane, ElTable, ElTableColumn, ElTabs, ElTag, ElUpload, vLoading } from 'element-plus';
+import { ElButton, ElDescriptions, ElDescriptionsItem, ElForm, ElFormItem, ElInput, ElPagination, ElProgress, ElRadio, ElRadioGroup, ElSwitch, ElTabPane, ElTable, ElTableColumn, ElTabs, ElTag, ElUpload, vLoading } from 'element-plus';
 import 'element-plus/es/components/button/style/css.mjs';
 import 'element-plus/es/components/descriptions/style/css.mjs';
 import 'element-plus/es/components/descriptions-item/style/css.mjs';
-import 'element-plus/es/components/dialog/style/css.mjs';
 import 'element-plus/es/components/form/style/css.mjs';
 import 'element-plus/es/components/form-item/style/css.mjs';
 import 'element-plus/es/components/input/style/css.mjs';

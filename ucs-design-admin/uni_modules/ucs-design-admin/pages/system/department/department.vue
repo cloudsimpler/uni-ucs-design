@@ -1,5 +1,5 @@
 <template>
-	<ucs-admin-layout title="部门管理" mode="card" :padding="false">
+	<ucs-admin-layout title="部门管理" mode="card" :padding="false" :scrollable="false">
 		<template #header-left>
 			<el-form inline class="department-search" @submit.prevent="search">
 				<el-form-item>
@@ -97,7 +97,7 @@
 	</ucs-admin-layout>
 	<MemberDialog v-if="selectedDepartment" type="department" :record="selectedDepartment" :auth="auth" @changed="load"
 		:has-children="parentIds.has(selectedDepartment._id)" @closed="selectedDepartment = null" />
-	<el-dialog
+	<AdminDialog
 		v-model="visible"
 		:title="form._id ? '编辑部门' : '新增部门'"
 		width="600px"
@@ -174,7 +174,7 @@
 			<el-button :disabled="saving" @click="visible = false">取消</el-button>
 			<el-button type="primary" :loading="saving" @click="save">保存</el-button>
 		</template>
-	</el-dialog>
+	</AdminDialog>
 	<ucs-admin-user-picker
 		v-model="form.manager_uid"
 		v-model:visible="managerVisible"
@@ -185,6 +185,7 @@
 	/>
 </template>
 <script setup>
+import AdminDialog from "../../../components/ucs-admin-dialog/ucs-admin-dialog.vue";
 import MemberDialog from '../../../components/ucs-admin-member-dialog/ucs-admin-member-dialog.vue';
 import { ElTooltip } from 'element-plus';
 import 'element-plus/es/components/tooltip/style/css.mjs';
@@ -195,7 +196,6 @@ import '../../../common/styles/dialog.css';
 import { ref, reactive, computed, onMounted, onBeforeUnmount } from 'vue';
 import {
 	ElButton,
-	ElDialog,
 	ElForm,
 	ElFormItem,
 	ElInput,
@@ -213,7 +213,6 @@ import {
 import { Search, Refresh } from '@element-plus/icons-vue';
 import { importTenantAdmin, describeRequestError, tableLoadError } from '../../../common/session-errors.js';
 import 'element-plus/es/components/button/style/css.mjs';
-import 'element-plus/es/components/dialog/style/css.mjs';
 import 'element-plus/es/components/form/style/css.mjs';
 import 'element-plus/es/components/form-item/style/css.mjs';
 import 'element-plus/es/components/input/style/css.mjs';

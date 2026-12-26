@@ -1,5 +1,5 @@
 <template>
-	<el-dialog v-model="visible" :title="'产品包 · ' + tenant.name" width="760px" align-center append-to-body
+	<AdminDialog v-model="visible" :title="'产品包 · ' + tenant.name" width="760px" align-center append-to-body
 		class="admin-form-dialog admin-table-dialog" body-class="admin-table-dialog-body" :close-on-click-modal="false" :show-close="!busy" :close-on-press-escape="!busy"
 		@closed="emit('closed')">
 		<div v-if="editable" class="admin-table-toolbar">
@@ -21,7 +21,7 @@
 				</template>
 			</el-table-column>
 		</el-table>
-	</el-dialog>
+	</AdminDialog>
 	<ucs-admin-picker-dialog v-if="editable" v-model="assigning" title="添加产品包"
 		placeholder="产品包编码或名称" :loading="packagesLoading" :saving="busy" :confirm-disabled="!packagesReady || !packageDraft.size"
 		:page="packagePage.current" :page-size="packagePage.size" :total="packagePage.count"
@@ -44,10 +44,11 @@
 </template>
 
 <script setup>
+import AdminDialog from "../../../components/ucs-admin-dialog/ucs-admin-dialog.vue";
 import { importTenantAdmin, describeRequestError, tableLoadError } from '../../../common/session-errors.js';
 import { showOperationError } from '../../../common/operation-error.js';
 import { computed, onMounted, reactive, ref } from 'vue';
-import { ElButton, ElCheckbox, ElDialog, ElMessage, ElMessageBox, ElTable, ElTableColumn, vLoading } from 'element-plus';
+import { ElButton, ElCheckbox, ElMessage, ElMessageBox, ElTable, ElTableColumn, vLoading } from 'element-plus';
 import { Plus } from '@element-plus/icons-vue';
 import 'element-plus/es/components/checkbox/style/css.mjs';
 import { PAGE_SIZE } from '../../../common/pagination.js';

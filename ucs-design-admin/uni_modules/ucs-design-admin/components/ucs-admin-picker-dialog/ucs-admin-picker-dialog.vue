@@ -1,5 +1,5 @@
 <template>
-	<el-dialog
+	<AdminDialog
 		:model-value="modelValue"
 		:title="title"
 		:width="width"
@@ -30,7 +30,7 @@
 			<slot />
 		</div>
 		<template #footer>
-			<div v-if="pageSize || $slots.summary" class="picker-summary">
+			<el-scrollbar v-if="pageSize || $slots.summary" class="picker-summary" height="40px">
 				<el-pagination
 					v-if="pageSize"
 					background
@@ -45,26 +45,27 @@
 					@update:page-size="emit('update:pageSize', $event)"
 				/>
 				<slot v-else name="summary" />
-			</div>
+			</el-scrollbar>
 			<div class="picker-actions">
 				<el-button :disabled="saving" @click="emit('update:modelValue', false)">取消</el-button>
 				<el-button type="primary" :loading="saving" :disabled="loading || confirmDisabled" @click="emit('confirm')">确认选择</el-button>
 			</div>
 		</template>
-	</el-dialog>
+	</AdminDialog>
 </template>
 
 <script setup>
+import AdminDialog from "../ucs-admin-dialog/ucs-admin-dialog.vue";
 import { ref, watch } from 'vue';
-import { ElButton, ElDialog, ElInput, ElPagination, vLoading } from 'element-plus';
+import { ElButton, ElInput, ElPagination, ElScrollbar, vLoading } from 'element-plus';
 import { Search } from '@element-plus/icons-vue';
 import { PAGE_SIZES, PAGER_COUNT } from '../../common/pagination.js';
 import '../../common/styles/dialog.css';
 import 'element-plus/es/components/button/style/css.mjs';
-import 'element-plus/es/components/dialog/style/css.mjs';
 import 'element-plus/es/components/input/style/css.mjs';
 import 'element-plus/es/components/loading/style/css.mjs';
 import 'element-plus/es/components/pagination/style/css.mjs';
+import 'element-plus/es/components/scrollbar/style/css.mjs';
 
 const props = defineProps({
 	modelValue: Boolean,
@@ -140,7 +141,7 @@ function reset() {
 .admin-picker-dialog .picker-summary {
 	margin-right: auto;
 	max-width: 100%;
-	overflow-x: auto;
+	overflow: hidden;
 }
 .admin-picker-dialog .el-pagination__sizes {
 	flex-shrink: 0;

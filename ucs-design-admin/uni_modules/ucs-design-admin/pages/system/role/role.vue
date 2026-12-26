@@ -89,7 +89,7 @@
 		</el-table>
 	</ucs-admin-layout>
 	<MemberDialog v-if="selectedRole" type="role" :record="selectedRole" :auth="auth" @changed="load" @closed="selectedRole = null" />
-	<el-dialog
+	<AdminDialog
 		v-model="visible"
 		:title="
 			permissionMode ? `菜单权限 · ${form.role_name}` : readOnly ? '查看角色' : form._id ? '编辑角色' : '新增角色'
@@ -165,9 +165,10 @@
 			<el-button :disabled="saving" @click="visible = false">{{ readOnly ? '关闭' : '取消' }}</el-button>
 			<el-button v-if="!readOnly" type="primary" :loading="saving" :disabled="treeLoading || !!treeError" @click="save">保存</el-button>
 		</template>
-	</el-dialog>
+	</AdminDialog>
 </template>
 <script setup>
+import AdminDialog from "../../../components/ucs-admin-dialog/ucs-admin-dialog.vue";
 import MemberDialog from '../../../components/ucs-admin-member-dialog/ucs-admin-member-dialog.vue';
 import { importTenantAdmin, describeRequestError, tableLoadError } from '../../../common/session-errors.js';
 import { showOperationError } from '../../../common/operation-error.js';
@@ -175,9 +176,8 @@ import RecycleTools from '../../../components/ucs-admin-recycle-bin/RecycleTools
 import { clearLocalSession } from '../../../common/tenant-session.js';
 import { getLoginRedirectUrl } from '../../../common/login-tenant.js';
 import '../../../common/styles/dialog.css';
-import { ElButton, ElDialog, ElForm, ElFormItem, ElInput, ElTable, ElTableColumn, ElTag, ElTree, vLoading } from 'element-plus';
+import { ElButton, ElForm, ElFormItem, ElInput, ElTable, ElTableColumn, ElTag, ElTree, vLoading } from 'element-plus';
 import 'element-plus/es/components/button/style/css.mjs';
-import 'element-plus/es/components/dialog/style/css.mjs';
 import 'element-plus/es/components/form/style/css.mjs';
 import 'element-plus/es/components/form-item/style/css.mjs';
 import 'element-plus/es/components/input/style/css.mjs';
@@ -496,8 +496,8 @@ onBeforeUnmount(() => {
 	border: 1px solid var(--el-border-color-light);
 	border-radius: 4px;
 	padding: 10px;
-	max-height: 330px;
-	overflow: auto;
+
+	overflow: visible;
 }
 .tree-node {
 	display: flex;
@@ -525,7 +525,7 @@ onBeforeUnmount(() => {
 	margin: 0;
 }
 :global(.role-editor .el-dialog__body) {
-	overflow-y: auto;
+	overflow: hidden;
 	min-height: 0;
 	overscroll-behavior: contain;
 }

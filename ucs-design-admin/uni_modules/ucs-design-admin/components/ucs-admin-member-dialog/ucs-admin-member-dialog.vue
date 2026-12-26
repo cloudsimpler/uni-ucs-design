@@ -1,5 +1,5 @@
 <template>
-	<el-dialog v-model="visible" :title="isDepartment ? '部门成员 · ' + record.name : '角色成员 · ' + record.role_name" width="1000px" align-center append-to-body
+	<AdminDialog v-model="visible" :title="isDepartment ? '部门成员 · ' + record.name : '角色成员 · ' + record.role_name" width="1000px" align-center append-to-body
 		class="admin-form-dialog admin-table-dialog" :show-close="!saving" :close-on-press-escape="!saving" body-class="admin-table-dialog-body"
 		:close-on-click-modal="false" @closed="emit('closed')">
 		<div class="admin-table-toolbar">
@@ -29,20 +29,21 @@
 				@update:current-page="current => changePage({ current, size: pagination.size })"
 				@update:page-size="size => changePage({ current: 1, size })" />
 		</template>
-	</el-dialog>
+	</AdminDialog>
 <UserPicker v-if="pickerOpen" :visible="pickerOpen" title="添加人员" multiple
  :fetch-users="fetchCandidates" :saving="saving" :close-on-confirm="false"
  @update:visible="pickerOpen = $event" @confirm="addMembers" />
 </template>
 
 <script setup>
+import AdminDialog from "../ucs-admin-dialog/ucs-admin-dialog.vue";
 import UserPicker from '../ucs-admin-user-picker/ucs-admin-user-picker.vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { showOperationError } from '../../common/operation-error.js';
 import { describeRequestError } from '../../common/session-errors.js';
 import MemberColumns from './member-columns.vue';
 import { ref, onBeforeUnmount } from 'vue';
-import { ElButton, ElCheckbox, ElDialog, ElInput, ElPagination, ElTable, ElTableColumn, vLoading } from 'element-plus';
+import { ElButton, ElCheckbox, ElInput, ElPagination, ElTable, ElTableColumn, vLoading } from 'element-plus';
 import { Search } from '@element-plus/icons-vue';
 import 'element-plus/es/components/avatar/style/css.mjs';
 import 'element-plus/es/components/checkbox/style/css.mjs';

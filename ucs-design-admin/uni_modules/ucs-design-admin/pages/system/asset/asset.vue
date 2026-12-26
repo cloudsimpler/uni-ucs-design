@@ -1,5 +1,5 @@
 <template>
- <ucs-admin-layout title="素材管理" mode="split" :loading="loading || busy" :pagination="pagination" @change="changePage">
+ <ucs-admin-layout title="素材管理" mode="split" :scrollable="false" :loading="loading || busy" :pagination="pagination" @change="changePage">
   <template #header-left>
    <div class="search-bar">
     <el-input v-model="keyword" :prefix-icon="Search" aria-label="素材名称" placeholder="搜索素材名称" clearable @keyup.enter="search" @clear="search" />
@@ -58,7 +58,7 @@
    <main class="asset-main">
     <el-alert v-if="deleteReport" :title="deleteReport" type="warning" show-icon @close="deleteReport = ''" />
 
-    <div v-loading="loading" :aria-busy="loading" class="asset-scroll">
+    <el-scrollbar v-loading="loading" :aria-busy="loading" class="asset-scroll" view-class="asset-scroll-content">
      <ucs-admin-table-empty :loading="loading" v-if="!rows.length" class="asset-empty" :error="error" description="暂无符合条件的素材" />
      <div v-else class="asset-grid">
       <article v-for="row in rows" :key="row._id" class="asset-card" :class="{'is-selected': selectedIds.includes(row._id)}">
@@ -73,10 +73,10 @@
        <div class="asset-actions"><el-button size="small" text type="primary" @click="preview(row)">详情</el-button><el-button v-if="auth.update" size="small" text type="warning" :disabled="busy" @click="edit(row)">编辑</el-button><el-button v-if="auth.delete" size="small" text type="danger" :disabled="busy" @click="remove(row)">删除</el-button></div>
       </article>
      </div>
-    </div>
+    </el-scrollbar>
    </main>
  </ucs-admin-layout>
- <el-dialog v-model="groupEditor" :title="groupForm._id ? '编辑分组' : '新增分组'" width="520px" align-center
+ <AdminDialog v-model="groupEditor" :title="groupForm._id ? '编辑分组' : '新增分组'" width="520px" align-center
   class="asset-dialog admin-form-dialog" :close-on-click-modal="false" :show-close="!saving" :close-on-press-escape="!saving">
   <el-form ref="groupFormRef" :model="groupForm" :rules="groupRules" label-width="90px" :disabled="saving" @submit.prevent="saveGroup">
    <el-form-item label="分组名称" prop="name">
@@ -90,8 +90,8 @@
    <el-button :disabled="saving" @click="groupEditor = false">取消</el-button>
    <el-button type="primary" :loading="saving" @click="saveGroup">保存</el-button>
   </template>
- </el-dialog>
- <el-dialog v-model="groupInfoVisible" title="分组信息" width="520px" align-center class="asset-dialog admin-form-dialog">
+ </AdminDialog>
+ <AdminDialog v-model="groupInfoVisible" title="分组信息" width="520px" align-center class="asset-dialog admin-form-dialog">
   <el-descriptions v-if="groupInfo" :column="1" border class="group-info">
    <el-descriptions-item label="分组名称">{{ groupInfo.name }}</el-descriptions-item>
    <el-descriptions-item label="分组编码">{{ groupInfo.group_code }}</el-descriptions-item>
@@ -99,8 +99,8 @@
    <el-descriptions-item label="创建时间">{{ groupInfo.create_date != null ? dateLabel(groupInfo.create_date, true) : '' }}</el-descriptions-item>
   </el-descriptions>
   <template #footer><el-button type="primary" :disabled="!groupInfo?.group_code" @click="copyGroupCode">复制分组编码</el-button></template>
- </el-dialog>
- <el-dialog v-model="uploadVisible" title="上传素材" width="600px" align-center :close-on-click-modal="false" :close-on-press-escape="!uploading" :show-close="!uploading" class="asset-dialog admin-form-dialog">
+ </AdminDialog>
+ <AdminDialog v-model="uploadVisible" title="上传素材" width="600px" align-center :close-on-click-modal="false" :close-on-press-escape="!uploading" :show-close="!uploading" class="asset-dialog admin-form-dialog">
   <el-form label-position="top">
    <el-form-item label="上传分组" required>
     <el-select :model-value="uploadGroup" placeholder="请选择上传分组" :disabled="uploading || files.some(file => file.assetTicket)" @change="openUpload">
@@ -115,22 +115,25 @@
   <el-progress v-if="uploading" :percentage="progress" />
   <el-alert v-if="uploadError" :title="uploadError" type="error" :closable="false" class="upload-error" />
   <template #footer><el-button :disabled="uploading" @click="uploadVisible = false">取消</el-button><el-button type="primary" :loading="uploading" :disabled="!uploadGroup || !files.length" @click="upload">开始上传</el-button></template>
- </el-dialog>
- <el-dialog v-model="editVisible" title="编辑素材" width="560px" align-center :close-on-click-modal="false" class="asset-dialog asset-edit-dialog admin-form-dialog">
+ </AdminDialog>
+ <AdminDialog v-model="editVisible" title="编辑素材" width="560px" align-center :close-on-click-modal="false" class="asset-dialog asset-edit-dialog admin-form-dialog">
   <el-form class="asset-edit-form" label-position="right" label-width="100px" @submit.prevent="save"><el-form-item label="素材名称" required><el-input v-model="form.name" placeholder="请输入素材名称" maxlength="200" /></el-form-item><el-form-item label="素材分组" required><el-select v-model="form.group_id" placeholder="请选择素材分组" no-data-text="暂无分组，请先新增分组"><el-option v-for="item in groups" :key="item._id" :label="item.name" :value="item._id" /></el-select></el-form-item></el-form>
   <template #footer><el-button @click="editVisible = false">取消</el-button><el-button type="primary" :loading="saving" @click="save">保存</el-button></template>
- </el-dialog>
- <el-dialog v-model="previewVisible" title="素材详情" width="760px" align-center class="asset-dialog admin-form-dialog" @closed="selected = null">
+ </AdminDialog>
+ <AdminDialog v-model="previewVisible" title="素材详情" width="760px" align-center class="asset-dialog admin-form-dialog" @closed="selected = null">
   <template v-if="selected">
    <div class="preview-content"><img v-if="selected.type === 'image'" :src="urls[selected.file_id]" :alt="selected.name" /><video v-else-if="selected.type === 'video'" :src="urls[selected.file_id]" :poster="urls[selected.cover_file_id]" controls /><audio v-else-if="selected.type === 'audio'" :src="urls[selected.file_id]" controls /><el-icon v-else :size="64"><Document /></el-icon></div>
    <el-descriptions :column="1" border class="asset-detail-info"><el-descriptions-item label="fileID"><div class="file-id-row"><span class="file-id-value">{{ selected.file_id }}</span><el-button link type="primary" @click="copyId(selected)">复制</el-button></div></el-descriptions-item><el-descriptions-item label="素材名称">{{ selected.name }}</el-descriptions-item><el-descriptions-item label="文件类型">{{ selected.ext.toUpperCase() }}</el-descriptions-item><el-descriptions-item label="文件大小">{{ sizeLabel(selected.size) }}</el-descriptions-item><el-descriptions-item v-if="selected.type === 'image' && resolution(selected)" label="分辨率">{{ resolution(selected) }}</el-descriptions-item><el-descriptions-item label="所属分组">{{ groups.find(item => item._id === selected.group_id)?.name || types[selected.type] }}</el-descriptions-item><el-descriptions-item v-if="selected.create_name" label="上传人">{{ selected.create_name }}</el-descriptions-item><el-descriptions-item label="上传时间">{{ dateLabel(selected.create_date, true) }}</el-descriptions-item></el-descriptions>
 
   </template>
   <template #footer><el-button :loading="copyingAddress" :disabled="!selected" @click="copyAddress(selected)">复制临时地址</el-button><el-button type="primary" :loading="downloading" @click="downloadFile(selected)">下载文件</el-button></template>
- </el-dialog>
+ </AdminDialog>
 </template>
 
 <script setup>
+import AdminDialog from "../../../components/ucs-admin-dialog/ucs-admin-dialog.vue";
+import { ElScrollbar } from 'element-plus';
+import 'element-plus/es/components/scrollbar/style/css.mjs';
 import { importTenantAdmin, describeRequestError, tableLoadError } from '../../../common/session-errors.js';
 import { codePlaceholder, codePattern, codeHint, uppercaseCode } from '../../../common/business-code.js';
 import { showOperationError } from '../../../common/operation-error.js';
@@ -139,7 +142,7 @@ import RecycleTools from '../../../components/ucs-admin-recycle-bin/RecycleTools
 import { PAGE_SIZE } from '../../../common/pagination.js';
 import '../../../common/styles/dialog.css';
 import { computed, onMounted, onBeforeUnmount, reactive, ref } from 'vue';
-import { ElAlert, ElButton, ElCheckbox, ElDescriptions, ElDescriptionsItem, ElDialog, ElDropdown, ElDropdownItem, ElDropdownMenu, ElForm, ElFormItem, ElIcon, ElInput, ElMessage, ElMessageBox, ElOption, ElProgress, ElSelect, ElUpload, vLoading } from 'element-plus';
+import { ElAlert, ElButton, ElCheckbox, ElDescriptions, ElDescriptionsItem, ElDropdown, ElDropdownItem, ElDropdownMenu, ElForm, ElFormItem, ElIcon, ElInput, ElMessage, ElMessageBox, ElOption, ElProgress, ElSelect, ElUpload, vLoading } from 'element-plus';
 import 'element-plus/es/components/checkbox/style/css.mjs';
 import { ArrowDown, ArrowRight, Delete, Document, Folder, Grid, Headset, MoreFilled, Picture, Plus, Refresh, Search, Upload, UploadFilled, VideoPlay } from '@element-plus/icons-vue';
 import { resolveFileUrls } from '../../../common/storage.js';
@@ -147,7 +150,6 @@ import { createVideoCover } from '../../../common/video-cover.js';
 import 'element-plus/es/components/alert/style/css.mjs';
 import 'element-plus/es/components/button/style/css.mjs';
 import 'element-plus/es/components/descriptions/style/css.mjs';
-import 'element-plus/es/components/dialog/style/css.mjs';
 import 'element-plus/es/components/dropdown/style/css.mjs';
 import 'element-plus/es/components/form/style/css.mjs';
 import 'element-plus/es/components/form-item/style/css.mjs';
@@ -452,7 +454,8 @@ onBeforeUnmount(() => { sequence++; groupSequence++; });
 .custom-group-list { min-height: 64px; }
 .group-empty { padding: 10px 12px; color: var(--el-text-color-placeholder); font-size: 12px; }
 .asset-main { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
-.asset-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 20px; }
+.asset-scroll { flex: 1; min-height: 0; }
+.asset-scroll :deep(.asset-scroll-content) { min-height: 100%; padding: 20px; box-sizing: border-box; }
 .asset-empty { min-height: 100%; }
 .asset-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 18px; }
 .asset-card { position: relative; display: flex; flex-direction: column; min-width: 0; border: 1px solid var(--el-border-color-light); border-radius: 8px; overflow: hidden; background: var(--el-bg-color); }
@@ -477,5 +480,5 @@ onBeforeUnmount(() => { sequence++; groupSequence++; });
 .asset-edit-form :deep(.el-form-item:last-child) { margin-bottom: 0; }
 .asset-edit-form :deep(.el-select) { width: 100%; }
 .asset-edit-form :deep(.el-input__wrapper), .asset-edit-form :deep(.el-select__wrapper) { min-height: 40px; box-sizing: border-box; }
-@media (max-width: 900px) { .groups { padding: 16px 8px; } .asset-scroll { padding: 12px; } .asset-grid { gap: 12px; } }
+@media (max-width: 900px) { .groups { padding: 16px 8px; } .asset-scroll :deep(.asset-scroll-content) { padding: 12px; } .asset-grid { gap: 12px; } }
 </style>

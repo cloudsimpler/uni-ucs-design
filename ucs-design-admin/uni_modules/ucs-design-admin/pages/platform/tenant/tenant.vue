@@ -83,7 +83,7 @@
 			</el-table>
 		</div>
 	</ucs-admin-layout>
-	<el-dialog v-model="editor" class="admin-form-dialog platform-editor" :title="editingPlatform ? '编辑系统平台' : editorTitles[editorMode]" width="620px" align-center append-to-body
+	<AdminDialog v-model="editor" class="admin-form-dialog platform-editor" :title="editingPlatform ? '编辑系统平台' : editorTitles[editorMode]" width="620px" align-center append-to-body
 		:close-on-click-modal="false" :show-close="!busy && !imageUploading" :close-on-press-escape="!busy && !imageUploading">
 		<el-form id="platform-tenant-form" label-position="right" label-width="140px" :disabled="busy || imageUploading" @submit.prevent="save">
 			<h3 v-if="!editingPlatform" class="tenant-section">基本信息</h3>
@@ -137,18 +137,19 @@
 			<el-button :disabled="busy || imageUploading" @click="editor = false">取消</el-button>
 			<el-button type="primary" native-type="submit" form="platform-tenant-form" :loading="busy" :disabled="imageUploading">{{ editorMode === 'create' ? '开通' : '保存' }}</el-button>
 		</template>
-	</el-dialog>
+	</AdminDialog>
 	<tenant-package-dialog v-if="packageTenant" :tenant="packageTenant" :editable="!!auth.update" @closed="packageTenant = null" @changed="packageTenant.product_package_ids = $event" />
 </template>
 
 <script setup>
+import AdminDialog from "../../../components/ucs-admin-dialog/ucs-admin-dialog.vue";
 import { importTenantAdmin, describeRequestError, tableLoadError } from '../../../common/session-errors.js';
 import { showOperationError } from '../../../common/operation-error.js';
 import RecycleTools from '../../../components/ucs-admin-recycle-bin/RecycleTools.vue';
 import TenantPackageDialog from './tenant-package-dialog.vue';
 import { PAGE_SIZE } from '../../../common/pagination.js';
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue';
-import { ElButton, ElDatePicker, ElDialog, ElDropdown, ElDropdownItem, ElDropdownMenu, ElIcon, ElForm, ElFormItem, ElInput, ElMessage, ElMessageBox, ElTable, ElTableColumn, ElTag, vLoading } from 'element-plus';
+import { ElButton, ElDatePicker, ElDropdown, ElDropdownItem, ElDropdownMenu, ElIcon, ElForm, ElFormItem, ElInput, ElMessage, ElMessageBox, ElTable, ElTableColumn, ElTag, vLoading } from 'element-plus';
 import 'element-plus/es/components/date-picker/style/css.mjs';
 import manifest from '@/manifest.json';
 import { defaultLogo } from '../../../common/tenant-brand.js';

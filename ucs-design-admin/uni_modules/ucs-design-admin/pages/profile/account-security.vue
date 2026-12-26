@@ -33,7 +33,7 @@
 		</li>
 	</ul>
 	<ThirdPartyAuth :platforms="profile.platforms" @busy="setBusy" @update:platforms="emit('platforms', $event)" />
-	<el-dialog
+	<AdminDialog
 		v-if="dialog"
 		:model-value="true"
 		:title="dialog === 'password' ? '修改密码' : profile.mobile ? '更换手机号' : '绑定手机号'"
@@ -48,14 +48,14 @@
 	>
 		<ChangePassword v-if="dialog === 'password'" :tenant-no="profile.tenant.tenant_no" @busy="setBusy" />
 		<ChangeMobile v-else :mobile="profile.mobile" @busy="setBusy" @saved="saved" />
-	</el-dialog>
+	</AdminDialog>
 </template>
 <script setup>
+import AdminDialog from "../../components/ucs-admin-dialog/ucs-admin-dialog.vue";
 import { computed, ref } from 'vue';
 import { Iphone, Lock } from '@element-plus/icons-vue';
-import { ElButton, ElDialog, ElIcon } from 'element-plus';
+import { ElButton, ElIcon } from 'element-plus';
 import 'element-plus/es/components/button/style/css.mjs';
-import 'element-plus/es/components/dialog/style/css.mjs';
 import 'element-plus/es/components/icon/style/css.mjs';
 import '../../common/styles/dialog.css';
 import ThirdPartyAuth from './third-party-auth.vue';

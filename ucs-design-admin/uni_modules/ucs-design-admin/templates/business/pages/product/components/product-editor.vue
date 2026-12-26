@@ -1,5 +1,5 @@
 <template>
-	<el-dialog v-model="visible" :title="row ? '编辑商品' : '新增商品'" class="admin-form-dialog"
+	<AdminDialog v-model="visible" :title="row ? '编辑商品' : '新增商品'" class="admin-form-dialog"
 		width="560px" align-center append-to-body :close-on-click-modal="false"
 		:show-close="!saving" :close-on-press-escape="!saving" @closed="emit('closed')">
 		<el-form ref="formRef" :model="form" :rules="rules" :disabled="saving" label-position="top" @submit.prevent="save">
@@ -15,13 +15,13 @@
 			<el-button :disabled="saving" @click="visible = false">取消</el-button>
 			<el-button type="primary" :loading="saving" @click="save">保存</el-button>
 		</template>
-	</el-dialog>
+	</AdminDialog>
 </template>
 
 <script setup>
+import AdminDialog from "@/uni_modules/ucs-design-admin/components/ucs-admin-dialog/ucs-admin-dialog.vue";
 import { reactive, ref } from 'vue'
-import { ElButton, ElDialog, ElForm, ElFormItem, ElInput, ElMessage } from 'element-plus'
-import 'element-plus/es/components/dialog/style/css.mjs'
+import { ElButton, ElForm, ElFormItem, ElInput, ElMessage } from 'element-plus'
 import '@/uni_modules/ucs-design-admin/common/styles/dialog.css'
 import { codeHint, codePattern, codePlaceholder, uppercaseCode } from '@/uni_modules/ucs-design-admin/common/business-code.js'
 import { describeRequestError } from '@/uni_modules/ucs-design-admin/common/session-errors.js'

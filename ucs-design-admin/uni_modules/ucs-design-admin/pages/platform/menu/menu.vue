@@ -1,5 +1,5 @@
 <template>
-	<ucs-admin-layout title="菜单管理" mode="card" :padding="false">
+	<ucs-admin-layout title="菜单管理" mode="card" :padding="false" :scrollable="false">
 		<template #header-left>
 			<el-form inline class="menu-search" @submit.prevent="search">
 				<el-form-item>
@@ -149,7 +149,7 @@
 			<span class="hint">排序值越小越靠前；停用目录会隐藏其下级菜单。删除菜单前，需先处理其下级菜单和所属权限。</span>
 		</template>
 	</ucs-admin-layout>
-	<el-dialog
+	<AdminDialog
 		v-model="permissionVisible"
 		:title="permissionTitle + ' · 操作权限'"
 		width="1100px"
@@ -160,8 +160,8 @@
 		:close-on-click-modal="false"
 	>
 		<PermissionPanel :menu-id="permissionMenuId" @change="load" />
-	</el-dialog>
-	<el-dialog
+	</AdminDialog>
+	<AdminDialog
 		v-model="editorVisible"
 		:title="editing ? '编辑菜单' : '新增菜单'"
 		width="620px"
@@ -219,8 +219,7 @@
 			</el-form-item>
 			<el-form-item label="菜单标识" prop="menu_id">
 				<div class="field">
-					<el-input v-model="form.menu_id" :disabled="editing" placeholder="如 system_users" maxlength="100" />
-					<text class="hint">唯一标识，创建后不可修改。</text>
+					<el-input v-model="form.menu_id" :disabled="editing" placeholder="请输入菜单标识，创建后不可修改" maxlength="100" />
 				</div>
 			</el-form-item>
 			<el-form-item v-if="form.menu_type === MENU_TYPE.PAGE" label="显示端" prop="client_type">
@@ -333,20 +332,20 @@
 			<el-button :disabled="saving || iconUploading" @click="editorVisible = false">取消</el-button>
 			<el-button type="primary" :loading="saving" :disabled="iconUploading || editorLoading || !editorReady" @click="save">保存</el-button>
 		</template>
-	</el-dialog>
+	</AdminDialog>
 </template>
 
 <script setup>
+import AdminDialog from "../../../components/ucs-admin-dialog/ucs-admin-dialog.vue";
 import { importTenantAdmin, describeRequestError, tableLoadError } from '../../../common/session-errors.js';
 import { showOperationError } from '../../../common/operation-error.js';
 import RecycleTools from '../../../components/ucs-admin-recycle-bin/RecycleTools.vue';
 import '../../../common/styles/dialog.css';
-import { ElAlert, ElButton, ElCheckbox, ElCheckboxGroup, ElDialog, ElForm, ElFormItem, ElIcon, ElImage, ElInput, ElInputNumber, ElOption, ElRadioButton, ElRadioGroup, ElSelect, ElSwitch, ElTable, ElTableColumn, ElTag, ElTreeSelect, ElUpload, vLoading } from 'element-plus';
+import { ElAlert, ElButton, ElCheckbox, ElCheckboxGroup, ElForm, ElFormItem, ElIcon, ElImage, ElInput, ElInputNumber, ElOption, ElRadioButton, ElRadioGroup, ElSelect, ElSwitch, ElTable, ElTableColumn, ElTag, ElTreeSelect, ElUpload, vLoading } from 'element-plus';
 import 'element-plus/es/components/alert/style/css.mjs';
 import 'element-plus/es/components/button/style/css.mjs';
 import 'element-plus/es/components/checkbox/style/css.mjs';
 import 'element-plus/es/components/checkbox-group/style/css.mjs';
-import 'element-plus/es/components/dialog/style/css.mjs';
 import 'element-plus/es/components/form/style/css.mjs';
 import 'element-plus/es/components/form-item/style/css.mjs';
 import 'element-plus/es/components/icon/style/css.mjs';
@@ -612,15 +611,7 @@ async function openEditor(row, parent = '') {
 					enable: row.enable !== false
 			  }
 			: {
-					parent_id: parent,
-
-					sort: Math.min(
-						999999,
-						Math.max(
-							0,
-							...rows.value.filter((item) => (item.parent_id || '') === parent).map((item) => item.sort || 0)
-						) + 1
-					)
+					parent_id: parent
 			  }
 	);
 	if (form.menu_type === MENU_TYPE.DIRECTORY) {
@@ -638,8 +629,6 @@ async function openEditor(row, parent = '') {
 		permissions.value = result.permissions || [];
 		Object.assign(auth, result.auth);
 		editorReady.value = true;
-		if (!row) form.sort = Math.min(999999, Math.max(0, ...rows.value
-			.filter((item) => (item.parent_id || '') === parent).map((item) => item.sort || 0)) + 1);
 	} catch (e) {
 		if (session === editorSession) showOperationError(message(e));
 	} finally {

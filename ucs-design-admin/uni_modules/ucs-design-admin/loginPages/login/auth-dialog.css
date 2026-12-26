@@ -33,9 +33,11 @@
 
 .auth-dialog .el-dialog__body {
     min-height: 0;
-    padding: 20px var(--auth-dialog-padding) 24px;
-    overflow: auto;
+    padding: 0;
+    overflow: hidden;
 }
+
+.auth-dialog .dialog-scroll-content { padding: 20px var(--auth-dialog-padding) 24px; }
 
 .auth-dialog .el-form-item {
     margin-bottom: 20px;

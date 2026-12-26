@@ -1,4 +1,4 @@
-export const loginPath = '/uni_modules/ucs-design-admin/pages/login/login';
+export const loginPath = '/uni_modules/ucs-design-admin/loginPages/login/login';
 const storageKey = 'ucs-admin-login-tenant-no';
 
 export const isTenantNo = value => typeof value === 'string' && /^\d{5}$/.test(value);

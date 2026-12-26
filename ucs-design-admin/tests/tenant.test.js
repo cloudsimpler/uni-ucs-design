@@ -443,7 +443,7 @@ test('标准业务模板：页面、表单、回收站与独立云对象契约�
     }]))
   }
   const context = {
-    ref, reactive, computed, importTenantAdmin, RecycleTools: {}, ProductEditor: {}, onMounted() {}, onBeforeUnmount() {},
+    AdminDialog: {}, ref, reactive, computed, importTenantAdmin, RecycleTools: {}, ProductEditor: {}, onMounted() {}, onBeforeUnmount() {},
     ElMessageBox: { confirm: async () => true }, ElMessage: { success() {} },
     tableLoadError(e) { throw e }, describeRequestError(e) { throw e }
   }
@@ -1030,7 +1030,7 @@ test('页面授权联动查询并独立控制代管，云端拒绝缺少查询�
   const component = vm.runInNewContext(script.content.replace(/^import .*$/gm, '') + '\ncomponent', {
     ...require('vue'), importTenantAdmin: () => ({}), useListPagination: () => ({}), menuTree: vm.runInNewContext(fs.readFileSync(path.resolve(root, '../../../common/menu.js'), 'utf8')
       .replace(/^export /gm, '') + '\nmenuTree'),
-    onMounted() {}, onBeforeUnmount() {}, RecycleTools: {}, MemberDialog: {}, store: {}
+    onMounted() {}, onBeforeUnmount() {}, AdminDialog: {}, RecycleTools: {}, MemberDialog: {}, store: {}
   })
   const page = component.setup({}, { expose() {} })
   page.auth.value = result.auth
@@ -2500,4 +2500,33 @@ test('部门和角色允许一次添加超过100人，保留参数验证和事�
    else assert.deepEqual(user.role, ['other', 'team'])
   }
  }
+})
+
+test('公共弹窗正文使用单个滚动容器，表格直通，底部插槽固定在外层', async () => {
+ const Vue = require('vue')
+ const { renderToString } = require('@vue/server-renderer')
+ const filename = path.resolve(root, '../../../components/ucs-admin-dialog/ucs-admin-dialog.vue')
+ const compiler = require('vue/compiler-sfc')
+ const { descriptor } = compiler.parse(fs.readFileSync(filename, 'utf8'), { filename })
+ const script = compiler.compileScript(descriptor, { id: 'dialog', inlineTemplate: true })
+ const source = script.content
+  .replace(/import \{([^}]+)\} from ['"]vue['"];?/g, (_, names) => 'const {' + names.replace(/ as /g, ': ') + '} = Vue;')
+  .replace(/^import .*$/gm, '')
+  .replace('export default', 'const component =')
+ const ElDialog = { inheritAttrs: false, setup(_, { attrs, slots }) {
+  return () => Vue.h('section', { class: attrs.class }, [slots.default?.(), Vue.h('footer', slots.footer?.())])
+ } }
+ const ElScrollbar = { setup(_, { slots }) { return () => Vue.h('article', { 'data-scroll': 'true' }, slots.default?.()) } }
+ const component = vm.runInNewContext(source + '\ncomponent', { Vue, ElDialog, ElScrollbar })
+ async function render(attrs) {
+  return renderToString(Vue.createSSRApp({ render: () => Vue.h(component, attrs, {
+   default: () => Vue.h('span', '正文'), footer: () => Vue.h('button', '保存')
+  }) }))
+ }
+ const form = await render({ class: 'admin-form-dialog', modelValue: true })
+ assert.equal((form.match(/data-scroll/g) || []).length, 1)
+ assert.ok(form.indexOf('</article>') < form.indexOf('<footer>'))
+ const table = await render({ class: 'admin-form-dialog admin-table-dialog', modelValue: true })
+ assert.equal(table.includes('data-scroll'), false)
+ assert.ok(table.includes('正文'))
 })

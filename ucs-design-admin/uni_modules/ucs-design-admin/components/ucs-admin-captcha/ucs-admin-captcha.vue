@@ -1,5 +1,5 @@
 <template>
-	<el-dialog append-to-body v-model="visible" :close-on-click-modal="false" align-center width="min(90vw, 520px)" @opened="focusFirstInput">
+	<AdminDialog append-to-body v-model="visible" :close-on-click-modal="false" align-center width="min(90vw, 520px)" @opened="focusFirstInput">
 		<template #header>
 			图形验证码
 		</template>
@@ -13,13 +13,13 @@
 				请输入图片中的验证码，点击图片可刷新。
 			</div>
 		</div>
-	</el-dialog>
+	</AdminDialog>
 </template>
 
 <script setup>
+import AdminDialog from "../ucs-admin-dialog/ucs-admin-dialog.vue";
 import { describeRequestError } from '../../common/session-errors.js';
-import { ElDialog, ElInputOtp, vLoading } from 'element-plus';
-import 'element-plus/es/components/dialog/style/css.mjs';
+import { ElInputOtp, vLoading } from 'element-plus';
 import 'element-plus/es/components/input-otp/style/css.mjs';
 import 'element-plus/es/components/loading/style/css.mjs';
 

@@ -24,7 +24,7 @@
 	padding: 11px 16px;
 	box-sizing: border-box;
 	border-top: 1px solid var(--el-border-color-light);
-	overflow-x: auto;
+	overflow: hidden;
 }
 @media (max-width: 760px) {
 	.profile-fields {
@@ -34,3 +34,5 @@
 		padding-inline: 8px;
 	}
 }
+
+.profile-pagination { max-width: 100%; }

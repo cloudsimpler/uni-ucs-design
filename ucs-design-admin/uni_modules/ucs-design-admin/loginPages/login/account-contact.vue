@@ -2,7 +2,7 @@
   <contact-code-form v-if="inline" ref="inlineForm" inline :show-tenant="!tenantLocked" :tenant-no="tenantNo()"
     :contact="contact" :code="code" :busy="busy" :cooldown="cooldown"
     @tenant="emit('update:tenantNo', $event)" @contact="changeContact" @code="code = $event" @send="send" @verify="verify()" />
-  <el-dialog v-model="visible" class="auth-dialog" :title="purpose === 'reset' ? '找回密码' : proof ? '选择登录账号' : '验证码登录'" align-center
+  <AdminDialog v-model="visible" class="auth-dialog" :title="purpose === 'reset' ? '找回密码' : proof ? '选择登录账号' : '验证码登录'" align-center
     :close-on-click-modal="false" :close-on-press-escape="!busy" :show-close="!busy" @closed="clear">
     <template v-if="!proof">
       <contact-code-form ref="dialogForm" :show-tenant="purpose === 'reset' && !tenantLocked" :tenant-no="tenantNo()"
@@ -27,16 +27,16 @@
       </el-form>
       <el-button class="auth-dialog-primary" type="primary" :loading="busy" :disabled="!selectedUid" @click="finish">{{ purpose === 'reset' ? '确认重置' : '登录所选账号' }}</el-button>
     </template>
-  </el-dialog>
+  </AdminDialog>
   <ucs-admin-captcha ref="captchaRef" :scene="captchaScene" @change="onCaptcha" />
 </template>
 
 <script setup>
+import AdminDialog from "../../components/ucs-admin-dialog/ucs-admin-dialog.vue";
 import { showLoginError } from '../../common/session-errors.js';
-import { ElAvatar, ElButton, ElDialog, ElForm, ElFormItem, ElInput, ElTag } from 'element-plus';
+import { ElAvatar, ElButton, ElForm, ElFormItem, ElInput, ElTag } from 'element-plus';
 import 'element-plus/es/components/avatar/style/css.mjs';
 import 'element-plus/es/components/button/style/css.mjs';
-import 'element-plus/es/components/dialog/style/css.mjs';
 import 'element-plus/es/components/form/style/css.mjs';
 import 'element-plus/es/components/form-item/style/css.mjs';
 import 'element-plus/es/components/input/style/css.mjs';
