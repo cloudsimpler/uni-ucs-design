@@ -7,7 +7,7 @@ description: 在使用 uni_modules/ucs-design-admin 的 uni-app 项目中新增�
 
 本文件供后续框架维护和业务开发使用，规定实现方式、公共契约及验证要求。安装部署与功能说明见 [README.md](README.md)，可复制的前后端示例见 [业务模板说明](templates/business/README.md)。具体行为以当前代码为依据，分析建议不自动视为已实施功能。
 
-下文路径以本模块为基准。项目入口 main.js、路由 pages.json 和 tests/ 位于项目根目录。
+下文路径以本模块为基准。[项目入口](../../main.js)、[路由](../../pages.json) 和 [测试](../../tests/) 位于项目根目录。
 
 ## 工作流程与修改范围
 
@@ -35,29 +35,45 @@ description: 在使用 uni_modules/ucs-design-admin 的 uni-app 项目中新增�
 ## 初始化与页面布局
 
 - 页面保持 Vue 3 script setup 写法，显式引入使用的 Element Plus 组件、指令和样式，避免运行时无法解析组件。
-- 登录组件位于 loginPages/login/，路由和跳转统一引用 common/login-tenant.js 的 loginPath，与项目 pages.json 中登录页注册及 uniIdRouter.loginPage 保持一致。
+- [登录页面](loginPages/login/login.vue)位于 `loginPages/login/`，跳转使用 [loginPath](common/login-tenant.js)，与项目 pages.json 中登录页注册及 uniIdRouter.loginPage 保持一致。
 - 根入口通过 app.use() 安装 [框架插件](index.js)。Element Plus 中文配置、基础和深色样式、租户短链解析仅在 WEB 条件编译区加载，不在各页面重复初始化。
 - 使用 [公共布局](components/ucs-admin-layout/ucs-admin-layout.vue)，复用公共样式 [variables.css](common/styles/variables.css)、[dialog.css](common/styles/dialog.css) 和表格样式，避免页面复制布局内部实现。
 
 | 布局契约 | 用途 |
 |---|---|
+| 省略 `mode` | 只渲染默认插槽，忽略 `title`、所有命名插槽及分页配置，无顶部和左侧留白 |
 | mode="table" | 标准列表，默认提供底部右侧分页 |
 | mode="card" | 树表、内容页，按需提供底部统计 |
-| mode="split" 与 #aside | 左侧分类或导航贯穿内容区，右侧独立承载工具栏、内容和底部 |
+| mode="split" 与 #aside | 左侧分类或导航贯穿内容区，右侧独立承载工具栏、内容和底部。传入含 `count` 的 `pagination` 时提供默认分页 |
 | #header-left | 查询控件或当前区域标题 |
 | #header-right | 新增、上传、回收站、刷新 |
 | #footer-left | 统计、筛选、勾选及批量操作 |
 | #footer-right | 自定义替换默认分页 |
 | #header、#footer | 需要完全自定义整个区域时使用 |
 
-- 默认未传 mode 时仅渲染默认插槽，忽略 title、Header、Footer、aside 和分页配置，不添加外层顶部、左侧留白；鉴权、异常与代管提示保持生效。card、table、split 使用 admin-viewport--spaced 保留统一外层间距。所有模式均保留高度约束和内部滚动；padding 属性仅控制卡片内容内边距，不控制外层间距。
-- 显式设置 mode 时，Header 仅在 title 非空或提供 header、header-left、header-right 插槽时显示，不从菜单名称回退标题。无标题和 Header 插槽时隐藏整个 Header，底部分页与内容布局保持独立。
-- split 模式传入含 count 的 pagination 时提供默认分页，未传入则保持无分页导航布局。保持左右区域独立滚动，不让右侧分页跨到分类下方。
-- 所有公共布局统一启用 admin-viewport，在页面可用高度内显示。Header 和 Footer 不收缩，卡片和普通内容使用内部滚动；内容容器保持 min-height=0，外层隐藏溢出。带 Footer 的卡片仅内容区滚动，表格及素材列表继续由各自内部区域负责滚动，避免双滚动条。高度和页面外边距集中在 viewport.css 维护。内容和侧栏滚动使用 Element Plus ElScrollbar，Header、Footer 放在滚动区域外。表格模式保留 ElTable 内置滚动；card 或 split 中已有表格、素材列表等独立滚动区域时传 scrollable=false，由内容组件负责唯一的滚动容器。禁止为已迁移区域添加原生滚动条覆盖样式。
+- 所有模式保留鉴权、异常、代管提示和可用高度约束。[viewport.css](common/styles/viewport.css) 统一维护高度和外层间距。只有 `card`、`table`、`split` 添加顶部和左侧间距。`padding` 仅控制卡片滚动内容的内边距。
+- 显式指定模式后，传入非空 `title` 或任一头部插槽才显示 Header，不自动读取菜单名称。Header 和 Footer 固定在滚动区外。
+- 每个区域只保留一个纵向滚动容器。正文和侧栏默认使用 ElScrollbar，表格模式由 ElTable 滚动。内容自行滚动时传 `:scrollable="false"`，可收缩容器设置 `min-height: 0`。无需原生滚动条覆盖样式。
 - 标准列表传 pagination、loading，监听 change。表格 height="100%"，内容区设置可收缩高度。
-- 树形表格保留完整父子关系。部门和菜单使用 card、padding=false；使用 admin-tree-table、indent=20，展开箭头、选择框、图标与文字垂直居中，展开热区无悬停底色。
-- 管理型表格弹窗使用 admin-form-dialog、admin-table-dialog 和 body-class="admin-table-dialog-body"；嵌套时 append-to-body，工具栏使用 admin-table-toolbar 与 admin-table-toolbar-actions。表格填满剩余空间，分页放 footer。说明使用 admin-table-dialog-note。
+- 树形表格保留完整父子关系。部门和菜单使用 `mode="card"`、`:padding="false"` 和 `:scrollable="false"`；使用 admin-tree-table、indent=20，展开箭头、选择框、图标与文字垂直居中，展开热区无悬停底色。
+
+## 弹窗与表单
+
+- 使用[公共弹窗](components/ucs-admin-dialog/ucs-admin-dialog.vue)转发 ElDialog 属性、事件和命名插槽。表单和详情正文通过 ElScrollbar 滚动，标题和底部固定，权限树随正文滚动。
+- 表格弹窗和回收站通过 `admin-table-dialog` 或 `body-class="admin-table-dialog-body"` 让公共弹窗跳过正文滚动层。
+- 管理型表格弹窗配合 `admin-form-dialog`，嵌套时 append-to-body，工具栏使用 admin-table-toolbar 与 admin-table-toolbar-actions。表格填满剩余空间，分页放 footer。说明使用 admin-table-dialog-note。
 - 选择容器复用 ucs-admin-picker-dialog，无搜索需求传 searchable=false。保存期间禁止重复确认和关闭。
+
+### 打开表单时的查询
+
+优先使用默认值和列表记录副本，仅补查缺少的数据。异步失败时保留已有授权，写入时由服务端复核权限、关联和业务约束。
+
+| 场景 | 初始化规则 |
+|---|---|
+| [菜单](pages/platform/menu/menu.vue) | 新增排序默认 0，无需查询权限。编辑通过 `listMenus` 的 `permission_menu_id` 查询当前菜单的关联权限 |
+| [系统用户](pages/system/user/user-manager.vue) | 按需加载部门。登录权限放在角色前，进入「部分应用」才加载并缓存应用选项，详情按展示需要加载 |
+| 角色 | 普通编辑只回填资料，进入菜单授权时再加载权限树并同步勾选 |
+| 应用及版本 | 每次打开只创建一次默认表单对象，再合并编辑数据 |
 
 ## 分页、加载与异常
 
@@ -183,7 +199,3 @@ description: 在使用 uni_modules/ucs-design-admin 的 uni-app 项目中新增�
 - 分页检查查询重置、页容量、末页修正和请求竞态；有可用运行环境时检查加载、空数据、失败、正常数据及窄窗口。未进行浏览器实测时如实说明。
 - 权限与数据改动验证允许和拒绝路径、跨租户访问、初始管理员、代管、关联变化及事务回滚。使用隔离测试数据。
 - 交付说明实际修改、验证结果和未验证项；涉及云端时区分需要同步的云对象、公共模块、Schema、索引与历史数据处理，不能将本地改动说成已部署。
-
-表单及详情弹窗使用 ucs-admin-dialog，统一转发 ElDialog 属性、事件和命名插槽，正文由 ElScrollbar 滚动，标题和底部独立固定。管理型表格和回收站通过 admin-table-dialog 或 admin-table-dialog-body 声明，直接渲染表格，不再包正文滚动条。人员选择容器、分页溢出及登录面板使用 ElScrollbar，禁止恢复原生滚动条伪元素样式；权限树随表单正文滚动，避免双层纵向滚动。
-
-新增和编辑弹窗优先使用默认值与列表记录回填，避免为打开表单重复查询详情。菜单新增不查询操作权限，编辑通过 listMenus 的 permission_menu_id 仅查询当前菜单关联权限。系统用户部门选项按表单需要加载，应用选项仅进入部分应用模式时加载并复用缓存，详情按展示需要加载；异步失败不得清空已有授权。角色普通资料编辑不初始化授权树，菜单权限模式单独查询并同步勾选。应用及版本编辑只生成一次默认表单对象。所有写入仍由服务端校验当前权限、关联和业务约束。

@@ -23,19 +23,20 @@ module.exports = {
   },
 
   async getOrders(params = {}) {
-    this.admin.checkPermission('ORDER_READ')
+    this.admin.checkPermission('READ_ORDER')
     return { errCode: 0, ...await listPage(this.admin.db, 'orders', params, ['name'], [['_id', 'asc']]) }
   },
 
   async addOrder({ name } = {}) {
-    this.admin.checkPermission('ORDER_CREATE')
+    this.admin.checkPermission('CREATE_ORDER')
     if (typeof name !== 'string' || !name.trim()) throw new Error('请输入订单名称')
-    return this.admin.db.collection('orders').add({ name: name.trim() })
+    const { id } = await this.admin.db.collection('orders').add({ name: name.trim() })
+    return { errCode: 0, id }
   }
 }
 ```
 
-示例集合和权限码需在业务中自行定义。公共入口仅校验后台身份，业务方法需显式检查操作权限、数据归属细则和输入字段。checkPlatform() 只检查租户范围，不能替代 checkPermission()。
+示例只演示查询和新增。请在业务中定义集合，并在同一页面菜单下登记 `READ_ORDER` 和 `CREATE_ORDER`。完整的按钮授权和异常处理见[商品云对象](../../../../templates/business/cloudfunctions/product-co/index.obj.js)。公共入口仅校验后台身份，业务方法需显式检查操作权限、数据归属细则和输入字段。checkPlatform() 只检查租户范围，不能替代 checkPermission()。
 
 ## 身份和代管
 
@@ -53,8 +54,19 @@ module.exports = {
 ## 业务数据工具
 
 - `businessCode(value, label)` 去除首尾空格后校验 1～32 位编码，首字符为英文字母，其余允许字母、数字、下划线和短横线，返回大写。
-- `listPage(db, table, params, fields, order, { where, projection } = {})` 使用作用域数据库。客户端仅传 keyword、page 和 pageSize，页容量为 1～100。服务器指定可搜索字段、排序、额外过滤条件和响应投影。返回 data、total、page 和 pageSize，自动回退越界页。
 - `admin.writeUnique(table, keys, ownId, write, label)` 在当前租户内按服务端构造的唯一字段组合检查。新增传 null，编辑传自身 ID。回调使用 admin.db 写入。重复时返回 BUSINESS_DUPLICATE，回收占用返回 BUSINESS_RECYCLED。为同一组合建立包含 tenant_id 的唯一索引以防并发冲突。
+
+## 分页与回收站
+
+| 场景 | 请求字段 | 返回分页字段 |
+|---|---|---|
+| [主列表](lib/list-page.js) | `keyword`、`page`、`pageSize` | `page`、`pageSize`、`total` |
+| [回收站](lib/business-data.js) | `current`、`size` | `pagination.current`、`pagination.size`、`pagination.count` |
+
+两者均返回 `data`，默认第 1 页、每页 20 条。每页可取 1～100 条，越界时返回修正后的页码。页容量与成员批量提交人数相互独立。
+
+- `listPage(db, table, params, fields, order, { where, projection } = {})` 由服务端指定搜索列、排序、附加条件和返回字段。排序末项使用唯一字段，确保跨页顺序稳定。
+- 回收列表和恢复使用所属页面的删除权限。方法先执行 `checkPermission`，再调用下列工具，业务数据范围与主列表保持一致。
 - `createContext(this, { collections: ['orders'], softDelete: ['orders'] })` 为指定表启用软删除。新增自动设置 is_deleted 为 false。查询和事务按有效状态过滤，remove 返回更新结果，删除审计使用真实操作人。未启用的表仍物理删除。已有表缺失 false 标记的行不会出现在有效列表中。
 - `admin.listDeleted(table, { current, size }, { title: 'name', code: 'order_code', where })` 仅返回本租户已删除记录的展示字段和 pagination。业务接口另行返回 auth.restore。
 - `admin.restore(table, id, { where, validate } = {})` 仅恢复指定范围内仍已删除的记录，保留删除痕迹。可在异步 validate(row) 中拒绝不满足条件的恢复。涉及跨表强一致性的业务需单独设计事务。
