@@ -15,6 +15,10 @@
 				</template>
 			</UcsAdminException>
 		</el-scrollbar>
+		<component v-else-if="!mode" :is="usesScrollbar() ? ElScrollbar : 'div'" class="layout-body"
+			:view-class="usesScrollbar() ? 'layout-scroll-view' : undefined">
+			<slot />
+		</component>
 		<div v-else :class="mode === 'split' ? 'layout-panel layout-split' : 'layout-flow'">
 			<aside v-if="mode === 'split' && $slots.aside" class="split-aside"><el-scrollbar height="100%"><slot name="aside" /></el-scrollbar></aside>
 			<section class="layout-main">
@@ -218,12 +222,12 @@ import 'element-plus/es/components/scrollbar/style/css.mjs';
 	const layoutRef = ref(null);
 	const paginationOptions = reactive({ current: 1, size: PAGE_SIZE, count: 0 });
 	watch(
-		() => [props.pagination.current, props.pagination.size, props.pagination.count, props.total],
+		() => props.mode ? [props.pagination.current, props.pagination.size, props.pagination.count, props.total] : [],
 		([current, size, count, total]) => {
 			Object.assign(paginationOptions, {
 				current: current ?? 1,
 				size: size ?? PAGE_SIZE,
-				count: count ?? total
+				count: count ?? total ?? 0
 			});
 		},
 		{ immediate: true }

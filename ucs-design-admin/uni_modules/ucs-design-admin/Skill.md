@@ -50,8 +50,8 @@ description: 在使用 uni_modules/ucs-design-admin 的 uni-app 项目中新增�
 | #footer-right | 自定义替换默认分页 |
 | #header、#footer | 需要完全自定义整个区域时使用 |
 
-- 默认未传 mode 时不添加外层顶部、左侧留白，card、table、split 使用 admin-viewport--spaced 保留统一外层间距。所有模式均保留高度约束和内部滚动；padding 属性仅控制卡片内容内边距，不控制外层间距。
-- Header 仅在 title 非空或提供 header、header-left、header-right 插槽时显示，不从菜单名称回退标题。无标题和 Header 插槽时隐藏整个 Header，底部分页与内容布局保持独立。
+- 默认未传 mode 时仅渲染默认插槽，忽略 title、Header、Footer、aside 和分页配置，不添加外层顶部、左侧留白；鉴权、异常与代管提示保持生效。card、table、split 使用 admin-viewport--spaced 保留统一外层间距。所有模式均保留高度约束和内部滚动；padding 属性仅控制卡片内容内边距，不控制外层间距。
+- 显式设置 mode 时，Header 仅在 title 非空或提供 header、header-left、header-right 插槽时显示，不从菜单名称回退标题。无标题和 Header 插槽时隐藏整个 Header，底部分页与内容布局保持独立。
 - split 模式传入含 count 的 pagination 时提供默认分页，未传入则保持无分页导航布局。保持左右区域独立滚动，不让右侧分页跨到分类下方。
 - 所有公共布局统一启用 admin-viewport，在页面可用高度内显示。Header 和 Footer 不收缩，卡片和普通内容使用内部滚动；内容容器保持 min-height=0，外层隐藏溢出。带 Footer 的卡片仅内容区滚动，表格及素材列表继续由各自内部区域负责滚动，避免双滚动条。高度和页面外边距集中在 viewport.css 维护。内容和侧栏滚动使用 Element Plus ElScrollbar，Header、Footer 放在滚动区域外。表格模式保留 ElTable 内置滚动；card 或 split 中已有表格、素材列表等独立滚动区域时传 scrollable=false，由内容组件负责唯一的滚动容器。禁止为已迁移区域添加原生滚动条覆盖样式。
 - 标准列表传 pagination、loading，监听 change。表格 height="100%"，内容区设置可收缩高度。

@@ -2595,3 +2595,39 @@ test('系统用户应用选项只在部分应用模式加载，并复用已加�
  assert.equal(ctx.appsError.value, '加载失败')
  assert.equal(ctx.appsLoading.value, false)
 })
+
+test('默认布局仅渲染默认插槽，保留内部滚动、鉴权和代管提示', async () => {
+ const Vue = require('vue'), { renderToString } = require('@vue/server-renderer')
+ const compiler = require('vue/compiler-sfc'), dom = require('@vue/compiler-dom')
+ const filename = path.resolve(root, '../../../components/ucs-admin-layout/ucs-admin-layout.vue')
+ const { descriptor } = compiler.parse(fs.readFileSync(filename, 'utf8'), { filename })
+ const render = new Function('Vue', dom.compile(descriptor.template.content, { mode: 'function' }).code)(Vue)
+ const scrollbar = { setup(_, { slots }) { return () => Vue.h('article', { 'data-scroll': 'yes' }, slots.default?.()) } }
+ const marker = { setup() { return () => Vue.h('span', '代管提示') } }
+ async function output(extra = {}) {
+  const state = {
+   mode: '', title: '忽略标题', scrollable: true, accessLoading: false, pageAllowed: true,
+   store: { delegation: true }, ElScrollbar: scrollbar,
+   usesScrollbar() { return this.scrollable },
+   hasHeader() { throw new Error('默认模式不应读取Header配置') },
+   hasFooter() { throw new Error('默认模式不应读取Footer配置') },
+   pagination: { current: 1, count: 100 }, ...extra
+  }
+  const page = { render, setup: () => state }
+  return renderToString(Vue.createSSRApp({ render: () => Vue.h(page, null, {
+   default: () => Vue.h('p', '默认内容'), header: () => '不应显示Header',
+   footer: () => '不应显示Footer', aside: () => '不应显示aside'
+  }) }).component('ucs-admin-delegation', marker).component('el-scrollbar', scrollbar).component('el-skeleton', { render: () => Vue.h('span', '加载中') }))
+ }
+ const content = await output()
+ assert.ok(content.includes('默认内容'))
+ assert.ok(content.includes('代管提示'))
+ assert.ok(content.includes('data-scroll'))
+ for (const value of ['忽略标题', '不应显示', 'layout-header', 'layout-footer', 'admin-viewport--spaced']) assert.equal(content.includes(value), false)
+ const ownScroll = await output({ scrollable: false })
+ assert.ok(ownScroll.includes('默认内容'))
+ assert.equal(ownScroll.includes('data-scroll'), false)
+ const loading = await output({ accessLoading: true })
+ assert.equal(loading.includes('默认内容'), false)
+ assert.ok(loading.includes('加载中'))
+})
