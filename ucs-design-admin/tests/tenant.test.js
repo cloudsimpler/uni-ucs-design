@@ -944,7 +944,7 @@ test('平台角色种子与开通租户使用同一内置角色定义，平台�
   assert.equal(isPlatformAdmin('00000', ['系统管理员']), false)
 })
 
-test('内置 admin 禁止维护，企业租户仅获得本租户产品包权限', async () => {
+test('内置 admin 禁止维护，企业租户仅获得本租户产品权限', async () => {
   const db = memoryDatabase()
   const tenant = { _id: 'tenant-a', tenant_no: '00001', type: 'enterprise', enabled: true, product_package_ids: ['package'] }
   await db.collection('ucsdb-tenants').add(tenant)
@@ -1162,7 +1162,7 @@ test('签名权限按租户隔离，新的签发读取最新的产品包', async
   }
   assert.equal((await menus.where({ menu_id: 'platform_tenants' }).get()).data.length, 1)
   assert.equal((await menus.where({ menu_id: 'platform' }).get()).data[0].name, '系统运维')
-  assert.equal((await menus.where({ menu_id: 'platform_product_packages' }).get()).data[0].name, '租户产品包')
+  assert.equal((await menus.where({ menu_id: 'platform_product_packages' }).get()).data[0].name, '租户产品')
   const [menuManagement] = (await menus.where({ menu_id: 'platform_menus' }).get()).data
   assert.equal(menuManagement.parent_id, 'platform')
   assert.equal(menuManagement.url, '/uni_modules/ucs-design-admin/pages/platform/menu/menu')
@@ -2471,4 +2471,33 @@ test('部门和角色成员添加复用新增、移除复用删除，隔离租�
  const creator = make('role', ['CREATE_UNI_ID_ROLES'])
  await assert.rejects(creator.change({ role_id: 'admin', members: [{ uid: 'staff' }, { uid: 'initial' }] }, true))
  assert.deepEqual((await source.collection('uni-id-users').doc('staff').get()).data[0].role, ['other'])
+})
+
+test('部门和角色允许一次添加超过100人，保留参数验证和事务回滚', async () => {
+ const db = memoryDatabase()
+ const { createMemberAdmin } = require(path.join(root, 'module/admin/member-management'))
+ await db.collection('ucsdb-department').add({ _id: 'dept', tenant_id: 'a', enabled: true })
+ await db.collection('uni-id-roles').add({ role_id: 'team', tenant_id: 'a' })
+ const members = Array.from({ length: 101 }, (_, i) => ({ uid: 'user-' + i, department_id: '' }))
+ for (const { uid } of members) await db.collection('uni-id-users').add({
+  _id: uid, tenant_id: 'a', account_type: 0, status: 0, role: ['other']
+ })
+ for (const [type, suffix, target] of [
+  ['department', 'UCSDB_DEPARTMENT', { department_id: 'dept' }],
+  ['role', 'UNI_ID_ROLES', { role_id: 'team' }]
+ ]) {
+  const api = createMemberAdmin({ db: scopedDatabase(db, { tenantId: 'a', uid: 'operator', permissions: ['CREATE_' + suffix] }) }, type)
+  for (const invalid of [[], null, [members[0], members[0]], [{ uid: '' }]])
+   await assert.rejects(api.change({ ...target, members: invalid }, true))
+  await assert.rejects(api.change({ ...target, members: [...members, { uid: 'missing', department_id: '' }] }, true))
+  assert.deepEqual((await db.collection('uni-id-users').doc('user-0').get()).data[0].role, ['other'])
+  if (type === 'department') assert.equal((await db.collection('uni-id-users').doc('user-0').get()).data[0].department_id, undefined)
+  await api.change({ ...target, members }, true)
+  const users = await Promise.all(members.map(async ({ uid }) => (await db.collection('uni-id-users').doc(uid).get()).data[0]))
+  assert.equal(users.length, 101)
+  for (const user of users) {
+   if (type === 'department') assert.equal(user.department_id, 'dept')
+   else assert.deepEqual(user.role, ['other', 'team'])
+  }
+ }
 })

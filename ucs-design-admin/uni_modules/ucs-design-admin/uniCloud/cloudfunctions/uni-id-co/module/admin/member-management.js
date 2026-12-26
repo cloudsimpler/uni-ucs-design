@@ -28,10 +28,10 @@ function createMemberAdmin(context, type) {
   async change(params = {}, adding) {
    const { auth, target, id } = await authorize(params, adding ? 'CREATE' : 'DELETE')
    const selections = adding ? params.members : [{ uid: params.uid, department_id: params.expected_department_id }]
-   if (!Array.isArray(selections) || !selections.length || selections.length > 100 ||
+   if (!Array.isArray(selections) || !selections.length ||
        selections.some(row => !row || typeof row.uid !== 'string' || !row.uid ||
         (type === 'department' && typeof row.department_id !== 'string')) ||
-       new Set(selections.map(row => row.uid)).size !== selections.length) fail('请选择有效人员，每次最多 100 人')
+       new Set(selections.map(row => row.uid)).size !== selections.length) fail('请选择有效且不重复的人员')
    if (adding && type === 'department' && !effectiveEnabled(await ctx.all(cfg.table), id)) fail('部门已停用，无法添加人员')
    const tx = await db.startTransaction()
    try {

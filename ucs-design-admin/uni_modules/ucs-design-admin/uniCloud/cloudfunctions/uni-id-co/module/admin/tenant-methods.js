@@ -283,7 +283,7 @@ module.exports = {
   async listProductPackages(params = {}) {
     const { db, actor } = await platform(this)
     const auth = capabilities(actor, packageRights)
-    if (!auth.read) fail('没有租户产品包操作权限')
+    if (!auth.read) fail('没有租户产品操作权限')
     return { errCode: 0, auth, ...await searchPackages(db, params) }
   },
   async getProductPackageOptions({ _id, keyword = '', current = 1, size = 20 } = {}) {

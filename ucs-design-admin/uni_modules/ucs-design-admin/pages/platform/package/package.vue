@@ -1,5 +1,5 @@
 <template>
-	<ucs-admin-layout title="租户产品包" mode="table" :loading="loading" :pagination="pagination" @change="changePage">
+	<ucs-admin-layout title="租户产品" mode="table" :loading="loading" :pagination="pagination" @change="changePage">
 		<template #header-left>
 			<el-form class="platform-search" inline @submit.prevent="search">
 				<el-form-item>

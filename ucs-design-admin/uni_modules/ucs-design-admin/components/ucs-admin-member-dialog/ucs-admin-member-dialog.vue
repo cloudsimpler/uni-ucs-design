@@ -30,7 +30,7 @@
 				@update:page-size="size => changePage({ current: 1, size })" />
 		</template>
 	</el-dialog>
-<UserPicker v-if="pickerOpen" :visible="pickerOpen" title="添加人员" multiple :limit="100"
+<UserPicker v-if="pickerOpen" :visible="pickerOpen" title="添加人员" multiple
  :fetch-users="fetchCandidates" :saving="saving" :close-on-confirm="false"
  @update:visible="pickerOpen = $event" @confirm="addMembers" />
 </template>
