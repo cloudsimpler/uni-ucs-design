@@ -197,7 +197,7 @@
     "is_deleted": false,
     "menu_id": "platform_product_packages",
     "feature_scope": "platform",
-    "name": "租户产品包",
+    "name": "租户产品",
     "menu_type": 1,
     "parent_id": "platform",
     "url": "/uni_modules/ucs-design-admin/pages/platform/package/package",
