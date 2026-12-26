@@ -1,8 +1,10 @@
+const { adminRole, normalizeRole, roleOption } = require('./admin-role')
+const { excludeRoot } = require('./admin-database')
 const { readByIds } = require('ucs-admin-common').tenantScope
 const { ACCOUNT_TYPE, accountTypeOf, hasManagementIdentity, hasAccountType } = require('ucs-admin-common').accountTypes
-const { rejectRootInput, assertRootChange } = require('./root-admin')
+const { rejectRootInput } = require('./root-admin')
 const { canEnter } = require('ucs-admin-common').userDelegation
-const { PLATFORM_TENANT_ID } = require('ucs-admin-common').platformTenant
+const { PLATFORM_TENANT_ID, isPlatformAdmin } = require('ucs-admin-common').platformTenant
 const fail = (errMsg, errCode = 'USER_ADMIN_INVALID') => {
   throw { errCode, errMsg }
 }
@@ -41,7 +43,6 @@ const { actorName, deleteFields, restoreFields } = require('ucs-admin-common').r
 const fields = Object.fromEntries(
   [
     '_id',
-    'is_root',
     'account_type',
     'username',
     'nickname',
@@ -67,6 +68,8 @@ function createUserAdmin({ db, uid, appId, accountType = ACCOUNT_TYPE.SYSTEM }) 
     if (user && !hasAccountType(user, accountType)) fail('该账号不属于当前管理范围', 'USER_ADMIN_FORBIDDEN')
   }
   const cmd = db.command
+  const loginUid = db.tenantActor?.loginUid || uid
+  const isSelf = id => id === uid || id === loginUid
   const users = db.collection('uni-id-users')
   const getUser = async (id) => {
     const { data } = await users.doc(id).get()
@@ -85,7 +88,7 @@ function createUserAdmin({ db, uid, appId, accountType = ACCOUNT_TYPE.SYSTEM }) 
     }
     fail('选项超过 5000 条，请联系管理员整理数据')
   }
-  const authorize = async (write = false) => {
+  const authorize = async (action = 'read') => {
     if (!uid) fail('请先登录', 'USER_ADMIN_UNAUTHORIZED')
     const scope = db.tenantActor
     const user = scope?.user || await getUser(uid)
@@ -93,34 +96,21 @@ function createUserAdmin({ db, uid, appId, accountType = ACCOUNT_TYPE.SYSTEM }) 
     if (!tenantId || !user || user.is_deleted || !hasManagementIdentity(user) || (user.status || 0) !== 0 || !allowsApp(user.dcloud_appid, appId))
       fail('当前账号已停用或无权登录此应用', 'USER_ADMIN_FORBIDDEN')
     const isPlatform = tenantId === PLATFORM_TENANT_ID
-    const isAdmin = scope ? scope.isAdmin : isPlatform && (user.role || []).includes('admin')
+    const isAdmin = scope ? scope.isAdmin : isPlatformAdmin(tenantId, user.role)
     const roles = !scope && !isAdmin && user.role?.length ? await all('uni-id-roles', { is_deleted: false, tenant_id: tenantId, role_id: cmd.in(user.role) }) : []
     const permissions = scope?.permissions || [...new Set(roles.flatMap(role => role.permission || []))]
-    const auth = { uid, name: scope?.name ?? actorName(user), isAdmin, isPlatform, permissions,
-      canManageAdmin: isAdmin || (!isPlatform && scope?.packageAdministrator === true),
-      apps: scope ? scope.apps : user.dcloud_appid, menuIds: scope?.menuIds || [...new Set(roles.flatMap(role => role.menu_ids || []))],
+    const auth = { uid, loginUid, name: scope?.name ?? actorName(user), isAdmin, isPlatform, permissions,
+      apps: scope ? scope.apps : user.dcloud_appid,
+      read: isAdmin || permissions.includes(`READ_${suffix}`),
       create: isAdmin || permissions.includes(`CREATE_${suffix}`),
       update: isAdmin || permissions.includes(`UPDATE_${suffix}`),
-      delete: isAdmin || permissions.includes(`DELETE_${suffix}`),
-      recycle: isAdmin || permissions.includes('READ_' + suffix + '_RECYCLE'),
-      restore: isAdmin || permissions.includes('RESTORE_' + suffix),
-      readLogs: isAdmin || permissions.includes(customer ? 'READ_CUSTOMER_LOG' : 'READ_UNI_ID_USERS') }
-    auth.resetPassword = !customer && auth.update
-    if (customer) {
-      auth.create = false
-      auth.status = isAdmin || permissions.includes('UPDATE_CUSTOMER_STATUS')
-    }
+      delete: isAdmin || permissions.includes(`DELETE_${suffix}`) }
+    if (customer) auth.create = false
     auth.delegate = !customer && Boolean(canEnter(scope))
-    const action = write === true ? 'update' : write
-    if (action ? !auth[action] : !isAdmin && !permissions.includes(`READ_${suffix}`))
+    if (!auth[action])
       fail('没有此项用户管理权限', 'USER_ADMIN_FORBIDDEN')
     return auth
   }
-  const roleOption = (role, auth) => ({
-    role_id: role.role_id, role_name: role.role_name,
-    assignable: role.role_id !== 'admin' || auth.canManageAdmin
-  })
-  const builtin = { role_id: 'admin', role_name: '超级管理员', assignable: true }
   const validateChange = async (params, old, authorized, { statusAction = false } = {}) => {
     rejectRootInput(params)
     if (Object.prototype.hasOwnProperty.call(params, 'id_card')) fail('已移除身份证号字段，不支持录入')
@@ -130,17 +120,13 @@ function createUserAdmin({ db, uid, appId, accountType = ACCOUNT_TYPE.SYSTEM }) 
       const allowed = ['uid', 'avatar', 'nickname', 'gender', 'mobile', 'email', 'status']
       if (Object.keys(params).some(key => !allowed.includes(key))) fail('客户管理仅支持修改基础资料和账号状态')
     }
-    const resetOnly = params.password !== undefined && Object.keys(params).every(key => ['uid', 'password'].includes(key))
-    const auth = authorized || await authorize(params.uid ? (resetOnly ? 'resetPassword' : 'update') : 'create')
-    if ((old?.role?.includes('admin') || Array.isArray(params.role) && params.role.includes('admin')) && !auth.canManageAdmin)
-      fail('没有维护管理员账号或授予管理员角色的权限', 'USER_ADMIN_FORBIDDEN')
-    if (params.uid && params.password !== undefined && !auth.resetPassword) fail('没有重置密码权限', 'USER_ADMIN_FORBIDDEN')
+    const auth = authorized || await authorize(params.uid ? 'update' : 'create')
+    if (old?.is_root) fail('初始管理员仅可通过个人中心维护', 'USER_ADMIN_FORBIDDEN')
     if (params.uid && (!old || old.is_deleted)) fail('用户不存在或已被删除', 'USER_ADMIN_NOT_FOUND')
     assertAccountType(old)
-    if (old) assertRootChange(old, { role: params.role, status: params.status, dcloud_appid: params.authorizedApp, mobile: params.mobile, email: params.email })
     if (params.status !== undefined) {
       if (!statusAction) fail('请通过账号状态操作禁用或恢复账号')
-      if (old?.is_root || old?._id === uid) fail('不能禁用或恢复初始管理员或当前登录账号', 'USER_ADMIN_FORBIDDEN')
+      if (isSelf(old?._id)) fail('不能禁用或恢复当前登录账号', 'USER_ADMIN_FORBIDDEN')
       if (![0, 1].includes(params.status) || ![0, 1].includes(old?.status || 0)) fail('此账号状态不支持禁用或恢复')
     }
     for (const [key, max] of Object.entries({ username: 80, nickname: 100, mobile: 20, email: 100, password: 64 })) {
@@ -152,7 +138,7 @@ function createUserAdmin({ db, uid, appId, accountType = ACCOUNT_TYPE.SYSTEM }) 
     if (!customer && params.mobile !== undefined && !params.mobile.trim()) fail('请输入手机号')
     if (!params.uid || accountType === ACCOUNT_TYPE.SYSTEM) {
       // Partial actions (avatar upload, password reset, status changes) omit profile fields.
-      if ((!params.uid || params.gender !== undefined) && !(old?.is_root && params.gender === 0) && ![1, 2].includes(params.gender)) fail('请选择男或女')
+      if ((!params.uid || params.gender !== undefined) && ![1, 2].includes(params.gender)) fail('请选择男或女')
     }
     if (params.mobile && !/^1\d{10}$/.test(params.mobile)) fail('请输入有效的 11 位手机号')
     if (params.gender !== undefined && ![0, 1, 2].includes(params.gender)) fail('性别不正确')
@@ -170,9 +156,10 @@ function createUserAdmin({ db, uid, appId, accountType = ACCOUNT_TYPE.SYSTEM }) 
     }
     if (params.role !== undefined && !equalSet(params.role, old?.role)) {
       if (!auth.update) fail('绑定角色需要编辑系统用户权限', 'USER_ADMIN_FORBIDDEN')
-      const roleIds = [...new Set(params.role.filter(id => !auth.isPlatform || id !== 'admin'))]
-      if (roleIds.length && (await all('uni-id-roles', { role_id: cmd.in(roleIds) }, { role_id: true })).length !== roleIds.length)
-        fail('所选角色已不存在，请刷新后重新选择')
+      const roleIds = [...new Set(params.role.filter(id => !auth.isPlatform || id !== adminRole.role_id))]
+      const selected = roleIds.length ? await all('uni-id-roles', { role_id: cmd.in(roleIds) },
+        { role_id: true }) : []
+      if (selected.length !== roleIds.length) fail('所选角色已不存在，请刷新后重新选择')
     }
     const departmentId = params.department_id
     if (departmentId !== undefined) {
@@ -197,9 +184,8 @@ function createUserAdmin({ db, uid, appId, accountType = ACCOUNT_TYPE.SYSTEM }) 
       }
     }
     if (!old) return
-    if (old._id === uid && params.password !== undefined)
+    if (isSelf(old._id) && params.password !== undefined)
       fail('请通过个人账号的修改密码功能修改自己的密码')
-    assertRootChange(old, { role: params.role, status: params.status, dcloud_appid: params.authorizedApp })
   }
   const sessionChanged = (params, old) =>
     Boolean(params.password) ||
@@ -209,8 +195,8 @@ function createUserAdmin({ db, uid, appId, accountType = ACCOUNT_TYPE.SYSTEM }) 
 
   async function recycle({ uid: targetId } = {}, restore = false) {
     if (typeof targetId !== 'string' || !targetId || targetId.length > 100) fail('用户 ID 不正确')
-    const auth = await authorize(restore ? 'restore' : 'delete')
-    if (targetId === uid) fail('不能删除当前登录的账号', 'USER_ADMIN_FORBIDDEN')
+    const auth = await authorize('delete')
+    if (isSelf(targetId)) fail('不能删除当前登录的账号', 'USER_ADMIN_FORBIDDEN')
     if (!restore && !customer && (await all('ucsdb-department', { manager_uid: targetId })).length)
       fail('该用户是部门负责人，请先更换负责人')
     const transaction = await db.startTransaction()
@@ -220,10 +206,9 @@ function createUserAdmin({ db, uid, appId, accountType = ACCOUNT_TYPE.SYSTEM }) 
       const user = Array.isArray(data) ? data[0] : data
       if (!user || user.is_deleted !== restore) fail('账号不存在或状态已变更', 'USER_ADMIN_NOT_FOUND')
       assertAccountType(user)
-      if (user.is_root) fail('初始超级管理员不可删除', 'USER_ADMIN_FORBIDDEN')
+      if (user.is_root) fail('初始管理员不可删除', 'USER_ADMIN_FORBIDDEN')
       if (restore && !customer) {
-        const roles = (user.role || []).filter(id => !auth.isPlatform || id !== 'admin')
-        if (user.role?.includes('admin') && !auth.canManageAdmin) fail('没有恢复管理员的权限', 'USER_ADMIN_FORBIDDEN')
+        const roles = (user.role || []).filter(id => !auth.isPlatform || id !== adminRole.role_id)
         if (roles.length && (await all('uni-id-roles', { role_id: cmd.in(roles) })).length !== roles.length)
           fail('原角色已失效，无法恢复')
         if (user.department_id && !(await all('ucsdb-department', { _id: user.department_id })).length)
@@ -250,22 +235,19 @@ function createUserAdmin({ db, uid, appId, accountType = ACCOUNT_TYPE.SYSTEM }) 
     async detail({ uid: targetId, view, current = 1, size = 20 } = {}) {
       const auth = await authorize()
       if (typeof targetId !== 'string' || !targetId || targetId.length > 100) fail('用户 ID 不正确')
-      const user = await getUser(targetId)
+      const { data: [user] } = await users.where({ _id: targetId, is_deleted: false, ...excludeRoot(db) }).limit(1).get()
       if (!user) fail('用户不存在或已被删除', 'USER_ADMIN_NOT_FOUND')
       assertAccountType(user)
       const paginated = view === 'logs'
       if (paginated) validatePagination(current, size)
       const readLogs = async () => {
-        const logsAllowed = auth.readLogs
         let logs = [], logsError = ''
         const pagination = { current, size, count: 0 }
-        if (logsAllowed) {
-          try {
-            const result = await queryLoginLogs(db, targetId, paginated, pagination)
-            logs = result.data
-          } catch { logsError = '登录日志加载失败，请重试' }
-        }
-        return paginated ? { logsAllowed, logs, logsError, pagination } : { logsAllowed, logs, logsError }
+        try {
+          const result = await queryLoginLogs(db, targetId, paginated, pagination)
+          logs = result.data
+        } catch { logsError = '登录日志加载失败，请重试' }
+        return paginated ? { logs, logsError, pagination } : { logs, logsError }
       }
       if (paginated) return { errCode: 0, ...await readLogs() }
       const allowed = [...Object.keys(fields), 'avatar', 'gender', 'comment', 'register_ip', 'mobile_confirmed', 'email_confirmed', 'my_invite_code', 'inviter_uid', 'invite_time']
@@ -284,22 +266,22 @@ function createUserAdmin({ db, uid, appId, accountType = ACCOUNT_TYPE.SYSTEM }) 
         { name: 'QQ', bound: bound(user.qq_openid) || bound(user.qq_unionid) }
       ]
       if (view === 'profile') return { errCode: 0, data, auth }
-      const roleIds = customer ? [] : (user.role || []).filter(id => !auth.isPlatform || id !== 'admin')
+      const roleIds = customer ? [] : (user.role || []).filter(id => !auth.isPlatform || id !== adminRole.role_id)
       const roles = roleIds.length ? await all('uni-id-roles', { role_id: cmd.in(roleIds) }, { role_id: true, role_name: true, permission: true }) : []
       data.roleDetails = (customer ? [] : user.role || []).map(id => {
-        if (id === 'admin' && auth.isPlatform) return { role_id: id, role_name: '超级管理员', permission: [], allPermissions: true }
+        if (id === adminRole.role_id && auth.isPlatform) return { ...adminRole, permission: [], allPermissions: true }
         const role = roles.find(item => item.role_id === id)
-        return role ? { ...role, packagePermissions: id === 'admin' }
+        return role ? { ...normalizeRole(role), packagePermissions: id === adminRole.role_id }
           : { role_id: id, role_name: id, permission: [], missing: true }
       })
       return { errCode: 0, data, auth, ...await readLogs() }
     },
     async list({ current = 1, size = 20, keyword = '', status = '' } = {}, deleted = false) {
-      const auth = await authorize(deleted ? 'recycle' : false)
+      const auth = await authorize(deleted ? 'delete' : 'read')
       validatePagination(current, size)
       if (typeof keyword !== 'string' || keyword.length > 80)
         fail('筛选条件不正确')
-      const filters = [{ account_type: accountType, is_deleted: deleted }]
+      const filters = [{ ...excludeRoot(db), account_type: accountType, is_deleted: deleted }]
       if (keyword.trim()) {
         const regex = new RegExp(keyword.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i')
         filters.push(customer && !deleted ? { mobile: regex } : cmd.or([
@@ -323,12 +305,12 @@ function createUserAdmin({ db, uid, appId, accountType = ACCOUNT_TYPE.SYSTEM }) 
         .get()
       const roles = []
       if (!customer && !deleted) {
-        const ids = data.flatMap(user => user.role || []).filter(id => !auth.isPlatform || id !== 'admin')
+        const ids = data.flatMap(user => user.role || []).filter(id => !auth.isPlatform || id !== adminRole.role_id)
         const matched = await readByIds(db, 'uni-id-roles', 'role_id', ids)
-        for (const role of matched) roles.push(roleOption(role, auth))
-        if (auth.isPlatform && auth.isAdmin && data.some(user => user.role?.includes('admin'))) roles.push(builtin)
+        for (const role of matched) roles.push(roleOption(role))
+        if (auth.isPlatform && data.some(user => user.role?.includes(adminRole.role_id))) roles.push(adminRole)
       }
-      return { errCode: 0, roles, data: data.map(user => ({ ...user, account_type: accountTypeOf(user) })), pagination: { current: page, size, count }, auth }
+      return { errCode: 0, roles, data: data.map(user => ({ ...user, account_type: accountTypeOf(user) })), pagination: { current: page, size, count }, auth: deleted ? { restore: auth.delete } : auth }
     },
     async roleOptions({ current = 1, size = 20, keyword = '' } = {}) {
       const auth = await authorize()
@@ -339,16 +321,16 @@ function createUserAdmin({ db, uid, appId, accountType = ACCOUNT_TYPE.SYSTEM }) 
       const filters = [{ is_deleted: false }]
       if (pattern) filters.push(cmd.or([{ role_name: pattern }, { role_id: pattern }]))
       // 平台内置角色占首位，后续页的数据库偏移量需扣除这一项。
-      if (auth.isPlatform) filters.push({ role_id: cmd.neq('admin') })
-      const pinned = auth.isPlatform && auth.isAdmin && (!pattern || pattern.test(builtin.role_name) || pattern.test(builtin.role_id)) ? 1 : 0
+      if (auth.isPlatform) filters.push({ role_id: cmd.neq(adminRole.role_id) })
+      const pinned = auth.isPlatform && (!pattern || pattern.test(adminRole.role_name) || pattern.test(adminRole.role_id)) ? 1 : 0
       const query = () => db.collection('uni-id-roles').where(cmd.and(filters))
       const count = (await query().count()).total + pinned
       current = Math.min(current, Math.max(1, Math.ceil(count / size)))
-      const data = pinned && current === 1 ? [builtin] : []
+      const data = pinned && current === 1 ? [adminRole] : []
       if (size > data.length) {
         const result = await query().field({ role_id: true, role_name: true }).orderBy('role_id', 'asc')
           .skip(Math.max(0, (current - 1) * size - pinned)).limit(size - data.length).get()
-        for (const role of result.data) data.push(roleOption(role, auth))
+        data.push(...result.data.map(roleOption))
       }
       return { errCode: 0, data, pagination: { current, size, count } }
     },

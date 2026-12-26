@@ -1,5 +1,5 @@
 const { actorName } = require('./record-metadata')
-const { PLATFORM_TENANT_ID, TENANTS, PACKAGES, platformTenant } = require('./platform-tenant')
+const { PLATFORM_TENANT_ID, TENANTS, PACKAGES, platformTenant, adminRole, isPlatformAdmin } = require('./platform-tenant')
 const { hasManagementIdentity } = require('./account-types')
 const { classifyPages, readMenuCatalog } = require('./menu-scope')
 const { accessContext } = require('./admin-access')
@@ -31,12 +31,12 @@ async function platformActor(db, uid, appId, user) {
   const tenantId = ownerOf(user)
   if (!tenantId) fail('账号缺少租户归属')
   const role = user.role || []
-  const isAdmin = tenantId === PLATFORM_TENANT_ID && role.includes('admin')
+  const isAdmin = isPlatformAdmin(tenantId, role)
   const roles = !isAdmin && role.length ? (await db.collection('uni-id-roles')
     .where(db.command.and([tenantWhere(db, tenantId), { is_deleted: false, role_id: db.command.in(role) }])).limit(500).get()).data : []
   return {
     user, uid, tenantId, name: actorName(user), apps, role, isAdmin, roleRows: roles,
-    tenantAdmin: tenantId !== PLATFORM_TENANT_ID && roles.some(row => row.role_id === 'admin'),
+    tenantAdmin: tenantId !== PLATFORM_TENANT_ID && roles.some(row => row.role_id === adminRole.role_id),
     permissions: [...new Set(roles.flatMap(row => row.permission || []))],
     menuIds: [...new Set(roles.flatMap(row => row.menu_ids || []))]
   }

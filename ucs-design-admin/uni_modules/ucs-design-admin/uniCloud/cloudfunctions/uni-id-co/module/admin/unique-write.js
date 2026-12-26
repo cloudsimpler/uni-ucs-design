@@ -1,3 +1,4 @@
+const { isDelegating } = require('./management-scope')
 const { isDuplicate, adminAccess: { fail }, tenantScope: { tenantWhere }, platformTenant: { PLATFORM_TENANT_ID } } = require('ucs-admin-common')
 
 // Keep these keys aligned with the database unique indexes. Only the lookup
@@ -5,10 +6,10 @@ const { isDuplicate, adminAccess: { fail }, tenantScope: { tenantWhere }, platfo
 const rules = {
   'ucsdb-department': ['department_code', '部门', '编码', 'DELETE_UCSDB_DEPARTMENT', 'DEPARTMENT_CODE', 'tenant'],
   'uni-id-roles': ['role_id', '角色', '标识', 'DELETE_UNI_ID_ROLES', 'ROLE_ID', 'tenant'],
-  'ucsdb-asset-groups': ['name', '素材分组', '名称', 'UPDATE_UCSDB_ASSETS', 'GROUP_NAME', 'tenant'],
+  'ucsdb-asset-groups': ['name', '素材分组', '名称', 'DELETE_UCSDB_ASSETS', 'GROUP_NAME', 'tenant'],
   'ucsdb-app-list': ['appid', '应用', 'AppID', 'DELETE_UCSDB_APP_LIST', 'APP_ID', 'global'],
   'ucsdb-admin-menus': ['menu_id', '菜单', '标识', 'DELETE_UCSDB_ADMIN_MENUS', 'MENU_ID'],
-  'uni-id-permissions': ['permission_id', '权限', '标识', 'DELETE_UNI_ID_PERMISSIONS', 'PERMISSION_ID'],
+  'uni-id-permissions': ['permission_id', '权限', '标识', 'DELETE_UCSDB_ADMIN_MENUS', 'PERMISSION_ID'],
   'ucsdb-dict-types': ['dict_code', '字典', '编码', 'DELETE_UCSDB_DICT', 'DICT_CODE'],
   'ucsdb-dict-items': ['value', '字典项', '存储值', 'DELETE_UCSDB_DICT', 'DICT_VALUE'],
   'ucsdb-tenants': ['tenant_no', '租户', '号', 'DELETE_UCSDB_TENANTS', 'TENANT_NO'],
@@ -29,7 +30,7 @@ function guardUniqueWrites(db, source, actor) {
         .field({ _id: true, is_deleted: true, tenant_id: true }).limit(1).get()
       if (!row || (ownId && row._id === ownId)) return
       const local = scope !== 'global' || row.tenant_id === actor.tenantId
-      const delegatedApp = scope === 'global' && (actor.sessionId || actor.userDelegationId)
+      const delegatedApp = scope === 'global' && isDelegating(actor)
       const title = label + '「' + value + '」'
       if (row.is_deleted && local && !delegatedApp && (actor.isAdmin || actor.permissions?.includes(right))) {
         fail(title + '已被回收站中的' + entity + '占用，请恢复原' + entity + '或更换' + replacement + '。', prefix + '_RECYCLED')
@@ -40,7 +41,7 @@ function guardUniqueWrites(db, source, actor) {
     const check = async () => {
       await checkField(rules[table])
       if (table === 'ucsdb-asset-groups' && data.group_code) {
-        await checkField(['group_code', '素材分组', '编码', 'UPDATE_UCSDB_ASSETS', 'GROUP_CODE', 'tenant'])
+        await checkField(['group_code', '素材分组', '编码', 'DELETE_UCSDB_ASSETS', 'GROUP_CODE', 'tenant'])
       }
     }
     await check()

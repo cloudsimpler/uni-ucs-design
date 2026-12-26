@@ -11,7 +11,7 @@ function assertRootChange(user, patch) {
   if (patch.mobile !== undefined || patch.email !== undefined) fail('初始化管理员不支持修改手机号或邮箱')
   if (patch.account_type !== undefined && !hasAccountType(patch, 0)) fail('初始管理员必须保留系统身份')
   if (patch.status !== undefined && patch.status !== 0) fail('初始管理员不能禁用或注销')
-  if (patch.role !== undefined && (!Array.isArray(patch.role) || !patch.role.includes('admin'))) fail('初始管理员必须保留超级管理员角色')
+  if (patch.role !== undefined && (!Array.isArray(patch.role) || !patch.role.includes('admin'))) fail('初始管理员必须保留系统管理员角色')
   if (patch.dcloud_appid !== undefined) {
     const apps = patch.dcloud_appid, old = user.dcloud_appid
     if (!Array.isArray(apps) || (!apps.includes('*') && (old == null || old.includes('*') || old.some(id => !apps.includes(id)))))
@@ -19,10 +19,11 @@ function assertRootChange(user, patch) {
   }
 }
 
-async function updateRootAware({ db, uid, data, current, auth }) {
+async function updateRootAware({ db, uid, data, current, auth, personal = false }) {
   const users = db.collection('uni-id-users')
   let user = current || (await users.doc(uid).get()).data[0]
   if (!user) fail('账号不存在或已被删除')
+  if (user.is_root && !personal) fail('初始管理员仅可通过个人中心维护')
   const patch = typeof data === 'function' ? data(user) : data
   assertRootChange(user, patch)
   if (patch.mobile && hasAccountType(user, 0)) {
@@ -32,7 +33,7 @@ async function updateRootAware({ db, uid, data, current, auth }) {
       const { data } = await ref.get()
       const latest = Array.isArray(data) ? data[0] : data
       if (!latest || ownerOf(latest) !== tenantId) fail('账号不存在或已被删除')
-      assertRootChange(latest, patch)
+      if (latest.is_root) fail('不能修改初始管理员手机号')
       return ref.update(db.tenantActor ? { ...patch, tenant_id: tenantId } : patch)
     })
   }

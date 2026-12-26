@@ -69,7 +69,7 @@ function createAppAdmin({ db, referenceDb = db, uid, appId }) {
 				errCode: 0,
 				...result,
 				data: result.data.map(row => publicApp(row, auth.tenant.tenant_no)),
-				auth: { ...ctx.capabilities(auth, suffix), versions: ctx.can(auth, 'READ_UCSDB_APP_VERSIONS') },
+				auth: ctx.capabilities(auth, suffix),
 				currentAppId: appId
 			};
 		},

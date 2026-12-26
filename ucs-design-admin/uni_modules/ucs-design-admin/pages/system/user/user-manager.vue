@@ -5,7 +5,7 @@
 				新增{{ accountLabel }}
 			</el-button>
 			<el-button-group>
-				<el-button v-if="auth?.recycle" :icon="Delete" title="回收站" aria-label="回收站"
+				<el-button v-if="auth?.delete" :icon="Delete" title="回收站" aria-label="回收站"
 					:disabled="saving || preparing" @click="recycling = true" />
 				<el-button :icon="Refresh" title="刷新" :disabled="loading || saving || preparing" :aria-label="'刷新' + accountLabel + '列表'" @click="refresh" />
 			</el-button-group>
@@ -60,23 +60,17 @@
 										</text>
 										<el-tag v-if="row._id === auth?.uid" size="small" type="info">本人</el-tag>
 									</div>
-									<div class="user-account-line">
-										<text class="user-secondary user-account" :title="row.username || '第三方登录用户'">{{ row.username || '第三方登录用户' }}</text>
-										<el-tag v-if="row.is_root" size="small" type="warning">初始管理员</el-tag>
-									</div>
+									<text class="user-secondary user-account" :title="row.username || '第三方登录用户'">{{ row.username || '第三方登录用户' }}</text>
 								</div>
 							</div>
 						</template>
 					</el-table-column>
 					<el-table-column label="手机号" min-width="132" show-overflow-tooltip>
-						<template #default="{ row }">{{ row.mobile || '—' }}</template>
+						<template #default="{ row }">{{ row.mobile }}</template>
 					</el-table-column>
 					<el-table-column v-if="!customer" label="角色" min-width="120">
 						<template #default="{ row }">
-							<div class="user-tags">
-								<el-tag v-for="id in row.role" :key="id" size="small">{{ roleName(id) }}</el-tag>
-								<text v-if="!row.role?.length" class="user-secondary">未分配</text>
-							</div>
+							<RoleTags :names="(row.role || []).map(roleName)" />
 						</template>
 					</el-table-column>
 					<el-table-column label="状态" width="88">
@@ -92,7 +86,7 @@
 					<el-table-column label="最后登录" min-width="168" align="center">
 						<template #default="{ row }">
 							<div>{{ formatDate(row.last_login_date) }}</div>
-							<div class="user-secondary">{{ row.last_login_ip || '—' }}</div>
+							<div class="user-secondary">{{ row.last_login_ip }}</div>
 						</template>
 					</el-table-column>
 					<el-table-column label="操作" fixed="right" :width="actionColumnWidth">
@@ -107,7 +101,7 @@
 								详情
 							</el-button>
 							<el-button
-								v-if="canWrite && canManage(row)"
+								v-if="canWrite"
 								size="small"
 								type="primary"
 								:disabled="saving || preparing"
@@ -116,30 +110,29 @@
 								编辑
 							</el-button>
 							<el-button
-								v-if="canResetPassword && canManage(row)"
+								v-if="canResetPassword"
 								size="small"
 								plain
 								type="warning"
-								:disabled="saving || preparing || row._id === auth?.uid"
+								:disabled="saving || preparing || protectedAccount(row)"
 								@click="onUserAction('password', row)"
 							>
 								重置密码
 							</el-button>
 							<el-dropdown
-								v-if="auth?.readLogs || canDelegateRow(row) || canRemoveRow(row) || hasStatusAction(row)"
 								trigger="click"
-								:disabled="saving || preparing || (row._id === auth?.uid && !auth?.readLogs)"
+								:disabled="saving || preparing"
 								@command="(command) => onUserAction(command, row)"
 							>
-								<el-button size="small" :disabled="saving || preparing || (row._id === auth?.uid && !auth?.readLogs)">
+								<el-button size="small" :disabled="saving || preparing">
 									更多
 									<el-icon><ArrowDown /></el-icon>
 								</el-button>
 								<template #dropdown>
 									<el-dropdown-menu>
-										<el-dropdown-item v-if="auth?.readLogs" command="logs">登录日志</el-dropdown-item>
+										<el-dropdown-item command="logs">登录日志</el-dropdown-item>
 										<el-dropdown-item v-if="canDelegateRow(row)" command="delegate">进入代管</el-dropdown-item>
-										<el-dropdown-item v-if="hasStatusAction(row)" :disabled="row.is_root || row._id === auth?.uid" :command="(row.status || 0) === 0 ? 'disable' : 'enable'">
+										<el-dropdown-item v-if="hasStatusAction(row)" :disabled="protectedAccount(row)" :command="(row.status || 0) === 0 ? 'disable' : 'enable'">
 											{{ (row.status || 0) === 0 ? '禁用账号' : '恢复正常' }}
 										</el-dropdown-item>
 										<el-dropdown-item v-if="canRemoveRow(row)" command="delete" divided style="color: var(--el-color-danger)">
@@ -267,12 +260,11 @@
 						</el-radio-group>
 					</el-form-item>
 					<el-form-item
-						v-if="!original.is_root"
 						label="手机号"
 						prop="mobile"
-						:rules="[{ required: requiresMobile, message: '请输入手机号' }, { pattern: /^$|^1\d{10}$/, message: '请输入有效的 11 位手机号' }]"
+						:rules="[{ required: isEmployee, message: '请输入手机号' }, { pattern: /^$|^1\d{10}$/, message: '请输入有效的 11 位手机号' }]"
 					>
-						<el-input v-model.trim="form.mobile" :placeholder="requiresMobile ? '请输入手机号' : '请输入手机号（选填）'" maxlength="11" />
+						<el-input v-model.trim="form.mobile" :placeholder="isEmployee ? '请输入手机号' : '请输入手机号（选填）'" maxlength="11" />
 					</el-form-item>
 					<el-form-item label="头像" class="user-avatar-field">
 						<template v-if="!customer">
@@ -321,7 +313,7 @@
 					</el-form-item>
 				</div>
 			</div>
-			<div v-if="!customer && !original.is_root" class="user-editor-section">
+			<div v-if="!customer" class="user-editor-section">
 				<h3 class="user-editor-section-title">组织信息</h3>
 				<div class="user-editor-grid">
 					<el-form-item label="所属部门">
@@ -329,7 +321,7 @@
 					</el-form-item>
 				</div>
 			</div>
-			<div v-if="!customer && !original.is_root" class="user-editor-section">
+			<div v-if="!customer" class="user-editor-section">
 				<h3 class="user-editor-section-title">账号与授权</h3>
 				<div class="user-editor-grid">
 					<el-form-item label="角色">
@@ -337,8 +329,7 @@
 							v-model="form.role"
 							:roles="originalRoles"
 							:request="requestRoles"
-							:root="!!original.is_root"
-							:disabled="saving || readOnly || !canAssignRoles"
+							:disabled="saving || readOnly || !canWrite"
 						/>
 					</el-form-item>
 
@@ -348,7 +339,7 @@
 						label-position="right"
 						:label-width="compactEditor ? '100px' : '108px'"
 					>
-						<el-radio-group v-model="appAccessMode" :disabled="original.is_root && (original.dcloud_appid == null || original.dcloud_appid.includes('*'))">
+						<el-radio-group v-model="appAccessMode">
 							<el-radio-button value="partial">部分应用</el-radio-button>
 							<el-radio-button value="all">全部应用</el-radio-button>
 						</el-radio-group>
@@ -365,7 +356,6 @@
 								v-for="item in selectableApps"
 								:key="item.appid"
 								:value="item.appid"
-								:disabled="original.is_root && original.dcloud_appid?.includes(item.appid)"
 								border
 								:title="item.appid"
 							>
@@ -379,7 +369,7 @@
 				</div>
 			</div>
 			<el-alert
-				v-if="isSelf && !original.is_root"
+				v-if="isSelf"
 				title="修改本人授权后需重新登录。"
 				type="info"
 				:closable="false"
@@ -445,6 +435,7 @@
 </template>
 
 <script setup>
+import RoleTags from '../../../components/ucs-admin-role-tags/ucs-admin-role-tags.vue';
 import { importTenantAdmin, describeRequestError, tableLoadError } from '../../../common/session-errors.js';
 import { showOperationError } from '../../../common/operation-error.js';
 import { PAGE_SIZE, PAGER_COUNT } from '../../../common/pagination.js';
@@ -517,21 +508,18 @@ let appliedKeyword = '';
 const pagination = reactive({ current: 1, size: PAGE_SIZE, count: 0 });
 const tableRef = ref();
 const canWrite = computed(() => auth.value?.update === true);
-const canChangeStatus = computed(() => props.customer ? auth.value?.status === true : canWrite.value);
 const canCreate = computed(() => !props.customer && auth.value?.create === true);
-const canResetPassword = computed(() => !props.customer && auth.value?.resetPassword === true);
-const canAssignRoles = computed(() => !props.customer && canWrite.value);
+const canResetPassword = computed(() => !props.customer && canWrite.value);
 const recycling = ref(false);
 const canDelete = computed(() => auth.value?.delete === true);
-const canRemoveRow = (row) => canDelete.value && !row.is_root && row._id !== auth.value?.uid;
+const protectedAccount = row => row._id === auth.value?.uid || row._id === auth.value?.loginUid;
+const canRemoveRow = (row) => canDelete.value && !protectedAccount(row);
 const canDelegate = computed(() => !props.customer && !store.delegation?.userDelegationToken && auth.value?.delegate === true);
-const canDelegateRow = (row) => canDelegate.value && (row.status || 0) === 0 &&
-	row._id !== auth.value?.uid;
+const canDelegateRow = (row) => canDelegate.value && !protectedAccount(row) && (row.status || 0) === 0;
 const actionColumnWidth = computed(() =>
-	88 + (canWrite.value ? 48 : 0) + (canResetPassword.value ? 76 : 0) + (auth.value?.readLogs || canDelegate.value || canChangeStatus.value || canDelete.value ? 60 : 0)
+	148 + (canWrite.value ? 48 : 0) + (canResetPassword.value ? 76 : 0)
 );
-const canManage = (row) => auth.value?.canManageAdmin || !(row?.role || []).includes('admin');
-const hasStatusAction = (row) => canChangeStatus.value && canManage(row) && [0, 1].includes(row.status || 0);
+const hasStatusAction = (row) => canWrite.value && [0, 1].includes(row.status || 0);
 const appOptions = computed(() => [
 	{ appid: '*', name: '全部应用' },
 	{ appid: manifest.appid, name: manifest.name + '（当前应用）' },
@@ -540,7 +528,7 @@ const appOptions = computed(() => [
 const pageRoles = ref([]), originalRoles = ref([]);
 const requestRoles = params => call('getRoleOptions', params);
 const roleName = (id) =>
-	pageRoles.value.find((item) => item.role_id === id)?.role_name || (id === 'admin' ? (auth.value?.isPlatform ? '超级管理员' : '企业管理员') : id);
+	pageRoles.value.find((item) => item.role_id === id)?.role_name || id;
 const departmentOptions = computed(() => {
 	const departments = options.value.departments || [];
 	const byId = new Map(departments.map((item) => [item._id, item]));
@@ -565,7 +553,7 @@ const departmentOptions = computed(() => {
 			return { ...item, disabled, label: names.join(' / ') + (disabled ? '（停用）' : '') };
 		});
 });
-const formatDate = (value) => (value && dayjs(value).isValid() ? dayjs(value).format('YYYY-MM-DD HH:mm:ss') : '—');
+const formatDate = (value) => (value != null && value !== '' && dayjs(value).isValid() ? dayjs(value).format('YYYY-MM-DD HH:mm:ss') : '');
 const accountDisplayName = (row) => row.nickname || row.username || '未设置' + nameLabel.value;
 const message = (e) => describeRequestError(e, '操作失败，请稍后重试').message;
 const call = async (method, params) => {
@@ -607,10 +595,6 @@ async function loadLoginLogs() {
 			size: logsPage.size
 		});
 		if (disposed || id !== logsRequestId || !logsVisible.value) return;
-		if (!result.logsAllowed) {
-			logsError.value = '暂无查看登录日志的权限';
-			return;
-		}
 		logsError.value = result.logsError ? tableLoadError(result.logsError) : '';
 		loginLogs.value = result.logs || [];
 		if (!logsError.value) Object.assign(logsPage, result.pagination);
@@ -720,8 +704,7 @@ const isSelf = computed(() => Boolean(editingId.value) && editingId.value === au
 const isEmployee = computed(() => !props.customer);
 const compactEditor = computed(() => !readOnly.value);
 const nameLabel = computed(() => isEmployee.value ? '姓名' : '昵称');
-const requiresMobile = computed(() => isEmployee.value && !original.value.is_root);
-const requiresProfile = computed(() => (isEmployee.value && !original.value.is_root) || !editingId.value);
+const requiresProfile = computed(() => isEmployee.value || !editingId.value);
 const passwordRules = [
 	{ required: true, message: '请输入密码' },
 	{ min: 6, max: 64, message: '密码长度应为 6–64 位' }
@@ -805,8 +788,9 @@ const openEditor = async (row, detail = false) => {
 			detailVisible.value = true;
 			return;
 		}
-		if (!props.customer && !row?.is_root) await loadOptions({ apps: true, departments: true });
-		if (!(row ? canWrite.value && canManage(row) : canCreate.value) || disposed) return;
+		if (!(row ? canWrite.value : canCreate.value)) return;
+		if (!props.customer) await loadOptions({ apps: true, departments: true });
+		if (disposed) return;
 		// 列表已包含全部编辑字段和头像预览，直接回填，避免打开弹窗时重复请求。
 		originalRoles.value = pageRoles.value.filter(role => row?.role?.includes(role.role_id));
 		original.value = row ? JSON.parse(JSON.stringify(row)) : {};
@@ -867,18 +851,15 @@ const saveUser = async () => {
 			department_id,
 			mobile
 		};
-		if (canAssignRoles.value) params.role = role;
+		if (canWrite.value) params.role = role;
 
-		if (original.value.is_root || (!editingId.value && !mobile)) delete params.mobile;
+		if (!editingId.value && !mobile) delete params.mobile;
 		if (editingId.value && mobile === (original.value.mobile || '')) delete params.mobile;
 		if (!editingId.value || avatar !== (original.value.avatar || '')) params.avatar = avatar;
 		if (username && !props.customer) params.username = username;
 		const initialApps = original.value.dcloud_appid ?? ['*'];
 		if (!editingId.value || authorizedApp.length !== initialApps.length || authorizedApp.some(id => !initialApps.includes(id))) {
 			params.authorizedApp = authorizedApp;
-		}
-		if (original.value.is_root) {
-			for (const key of ['department_id', 'role', 'authorizedApp']) delete params[key];
 		}
 		if (props.customer) {
 			delete params.role;
@@ -967,14 +948,13 @@ async function enterUserDelegation(row) {
 const onUserAction = async (command, row) => {
 	if (command === 'delegate') return enterUserDelegation(row);
 	if (command === 'logs') {
-		if (auth.value?.readLogs && !saving.value && !preparing.value) openLoginLogs(row);
+		if (!saving.value && !preparing.value) openLoginLogs(row);
 		return;
 	}
 	if (
-		!(command === 'delete' ? canRemoveRow(row) : command === 'password' ? canResetPassword.value : canChangeStatus.value) ||
-		(command !== 'delete' && !canManage(row)) ||
-		saving.value ||
-		row._id === auth.value?.uid
+		!(command === 'delete' ? canRemoveRow(row) : command === 'password' ? canResetPassword.value : canWrite.value) ||
+		protectedAccount(row) ||
+		saving.value
 	)
 		return;
 	if (command === 'delete') {
@@ -1001,7 +981,7 @@ const onUserAction = async (command, row) => {
 		return;
 	}
 	const status = { disable: 1, enable: 0 }[command];
-	if (status === undefined || row.is_root || !hasStatusAction(row)) return;
+	if (status === undefined || !hasStatusAction(row)) return;
 	const action = status === 1 ? '禁用' : '恢复正常';
 	const entry = props.customer ? '社区' : '后台';
 	try {
@@ -1076,12 +1056,8 @@ const resetPassword = async () => {
 .user-identity.is-left .user-identity-text {
 	flex: 1;
 }
-.user-account-line {
-	display: flex;
-	align-items: center;
-	gap: 8px;
+.user-account {
 	margin-top: 2px;
-	min-width: 0;
 	text-align: left;
 }
 .user-name {
@@ -1089,8 +1065,11 @@ const resetPassword = async () => {
 	align-items: center;
 	justify-content: center;
 	gap: 6px;
-	font-weight: 500;
 	line-height: 22px;
+}
+.user-nickname {
+	font-size: var(--el-font-size-base);
+	font-weight: 400;
 }
 .user-nickname,
 .user-account {
@@ -1107,12 +1086,6 @@ const resetPassword = async () => {
 	color: var(--el-text-color-secondary);
 	font-size: 12px;
 	overflow-wrap: anywhere;
-}
-.user-tags {
-	display: flex;
-	flex-wrap: wrap;
-	justify-content: center;
-	gap: 4px;
 }
 .user-table .el-button + .el-button {
 	margin-left: var(--admin-action-gap);

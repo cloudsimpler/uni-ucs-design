@@ -2,7 +2,7 @@
 	<el-dialog v-model="visible" :title="'产品包 · ' + tenant.name" width="760px" align-center append-to-body
 		class="admin-form-dialog admin-table-dialog" body-class="admin-table-dialog-body" :close-on-click-modal="false" :show-close="!busy" :close-on-press-escape="!busy"
 		@closed="emit('closed')">
-		<div class="admin-table-toolbar">
+		<div v-if="editable" class="admin-table-toolbar">
 			<div class="admin-table-toolbar-actions">
 				<el-button type="primary" :icon="Plus" :disabled="loading || busy || !!error" @click="openPicker">添加产品包</el-button>
 			</div>
@@ -15,14 +15,14 @@
 			<el-table-column prop="package_code" label="产品包编码" min-width="180" show-overflow-tooltip />
 			<el-table-column prop="name" label="产品包名称" min-width="180" show-overflow-tooltip />
 			<el-table-column prop="remark" label="备注" min-width="160" show-overflow-tooltip />
-			<el-table-column label="操作" width="90" align="center">
+			<el-table-column v-if="editable" label="操作" width="90" align="center">
 				<template #default="{ row }">
 					<el-button type="danger" size="small" plain :disabled="busy" @click="removePackage(row)">移除</el-button>
 				</template>
 			</el-table-column>
 		</el-table>
 	</el-dialog>
-	<ucs-admin-picker-dialog v-model="assigning" title="添加产品包"
+	<ucs-admin-picker-dialog v-if="editable" v-model="assigning" title="添加产品包"
 		placeholder="产品包编码或名称" :loading="packagesLoading" :saving="busy" :confirm-disabled="!packagesReady || !packageDraft.size"
 		:page="packagePage.current" :page-size="packagePage.size" :total="packagePage.count"
 		@search="searchPackages" @update:page="loadPackages" @update:page-size="resizePackages" @confirm="savePackages">
@@ -52,7 +52,7 @@ import { Plus } from '@element-plus/icons-vue';
 import 'element-plus/es/components/checkbox/style/css.mjs';
 import { PAGE_SIZE } from '../../../common/pagination.js';
 
-const props = defineProps({ tenant: { type: Object, required: true } });
+const props = defineProps({ editable: Boolean, tenant: { type: Object, required: true } });
 const emit = defineEmits(['closed', 'changed']);
 const api = importTenantAdmin();
 const visible = ref(true), busy = ref(false), loading = ref(false), error = ref('');

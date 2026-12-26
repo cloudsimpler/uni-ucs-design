@@ -4,10 +4,10 @@ function accountConflict(row, input, auth = {}) {
   const mobile = input.mobile && row.mobile === input.mobile
   const label = username ? '账号「' + input.username + '」' : mobile ? '该手机号' : '该邮箱'
   const key = username ? 'USERNAME' : mobile ? 'MOBILE' : 'EMAIL'
-  if (row.is_deleted && auth.recycle) {
+  if (row.is_deleted && auth.delete) {
     const reason = username && mobile ? label + '和该手机号对应的用户已被删除。'
       : username ? label + '已被删除。' : label + '已被回收站中的用户占用。'
-    const action = auth.restore ? '请前往回收站恢复原用户。' : '请联系有恢复权限的管理员。'
+    const action = '请前往回收站恢复原用户。'
     return {
       errCode: 'ADMIN_' + key + '_RECYCLED',
       errMsg: reason + action

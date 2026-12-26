@@ -17,7 +17,7 @@ async function authenticateRequest(context, credential, renew = true) {
   const { session, scope, renewal } = await resolveUserDelegation(context, credential.userDelegationToken)
   if (renewal) context.response.newUserDelegation = renewal
   if (scope.tenantId !== context.adminScope.tenantId) await checkTenant(scope)
-  context.adminScope = scope
+  context.adminScope = { ...scope, loginUid: context.loginAdminScope.uid }
   context.entryTenantId = scope.tenantId
   context.authInfo = { ...context.authInfo, uid: scope.uid, role: [], permission: scope.permissions }
   return session

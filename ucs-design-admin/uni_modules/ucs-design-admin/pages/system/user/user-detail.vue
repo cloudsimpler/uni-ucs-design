@@ -23,7 +23,7 @@
 						<dl class="detail-facts">
 							<div>
 								<dt>用户名：</dt>
-								<dd>{{ user.username || '—' }}</dd>
+								<dd>{{ user.username || '' }}</dd>
 							</div>
 							<div>
 								<dt>账号身份：</dt>
@@ -79,7 +79,7 @@
 							</div>
 							<div>
 								<dt>认证类型</dt>
-								<dd>{{ user.realname.type === 0 ? '个人用户' : user.realname.type === 1 ? '企业用户' : '—' }}</dd>
+								<dd>{{ user.realname.type === 0 ? '个人用户' : user.realname.type === 1 ? '企业用户' : '' }}</dd>
 							</div>
 							<div>
 								<dt>认证时间</dt>
@@ -189,7 +189,7 @@ const status = computed(
 			{ label: '已注销', type: 'info' }
 		][user.value?.status || 0] || { label: '未知', type: 'info' }
 );
-const date = (value) => (value && dayjs(value).isValid() ? dayjs(value).format('YYYY-MM-DD HH:mm:ss') : '—');
+const date = (value) => (value != null && value !== '' && dayjs(value).isValid() ? dayjs(value).format('YYYY-MM-DD HH:mm:ss') : '');
 const appNames = computed(() => {
 	const apps = user.value?.dcloud_appid;
 	if (apps == null || apps.includes('*')) return '全部应用';
@@ -199,22 +199,22 @@ const appNames = computed(() => {
 });
 const departmentName = computed(() => {
 	const id = user.value?.department_id;
-	return id ? props.options.departments?.find((item) => item._id === id)?.name || id : '—';
+	return id ? props.options.departments?.find((item) => item._id === id)?.name || id : '';
 });
 const basicFacts = computed(() => [
-	{ label: '手机号码', value: user.value?.mobile || '—' },
+	{ label: '手机号码', value: user.value?.mobile || '' },
 	{ label: '性别', value: ['保密', '男', '女'][user.value?.gender || 0] || '保密' },
-	{ label: '邮箱', value: user.value?.email || '—' },
+	{ label: '邮箱', value: user.value?.email || '' },
 	{ label: '所属部门', value: departmentName.value }
 ].filter(item => !props.customer || item.label !== '所属部门'));
 const registrationFacts = computed(() => [
 	{ label: '注册时间', value: date(user.value?.register_date) },
 	{ label: '最后登录时间', value: date(user.value?.last_login_date) },
-	{ label: '注册 IP', value: user.value?.register_ip || '—' },
-	{ label: '最后登录 IP', value: user.value?.last_login_ip || '—' },
+	{ label: '注册 IP', value: user.value?.register_ip || '' },
+	{ label: '最后登录 IP', value: user.value?.last_login_ip || '' },
 	{ label: '允许登录应用', value: appNames.value },
-	{ label: '邀请码', value: user.value?.my_invite_code || '—' },
-	{ label: '邀请人 ID', value: user.value?.inviter_uid?.[0] || '—' },
+	{ label: '邀请码', value: user.value?.my_invite_code || '' },
+	{ label: '邀请人 ID', value: user.value?.inviter_uid?.[0] || '' },
 	{ label: '受邀时间', value: date(user.value?.invite_time) }
 ]);
 </script>

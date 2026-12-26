@@ -7,7 +7,7 @@
 			<template #default="{ row }">{{ formatDate(row.create_date) }}</template>
 		</el-table-column>
 		<el-table-column label="操作" min-width="110">
-			<template #default="{ row }">{{ logTypes[row.type] || row.type || '—' }}</template>
+			<template #default="{ row }">{{ logTypes[row.type] || row.type || '' }}</template>
 		</el-table-column>
 		<el-table-column prop="ip" label="IP" min-width="140" />
 		<el-table-column label="结果" width="90">
@@ -18,7 +18,7 @@
 			</template>
 		</el-table-column>
 		<el-table-column prop="app_name" label="应用名称" min-width="150" show-overflow-tooltip>
-			<template #default="{ row }">{{ row.app_name || '—' }}</template>
+			<template #default="{ row }">{{ row.app_name }}</template>
 		</el-table-column>
 	</el-table>
 </template>
@@ -29,7 +29,7 @@ import 'element-plus/es/components/tag/style/css.mjs';
 import 'element-plus/es/components/loading/style/css.mjs';
 import dayjs from 'dayjs';
 defineProps({ logs: Array, loading: Boolean, fill: Boolean, error: String });
-const formatDate = (value) => (value && dayjs(value).isValid() ? dayjs(value).format('YYYY-MM-DD HH:mm:ss') : '—');
+const formatDate = (value) => (value != null && value !== '' && dayjs(value).isValid() ? dayjs(value).format('YYYY-MM-DD HH:mm:ss') : '');
 const logTypes = {
 	login: '登录',
 	logout: '退出登录',

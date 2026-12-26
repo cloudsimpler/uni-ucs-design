@@ -2,7 +2,7 @@ const { accessContext, fail } = require('ucs-admin-common').adminAccess;
 const { createHash } = require('crypto');
 const { withAppTransaction } = require('./app-admin');
 const table = 'ucsdb-app-versions';
-const suffix = 'UCSDB_APP_VERSIONS';
+const suffix = 'UCSDB_APP_LIST';
 const urlSource = (row) =>
 	row.url_source || (/\/app-packages\/\d+-[a-z0-9]+\.(apk|wgt)(?:\?|$)/i.test(row.url || '') ? 'upload' : 'manual');
 const versionPattern = /^\d{1,8}(\.\d{1,8}){0,3}$/;
@@ -119,7 +119,7 @@ function createVersionAdmin({ db, versionDb = db, uid, appId }) {
 				errCode: 0,
 				data: rows.map((row) => ({ ...row, url_source: urlSource(row) })),
 				pagination: { current: page, size, count },
-				auth: { ...ctx.capabilities(auth, suffix), publish: ctx.can(auth, `PUBLISH_${suffix}`) }
+				auth: ctx.capabilities(auth, suffix)
 			};
 		},
 		async save(params = {}) {
@@ -170,7 +170,7 @@ function createVersionAdmin({ db, versionDb = db, uid, appId }) {
 			return { errCode: 0, id };
 		},
 		async publish(params = {}) {
-			const auth = await authorize('PUBLISH');
+			const auth = await authorize('UPDATE');
 			await app(params.appid);
 			const old = await find(params.appid, params._id);
 			if (typeof params.published !== 'boolean') fail('发布状态不正确');

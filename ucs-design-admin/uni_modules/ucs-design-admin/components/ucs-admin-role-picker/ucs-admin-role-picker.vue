@@ -18,7 +18,7 @@
 			:data="rows"
 			row-key="role_id"
 			height="100%"
-			:row-class-name="({ row }) => (locked(row) ? 'is-locked' : draft.has(row.role_id) ? 'is-picked' : '')"
+			:row-class-name="({ row }) => draft.has(row.role_id) ? 'is-picked' : ''"
 			@row-click="toggle"
 		>
 			<template #empty><ucs-admin-table-empty :loading="loading" :image-size="70" :error="error" description="暂无符合条件的角色" /></template>
@@ -27,7 +27,7 @@
 					<span @click.stop>
 						<el-checkbox
 							:model-value="draft.has(row.role_id)"
-							:disabled="locked(row)"
+
 							:aria-label="row.role_name"
 							@change="toggle(row)"
 						/>
@@ -51,7 +51,6 @@ const props = defineProps({
 	modelValue: { type: Array, default: () => [] },
 	request: { type: Function, required: true },
 	roles: { type: Array, default: () => [] },
-	root: Boolean,
 	disabled: Boolean
 });
 const emit = defineEmits(['update:modelValue']);
@@ -66,12 +65,11 @@ watch(visible, open => { if (!open) reset(); });
 const selectedRoles = computed(() =>
 	props.modelValue.map((id) => {
 		const role = byId.value.get(id);
-		return { id, name: role?.role_name || id, locked: locked(role) };
+		return { id, name: role?.role_name || id };
 	})
 );
-const locked = (role) => !role || role.assignable === false || (props.root && role.role_id === 'admin');
 function removeRole(id) {
-	if (props.disabled || locked(byId.value.get(id))) return;
+	if (props.disabled) return;
 	emit(
 		'update:modelValue',
 		props.modelValue.filter((value) => value !== id)
@@ -90,7 +88,7 @@ function open() {
 }
 
 function toggle(role) {
-	if (locked(role)) return;
+	if (props.disabled) return;
 	const id = role.role_id;
 	if (draft.value.has(id)) draft.value.delete(id);
 	else {

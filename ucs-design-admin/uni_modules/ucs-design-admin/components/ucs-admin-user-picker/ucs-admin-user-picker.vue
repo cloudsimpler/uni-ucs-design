@@ -48,27 +48,16 @@
 				</template>
 			</el-table-column>
 			<el-table-column label="账号" min-width="140" show-overflow-tooltip>
-				<template #default="{ row }">{{ row.username || '—' }}</template>
+				<template #default="{ row }">{{ row.username }}</template>
 			</el-table-column>
 			<el-table-column label="昵称" min-width="120" show-overflow-tooltip>
-				<template #default="{ row }">{{ row.nickname || '—' }}</template>
-			</el-table-column>
-			<el-table-column label="性别" width="75" align="center">
-				<template #default="{ row }">{{ row.gender === 1 ? '男' : row.gender === 2 ? '女' : '—' }}</template>
+				<template #default="{ row }">{{ row.nickname }}</template>
 			</el-table-column>
 			<el-table-column label="部门" min-width="140" show-overflow-tooltip>
-				<template #default="{ row }">{{ row.department_name || '—' }}</template>
-			</el-table-column>
-			<el-table-column label="角色" min-width="170">
-				<template #default="{ row }">
-					<div v-if="row.role_names?.length" class="user-picker-roles">
-						<el-tag v-for="(name, index) in row.role_names" :key="index" size="small">{{ name }}</el-tag>
-					</div>
-					<span v-else>未分配</span>
-				</template>
+				<template #default="{ row }">{{ row.department_name }}</template>
 			</el-table-column>
 			<el-table-column label="手机号" min-width="140">
-				<template #default="{ row }">{{ row.mobile || '—' }}</template>
+				<template #default="{ row }">{{ row.mobile }}</template>
 			</el-table-column>
 		</el-table>
 	</ucs-admin-picker-dialog>
@@ -208,11 +197,3 @@ onBeforeUnmount(() => {
 	requestId++;
 });
 </script>
-
-<style scoped>
-.user-picker-roles {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 6px;
-}
-</style>

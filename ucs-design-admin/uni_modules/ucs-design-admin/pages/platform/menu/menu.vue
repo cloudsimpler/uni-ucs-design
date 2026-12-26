@@ -94,11 +94,11 @@
 						/>
 					</template>
 				</el-table-column>
-				<el-table-column label="操作" :width="auth.managePermissions ? 300 : 240" align="center" fixed="right">
+				<el-table-column label="操作" width="300" align="center" fixed="right">
 					<template #default="{ row }">
 						<div class="menu-actions">
 							<el-button
-								v-if="auth.managePermissions && row.menu_type === MENU_TYPE.PAGE"
+								v-if="row.menu_type === MENU_TYPE.PAGE"
 								type="warning"
 								plain
 								size="small"
@@ -398,7 +398,7 @@ const rows = ref([]),
 	permissions = ref([]),
 	loading = ref(false),
 	error = ref('');
-const auth = reactive({ create: false, update: false, delete: false, managePermissions: false });
+const auth = reactive({ create: false, update: false, delete: false, read: false });
 const keyword = ref('');
 const appliedKeyword = ref('');
 const tableKey = ref(0);
@@ -585,7 +585,7 @@ async function load() {
 		if (id !== requestId) return;
 		error.value = tableLoadError(e);
 		rows.value = [];
-		Object.assign(auth, { create: false, update: false, delete: false, managePermissions: false });
+		Object.assign(auth, { create: false, update: false, delete: false, read: false });
 	} finally {
 		if (id === requestId) loading.value = false;
 	}

@@ -35,7 +35,7 @@ module.exports = async function (params = {}) {
   const {
     username,
     password,
-    nickname
+    nickname = '初始管理员'
   } = params
   const getAdminRes = await userCollection.where({
     tenant_id: PLATFORM_TENANT_ID, account_type: ACCOUNT_TYPE.SYSTEM, role: dbCmd.in(['admin'])

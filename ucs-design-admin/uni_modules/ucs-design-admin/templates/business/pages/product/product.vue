@@ -86,6 +86,7 @@ async function load() {
 }
 
 function edit(row = null) {
+	if (busy.value || !(row ? auth.value.update : auth.value.create)) return
 	selected.value = row
 	editorOpen.value = true
 }

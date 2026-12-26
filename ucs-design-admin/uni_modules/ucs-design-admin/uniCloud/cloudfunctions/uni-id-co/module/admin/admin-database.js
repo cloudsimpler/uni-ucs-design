@@ -31,6 +31,34 @@ function scopedDatabase(sourceDb, scope) {
   })
   return {
     ...require('./unique-write').guardUniqueWrites(result, sourceDb, scope),
+    // 聚合不经过普通查询包装器，显式约束当前租户和有效记录。
+    async roleMemberCounts(ids) {
+      const counts = new Map()
+      const sum = sourceDb.command.aggregate.sum(1)
+      for (let i = 0; i < ids.length; i += 100) {
+        const role = sourceDb.command.in(ids.slice(i, i + 100))
+        const { data } = await sourceDb.collection('uni-id-users').aggregate()
+          .match({ ...condition, ...memberFilter(sourceDb), role })
+          .unwind('$role')
+          .match({ role })
+          .group({ _id: { role: '$role', user: '$_id' } })
+          .group({ _id: '$_id.role', count: sum })
+          .limit(100).end()
+        for (const row of data) counts.set(row._id, row.count)
+      }
+      return counts
+    },
+    async departmentMemberCounts(ids) {
+      const counts = new Map()
+      for (let i = 0; i < ids.length; i += 100) {
+        const { data } = await sourceDb.collection('uni-id-users').aggregate()
+          .match({ ...condition, ...memberFilter(sourceDb), department_id: sourceDb.command.in(ids.slice(i, i + 100)) })
+          .group({ _id: '$department_id', count: sourceDb.command.aggregate.sum(1) })
+          .limit(100).end()
+        for (const row of data) counts.set(row._id, row.count)
+      }
+      return counts
+    },
     // Platform menus and permissions can be referenced by roles in any tenant.
     async authorizationInUse(field, id) {
       if (scope.tenantId !== PLATFORM_TENANT_ID || !['menu_ids', 'permission'].includes(field))
@@ -48,4 +76,13 @@ function scopedDatabase(sourceDb, scope) {
   }
 }
 
-module.exports = { scopedDatabase }
+// 仅用于人员管理读取。认证、个人中心和写入保护仍需读取初始管理员。
+function excludeRoot(db) {
+  return { is_root: db.command.neq(true) }
+}
+
+function memberFilter(db) {
+  return { ...excludeRoot(db), account_type: 0, is_deleted: false, status: db.command.in([0, 1]) }
+}
+
+module.exports = { scopedDatabase, memberFilter, excludeRoot }

@@ -1,3 +1,4 @@
+const { isDelegating, platformActor } = require('./module/admin/management-scope')
 const uniIdCommon = require('uni-id-common')
 const uniCaptcha = require('uni-captcha')
 const {
@@ -34,10 +35,10 @@ const directLoginAppMethods = new Set([
   ...Object.keys(require('./module/admin/version-methods'))
 ])
 const globalMenuMethods = new Set(['listMenus', 'createMenu', 'updateMenu', 'deleteMenu',
-  'listPermissions', 'savePermission', 'deletePermission', 'initializeMenuPermissions', ...dictionaryManagementMethods])
+  'listPermissions', 'savePermission', 'deletePermission', ...dictionaryManagementMethods])
 const platformOnlyMethods = new Set([
   ...dictionaryManagementMethods,
-  'createMenu', 'updateMenu', 'deleteMenu', 'savePermission', 'deletePermission', 'initializeMenuPermissions',
+  'createMenu', 'updateMenu', 'deleteMenu', 'savePermission', 'deletePermission',
   'authorizeAppLogin', 'removeAuthorizedApp', 'setAuthorizedApp'
 ])
 const appAuthorizationMethods = new Set(['authorizeAppLogin', 'removeAuthorizedApp', 'setAuthorizedApp'])
@@ -58,7 +59,7 @@ const {
   resetUserPassword,
   listApps, saveApp, deleteApp,
   listAppVersions, saveAppVersion, publishAppVersion, deleteAppVersion,
-  listPermissions, listRoles, getRoleAuthorization, savePermission, saveRole, deletePermission, deleteRole, initializeMenuPermissions,
+  listPermissions, listRoles, listRoleMembers, getRoleAuthorization, savePermission, saveRole, deletePermission, deleteRole,
   listMenus,
   getCurrentMenus,
   createMenu,
@@ -154,6 +155,7 @@ module.exports = {
   ...require('./module/admin/asset-methods'),
   ...dictionaryMethods,
   ...require('./module/admin/department-methods'),
+  ...require('./module/admin/member-management').methods,
   // Management entry; the existing unprefixed login/recovery methods serve client accounts.
   adminLogin: login,
   adminLoginBySms: loginBySms,
@@ -169,7 +171,7 @@ module.exports = {
   resetUserPassword,
   listApps, saveApp, deleteApp,
   listAppVersions, saveAppVersion, publishAppVersion, deleteAppVersion,
-  listPermissions, listRoles, getRoleAuthorization, savePermission, saveRole, deletePermission, deleteRole, initializeMenuPermissions,
+  listPermissions, listRoles, listRoleMembers, getRoleAuthorization, savePermission, saveRole, deletePermission, deleteRole,
   listMenus,
   getCurrentMenus,
   createMenu,
@@ -339,8 +341,8 @@ module.exports = {
     }
     if (scopedMethods.has(method) || platformOnlyMethods.has(method)) {
       const db = uniCloud.database()
-      const scope = !userSession && globalMenuMethods.has(method) ? this.loginAdminScope : this.adminScope
-      if ((scope.sessionId || userSession?.parent_session_id) && directLoginAppMethods.has(method))
+      const scope = globalMenuMethods.has(method) ? platformActor(this) : this.adminScope
+      if (isDelegating(scope) && directLoginAppMethods.has(method))
         fail('请退出代管后操作应用管理')
       if (scope.tenantId !== PLATFORM_TENANT_ID && platformOnlyMethods.has(method)) fail('此功能由平台维护')
       if (appAuthorizationMethods.has(method) && !scope.isAdmin) fail('没有应用登录授权管理权限')

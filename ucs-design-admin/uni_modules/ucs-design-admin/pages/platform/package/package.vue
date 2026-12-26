@@ -24,17 +24,14 @@
 				<el-table-column prop="package_code" label="产品包编码" width="190" align="center" show-overflow-tooltip />
 				<el-table-column prop="name" label="产品包名称" min-width="180" align="center" show-overflow-tooltip />
 				<el-table-column prop="remark" label="备注" min-width="260" align="center" show-overflow-tooltip>
-					<template #default="{ row }">{{ row.remark || '—' }}</template>
+					<template #default="{ row }">{{ row.remark }}</template>
 				</el-table-column>
 				<el-table-column label="操作" width="224" align="center" fixed="right">
 					<template #default="{ row }">
-						<template v-if="auth.update">
-							<el-button size="small" plain type="warning" @click="open(row, true)">菜单权限</el-button>
-							<el-button size="small" plain type="primary" @click="open(row)">编辑</el-button>
-						</template>
+						<el-button size="small" plain type="warning" @click="open(row, true)">菜单权限</el-button>
+						<el-button v-if="auth.update" size="small" plain type="primary" @click="open(row)">编辑</el-button>
 						<el-button v-if="auth.delete" size="small" plain type="danger" :loading="deletingId === row._id"
 							:disabled="!!deletingId && deletingId !== row._id" @click="removePackage(row)">删除</el-button>
-						<span v-if="!auth.update && !auth.delete">—</span>
 					</template>
 				</el-table-column>
 			</el-table>
@@ -72,7 +69,7 @@
 						<el-checkbox
 							:model-value="isChecked(data)"
 							:indeterminate="data.menu_type === MENU_TYPE.DIRECTORY && !isChecked(data) && data.keys.some(key => checkedKeys.has(key))"
-							:disabled="saving"
+							:disabled="saving || !auth.update"
 							@click.stop
 							@change="toggleNode(data, $event)"
 						>{{ data.name }}</el-checkbox>
@@ -82,8 +79,8 @@
 
 		</el-form>
 		<template #footer>
-			<el-button :disabled="saving" @click="editor = false">取消</el-button>
-			<el-button type="primary" native-type="submit" form="platform-package-form" :loading="saving" :disabled="editingPermissions && !authorizationLoaded">保存</el-button>
+			<el-button :disabled="saving" @click="editor = false">{{ editingPermissions && !auth.update ? '关闭' : '取消' }}</el-button>
+			<el-button v-if="!editingPermissions || auth.update" type="primary" native-type="submit" form="platform-package-form" :loading="saving" :disabled="editingPermissions && !authorizationLoaded">保存</el-button>
 		</template>
 	</el-dialog>
 </template>
@@ -177,7 +174,7 @@ async function loadAuthorization() {
 }
 
 async function save() {
-	if (saving.value || (editingPermissions.value && !authorizationLoaded.value)) return;
+	if (saving.value || (editingPermissions.value && (!auth.value.update || !authorizationLoaded.value))) return;
 	saving.value = true;
 	try {
 		const { _id, name, remark } = draft;

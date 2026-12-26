@@ -32,9 +32,8 @@ module.exports = async function (params = {}) {
   params = normalizeIdentifiers(params)
   const randomReset = this.getMethodName() === 'resetUserPassword'
   const admin = createUserAdmin({ db: this.adminDb, uid: this.authInfo?.uid, appId: this.getUniversalClientInfo().appId, accountType: managementType(this) })
-  let authorized
+  const authorized = await admin.authorize('update')
   if (randomReset) {
-    authorized = await admin.authorize('resetPassword')
     this.middleware.validate(params, { uid: 'string' })
     const groups = ['ABCDEFGHJKLMNPQRSTUVWXYZ', 'abcdefghijkmnpqrstuvwxyz', '23456789', '!@#$%&*+-=?']
     const alphabet = groups.join('')
@@ -47,7 +46,6 @@ module.exports = async function (params = {}) {
     }
     params = { uid: params.uid, password: chars.join('') }
   }
-  authorized ||= await admin.authorize(params.password !== undefined && Object.keys(params).every(key => ['uid', 'password'].includes(key)) ? 'resetPassword' : 'update')
   const schema = {
     avatar: { required: false, type: 'string' },
     gender: { required: false, type: 'number' },

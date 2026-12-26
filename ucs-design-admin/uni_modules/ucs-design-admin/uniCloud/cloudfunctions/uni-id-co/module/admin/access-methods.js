@@ -3,12 +3,12 @@ module.exports = Object.fromEntries(
 	[
 		'listPermissions',
 		'listRoles',
+		'listRoleMembers',
 		'getRoleAuthorization',
 		'savePermission',
 		'saveRole',
 		'deletePermission',
-		'deleteRole',
-		'initializeMenuPermissions'
+		'deleteRole'
 	].map((name) => [
 		name,
 		function (params) {

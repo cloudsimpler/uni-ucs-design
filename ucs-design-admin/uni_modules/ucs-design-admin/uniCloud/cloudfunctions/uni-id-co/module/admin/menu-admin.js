@@ -1,3 +1,4 @@
+const { isDelegating } = require('./management-scope')
 const { createFields, updateFields, deleteFields } = require('ucs-admin-common').recordMetadata;
 const { PLATFORM_TENANT_ID } = require('ucs-admin-common').platformTenant;
 const { classifyPages, isPageScope } = require('ucs-admin-common').menuScope;
@@ -38,6 +39,7 @@ function visibleTree(rows, auth, clientType = 'pc') {
 	}
 	const visit = (parent, seen = new Set()) =>
 		(children.get(parent) || []).flatMap((row) => {
+			if (row.menu_id === 'system_apps' && isDelegating(auth)) return [];
 			if (seen.has(row.menu_id) || row.enable === false) return [];
 			const url = clientType === 'app' ? row.app_url : row.url;
 			let branch = [];
@@ -82,10 +84,9 @@ function createMenuAdmin({ db, uid, appId }) {
 	const authorize = async (action) => {
 		const scope = await ctx.actor('MENU_ADMIN');
 		const rights = ctx.capabilities(scope, 'UCSDB_ADMIN_MENUS');
-		const managePermissions = Object.values(ctx.capabilities(scope, 'UNI_ID_PERMISSIONS')).some(Boolean);
-		if (action === 'read' ? !Object.values(rights).some(Boolean) && !managePermissions : action && !rights[action])
+		if (action && !rights[action])
 			fail('没有此项菜单管理权限', 'MENU_ADMIN_FORBIDDEN');
-		return { ...scope, ...rights, managePermissions };
+		return { ...scope, ...rights };
 	};
 	const validate = async (params, rows, old) => {
 		if (!params || typeof params !== 'object' || Array.isArray(params)) fail('菜单参数不正确');
@@ -224,10 +225,7 @@ function createMenuAdmin({ db, uid, appId }) {
 			return {
 				errCode: 0,
 				data: sortMenus(rows),
-				auth: {
-					...Object.fromEntries(actions.map((key) => [key, auth[key]])),
-					managePermissions: auth.managePermissions
-				},
+				auth: Object.fromEntries(actions.map((key) => [key, auth[key]])),
 				permissions: permissions.map(({ permission_id, permission_name, menu_id }) => ({
 					permission_id,
 					permission_name,

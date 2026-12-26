@@ -32,6 +32,7 @@ async function effectiveScope(context, db, targetId) {
   const user = await readDoc(db, 'uni-id-users', targetId)
   if (!user || ownerOf(user) !== operator.tenantId)
     forbidden('只能代管当前租户的系统用户')
+  if (user.is_root) forbidden('不能代管初始管理员')
   const target = await resolveTenantScope(db, targetId, appId, {
     user, tenant: operator.tenant, packageGrants: operator.packageGrants
   })

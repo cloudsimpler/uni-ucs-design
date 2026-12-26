@@ -38,16 +38,24 @@
 4. 核对复制后的 package.json 中 file: 依赖能定位到 [ucs-admin-common](../../uniCloud/cloudfunctions/common/ucs-admin-common/README.md)。在目标服务空间部署公共模块及依赖、表结构和索引，再部署业务云对象。无需向 uni-id-co 注册商品接口。
 5. 商品编码在租户内唯一，回收后保留占用。已有表接入前检查租户归属、删除标记和重复值。示例允许授权用户管理本租户全部商品，如业务有部门、本人或父记录限制，在列表、修改、删除、回收和恢复时都要按服务器上下文校验。
 
+## 页面权限
+
+商品页面以 `business_products` 为唯一菜单，采用 `READ_PRODUCT`、`CREATE_PRODUCT`、`UPDATE_PRODUCT`、`DELETE_PRODUCT`。子表和弹窗复用同一组标识。查询是其他操作的授权前提，角色勾选操作会补选页面和查询。回收站及恢复统一校验删除权限。
+
+新增业务操作继续复用页面权限。以商品发布和下线为例，前端用 auth.update 控制按钮，云端调用 admin.checkPermission(permissions.update)，普通编辑的字段白名单应排除发布状态。列表和日志使用查询权限。框架仅为用户代管和租户代管保留独立授权，业务模板只配置四项基础权限。
+
+在菜单管理中手动登记示例四项权限。新增接口只接受业务基本字段，授权或状态变更应由修改接口处理。前端按钮和事件使用相同的 auth 字段，云端逐方法检查。代管期间使用 this.admin.db 的当前租户范围和有效权限，原登录人只用于审计。回收和恢复与主列表使用相同身份。恢复时重新核对业务依赖。
+
 ## 前后端接口约定
 
 | 页面行为 | 方法与业务参数 | 权限 | 成功响应要点 |
 |---|---|---|---|
-| 查询、刷新、换页 | `listProducts({ keyword, page, pageSize })` | PRODUCT_READ | data、page、pageSize、total、auth |
-| 新增 | `createProduct({ name, product_code })` | PRODUCT_CREATE | id |
-| 编辑 | `updateProduct({ _id, name })` | PRODUCT_UPDATE | errCode 为 0，编码只读 |
-| 确认删除 | `deleteProduct({ _id })` | PRODUCT_DELETE | 逻辑删除，刷新当前页 |
-| 回收站 | `listDeletedRecords({ current, size })` | PRODUCT_DELETE | data、pagination、auth.restore |
-| 恢复 | `restoreRecord({ _id })` | PRODUCT_DELETE | 刷新回收站和主列表 |
+| 查询、刷新、换页 | `listProducts({ keyword, page, pageSize })` | READ_PRODUCT | data、page、pageSize、total、auth |
+| 新增 | `createProduct({ name, product_code })` | CREATE_PRODUCT | id |
+| 编辑 | `updateProduct({ _id, name })` | UPDATE_PRODUCT | errCode 为 0，编码只读 |
+| 确认删除 | `deleteProduct({ _id })` | DELETE_PRODUCT | 逻辑删除，刷新当前页 |
+| 回收站 | `listDeletedRecords({ current, size })` | DELETE_PRODUCT | data、pagination、auth.restore |
+| 恢复 | `restoreRecord({ _id })` | DELETE_PRODUCT | 刷新回收站和主列表 |
 
 列表的 auth 提供 read、create、update、delete。主列表使用公共服务端分页，查询回到第一页，刷新沿用已提交的条件。表单仅编辑副本，保存成功后重查列表。公共回收站会附加 kind 和可选 parent，云对象只操作服务端指定的表。第二个请求参数保留给框架代管凭证。
 

@@ -3,7 +3,7 @@ const { hasManagementIdentity } = require('ucs-admin-common').accountTypes
 const { updateRootAware, assertRootChange } = require('./root-admin')
 const { queryLoginLogs, validatePagination } = require('./user-admin')
 const { actorName, updateFields } = require('ucs-admin-common').recordMetadata
-const { PLATFORM_TENANT_ID } = require('ucs-admin-common').platformTenant
+const { adminRole } = require('./admin-role')
 
 async function self(context, includeBindings = false) {
   const { adminDb: db, adminScope: scope, authInfo } = context
@@ -83,7 +83,7 @@ module.exports = {
     const { db, scope, user } = await self(this, true)
     const ids = user.role || []
     const [roles, departments] = await Promise.all([
-      readByIds(db, 'uni-id-roles', 'role_id', ids),
+      readByIds(db, 'uni-id-roles', 'role_id', ids.filter(id => id !== adminRole.role_id)),
       readByIds(db, 'ucsdb-department', '_id', user.department_id ? [user.department_id] : [])
     ])
     const { username, nickname, gender, mobile, avatar, is_root } = user
@@ -92,8 +92,7 @@ module.exports = {
       username, nickname, gender, mobile, avatar, hasPassword: Boolean(user.password), is_root: Boolean(is_root),
       tenant: { name: scope.tenant.name, tenant_no: scope.tenant.tenant_no },
       departmentName: departments[0]?.name || '',
-      roles: ids.map(id => id === 'admin' && scope.tenantId === PLATFORM_TENANT_ID
-        ? '超级管理员' : roles.find(row => row.role_id === id)?.role_name || id)
+      roles: ids.map(id => id === adminRole.role_id ? adminRole.role_name : roles.find(row => row.role_id === id)?.role_name || id)
     } }
   },
   async sendPersonalMobileCode({ mobile, captcha, password } = {}) {
@@ -136,7 +135,7 @@ module.exports = {
     }
     if (Object.keys(patch).length) {
       const uid = user._id
-      await updateRootAware({ db, uid, current: user, data: { ...patch, ...updateFields({ uid, name: actorName(user) }) } })
+      await updateRootAware({ db, uid, current: user, personal: true, data: { ...patch, ...updateFields({ uid, name: actorName(user) }) } })
     }
     return { errCode: 0 }
   },

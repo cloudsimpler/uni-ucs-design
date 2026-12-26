@@ -31,10 +31,25 @@
 				</template>
 				<el-table-column prop="name" label="部门名称" min-width="220" />
 				<el-table-column prop="department_code" label="部门编码" min-width="150">
-					<template #default="{ row }">{{ row.department_code || '—' }}</template>
+					<template #default="{ row }">{{ row.department_code }}</template>
 				</el-table-column>
 				<el-table-column label="负责人" min-width="130">
-					<template #default="{ row }">{{ row.manager_name || '—' }}</template>
+					<template #default="{ row }">
+						<span v-if="row.manager_name">{{ row.manager_name }}</span>
+						<span v-else style="color: var(--el-text-color-secondary)">未配置</span>
+					</template>
+				</el-table-column>
+				<el-table-column label="人数" width="110" align="center">
+					<template #default="{ row }">
+						<el-tooltip v-if="row.member_count" :disabled="!parentIds.has(row._id)"
+							:content="'直属 ' + row.direct_member_count + ' 人，下级 ' + (row.member_count - row.direct_member_count) + ' 人'">
+							<el-button link type="primary" :aria-label="'查看' + row.name + '成员'" @click="selectedDepartment = row">
+								{{ row.member_count }}人
+							</el-button>
+						</el-tooltip>
+						<el-button v-else link style="color: var(--el-text-color-secondary)"
+							:aria-label="'查看' + row.name + '成员'" @click="selectedDepartment = row">0人</el-button>
+					</template>
 				</el-table-column>
 				<el-table-column prop="sort" label="排序" width="80" align="center" />
 				<el-table-column label="状态" width="130" align="center">
@@ -74,8 +89,14 @@
 				</el-table-column>
 			</el-table>
 		</div>
-		<template #footer-right>共 {{ rows.length }} 个部门</template>
+		<template #footer-right>
+			<span v-if="!loading && !error">
+				{{ appliedKeyword ? '匹配 ' + matchedCount + ' 个部门' : '共 ' + rows.length + ' 个部门，' + memberTotal + ' 名成员' }}
+			</span>
+		</template>
 	</ucs-admin-layout>
+	<MemberDialog v-if="selectedDepartment" type="department" :record="selectedDepartment" :auth="auth" @changed="load"
+		:has-children="parentIds.has(selectedDepartment._id)" @closed="selectedDepartment = null" />
 	<el-dialog
 		v-model="visible"
 		:title="form._id ? '编辑部门' : '新增部门'"
@@ -164,6 +185,9 @@
 	/>
 </template>
 <script setup>
+import MemberDialog from '../../../components/ucs-admin-member-dialog/ucs-admin-member-dialog.vue';
+import { ElTooltip } from 'element-plus';
+import 'element-plus/es/components/tooltip/style/css.mjs';
 import { codePlaceholder, codePattern, codeHint, uppercaseCode } from '../../../common/business-code.js';
 import { showOperationError } from '../../../common/operation-error.js';
 import RecycleTools from '../../../components/ucs-admin-recycle-bin/RecycleTools.vue';
@@ -242,14 +266,17 @@ function tree(data) {
 			.map((node) => ({ ...node, children: sort(node.children) }));
 	return sort(roots);
 }
+const selectedDepartment = ref(null);
+const parentIds = computed(() => new Set(rows.value.map(row => row.parent_id)));
+const memberTotal = computed(() => rows.value.reduce((sum, row) => sum + row.direct_member_count, 0));
+const matches = row => !appliedKeyword.value ||
+	[row.name, row.department_code || ''].some(text => text.toLowerCase().includes(appliedKeyword.value));
+const matchedCount = computed(() => rows.value.filter(matches).length);
 const filteredTree = computed(() => {
 	const filter = (nodes) =>
 		nodes.flatMap((node) => {
-			const children = filter(node.children),
-				match =
-					!appliedKeyword.value ||
-						[node.name, node.department_code || ''].some((text) => text.toLowerCase().includes(appliedKeyword.value));
-			return match || children.length ? [{ ...node, children }] : [];
+			const children = filter(node.children);
+			return matches(node) || children.length ? [{ ...node, children }] : [];
 		});
 	return filter(tree(rows.value));
 });

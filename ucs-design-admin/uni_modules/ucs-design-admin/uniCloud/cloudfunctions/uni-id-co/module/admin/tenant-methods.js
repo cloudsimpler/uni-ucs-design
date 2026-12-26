@@ -1,3 +1,4 @@
+const { adminRole, normalizeRole } = require('./admin-role')
 const { businessCode } = require('ucs-admin-common')
 const { tenantBrand, readPlatformTenant } = require('./tenant-entry')
 const { randomBytes } = require('crypto')
@@ -65,8 +66,7 @@ const literal = value => new RegExp(value.trim().replace(/[.*+?^${}()|[\]\\]/g, 
 
 async function platform(context) {
   await context.middleware.auth()
-  const loginScope = context.loginAdminScope || context.adminScope
-  if (loginScope?.tenantId !== PLATFORM_TENANT_ID || loginScope.sessionId) fail('此功能仅供平台人员使用')
+  const loginScope = require('./management-scope').platformActor(context)
   const source = uniCloud.database()
   const db = guardUniqueWrites(require('ucs-admin-common').softDelete.activeDatabase(source), source, loginScope)
   return { db, actor: loginScope }
@@ -132,15 +132,21 @@ async function changeTenantPackages(db, actor, tenantId, additions, change) {
 }
 
 // Assignment and deletion both write the package document to serialize changes to its references.
-async function withPackageTransaction(db, ids, operation) {
-  const transaction = await db.startTransaction()
-  try {
+function withPackageTransaction(db, ids, operation) {
+  return withTransaction(db, async transaction => {
     const packages = transaction.collection(PACKAGES)
     for (const id of [...ids].sort()) {
       if ((await packages.doc(id).get()).data?.is_deleted) invalid('产品包已删除')
       const { updated } = await packages.doc(id).update({ assignment_revision: db.command.inc(1) })
       if (!updated) invalid('产品包不存在或已删除，请刷新后重试')
     }
+    return operation(transaction)
+  })
+}
+
+async function withTransaction(db, operation) {
+  const transaction = await db.startTransaction()
+  try {
     const result = await operation(transaction)
     await transaction.commit()
     return result
@@ -188,7 +194,7 @@ module.exports = {
   async listTenants(params = {}) {
     const { db, actor } = await platform(this)
     const auth = capabilities(actor, tenantRights)
-    if (!Object.values(auth).some(Boolean)) fail('没有租户管理权限')
+    if (!auth.read) fail('没有租户管理权限')
     if (!params || typeof params !== 'object' || Array.isArray(params)) invalid('租户查询参数不正确')
     const paged = ['keyword', 'tenant_no', 'name', 'current', 'size'].some(key => Object.hasOwn(params, key))
     const tenants = paged ? searchTenants(db, params)
@@ -219,15 +225,21 @@ module.exports = {
     const expiresAt = parseExpiry(expires_on)
     const brand = parseBrand(branding)
     const info = parseEnterpriseInfo(branding)
-    const { id } = await db.collection(TENANTS).add({
+    const tenant = {
       tenant_no, name: nameOf(name), type: 'enterprise', enabled: true, product_package_ids: [],
-      ...(expiresAt === null ? {} : { expires_at: expiresAt }), ...brand, ...info, ...createFields(actor)
-    })
-    return { errCode: 0, id }
+      ...(expiresAt === null ? {} : { expires_at: expiresAt }), ...brand, ...info, ...createFields(actor), is_deleted: false
+    }
+    return db.writeUnique(TENANTS, tenant, null, () => withTransaction(db, async transaction => {
+      const { id } = await transaction.collection(TENANTS).add(tenant)
+      await transaction.collection('uni-id-roles').add({
+        ...normalizeRole(adminRole), tenant_id: id, ...createFields(actor), is_deleted: false
+      })
+      return { errCode: 0, id }
+    }))
   },
   async listTenantPackages({ _id } = {}) {
     const { db, actor } = await platform(this)
-    required(actor, tenantRights.update)
+    required(actor, tenantRights.read)
     const tenant = await otherEnterprise(db, _id, this.adminScope.tenantId)
     const ids = tenantPackageIds(tenant)
     const rows = await readByIds(db, PACKAGES, '_id', ids)
@@ -271,7 +283,7 @@ module.exports = {
   async listProductPackages(params = {}) {
     const { db, actor } = await platform(this)
     const auth = capabilities(actor, packageRights)
-    if (!Object.values(auth).some(Boolean)) fail('没有租户产品包操作权限')
+    if (!auth.read) fail('没有租户产品包操作权限')
     return { errCode: 0, auth, ...await searchPackages(db, params) }
   },
   async getProductPackageOptions({ _id, keyword = '', current = 1, size = 20 } = {}) {
@@ -283,7 +295,7 @@ module.exports = {
   },
   async getProductPackageAuthorization() {
     const { db, actor } = await platform(this)
-    required(actor, packageRights.update)
+    required(actor, packageRights.read)
     const menuRows = await list(db, 'ucsdb-admin-menus')
     const { productMenus } = classifyPages(menuRows)
     return { errCode: 0, menus: menuRows.filter(row => productMenus.has(row.menu_id)) }
@@ -296,6 +308,7 @@ module.exports = {
     if (!_id || name !== undefined) value.name = nameOf(name)
     if (remark !== undefined) value.remark = remark.trim()
     if (menu_ids !== undefined) {
+      if (!_id) invalid('请先新增产品包，再配置菜单')
       if (!Array.isArray(menu_ids) || menu_ids.length > 500 ||
         menu_ids.some(id => typeof id !== 'string' || !id || id.length > 100)) invalid('菜单格式无效')
       const menuRows = await list(db, 'ucsdb-admin-menus')

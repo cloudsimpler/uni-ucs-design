@@ -3,7 +3,7 @@
 	"description": "权限表",
 	"required": ["menu_id", "permission_id", "permission_name"],
 	"permission": {
-		"read": "'READ_UNI_ID_PERMISSIONS' in auth.permission",
+		"read": "'READ_UCSDB_ADMIN_MENUS' in auth.permission",
 		"create": false,
 		"update": false,
 		"delete": false

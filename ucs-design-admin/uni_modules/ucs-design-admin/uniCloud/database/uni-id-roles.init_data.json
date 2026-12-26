@@ -2,10 +2,10 @@
   {
     "is_deleted": false,
     "role_id": "admin",
-    "role_name": "超级管理员",
+    "role_name": "系统管理员",
     "permission": [],
     "menu_ids": [],
-    "comment": "管理员拥有所有权限",
+    "comment": "拥有当前租户全部可用权限",
     "create_date": 0,
     "tenant_id": "00000"
   }

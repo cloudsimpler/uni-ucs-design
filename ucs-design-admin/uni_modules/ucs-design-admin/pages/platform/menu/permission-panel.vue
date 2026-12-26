@@ -5,17 +5,6 @@
 			<el-button v-if="auth.create && isPage" type="primary" :disabled="loading || saving" @click="edit()">
 				新增权限
 			</el-button>
-			<el-button
-				v-if="
-					auth.isAdmin &&
-					builtinMenus.includes(props.menuId) &&
-					isPage
-				"
-				:disabled="loading || saving"
-				@click="initialize"
-			>
-				初始化菜单权限
-			</el-button>
 			<RecycleTools :allowed="!!auth.delete" kind="permission" label="操作权限" :parent="props.menuId" @restored="load()">
 				<el-button :icon="Refresh" :disabled="loading || saving" aria-label="刷新权限" @click="load" />
 			</RecycleTools>
@@ -29,7 +18,7 @@
 		class="permission-table"
 	>
 		<template #empty>
-			<ucs-admin-table-empty :loading="loading" :error="error" description="暂无权限，请新增或初始化菜单权限" />
+			<ucs-admin-table-empty :loading="loading" :error="error" description="暂无操作权限" />
 		</template>
 		<el-table-column prop="permission_name" label="权限名称" min-width="150" align="center" />
 		<el-table-column prop="permission_id" label="权限标识" min-width="260" align="center" show-overflow-tooltip />
@@ -156,7 +145,6 @@ const rows = ref([]),
 const empty = () => ({ _id: '', permission_id: '', permission_name: '', menu_id: '', sort: 0, comment: '' });
 const form = reactive(empty());
 const isPage = computed(() => menus.value.some(menu => menu.menu_id === props.menuId && menu.menu_type === MENU_TYPE.PAGE));
-const builtinMenus = ['system_customers', 'system_users', 'system_roles', 'platform_menus', 'platform_tenants', 'system_apps'];
 const menuName = (id) => menus.value.find((menu) => menu.menu_id === id)?.name || '所属页面不可用';
 const filtered = computed(() =>
 	rows.value
@@ -246,24 +234,6 @@ async function remove(row) {
 		);
 		await call('deletePermission', { _id: row._id });
 		ElMessage.success('权限已删除');
-		await changed();
-	} catch (e) {
-		if (e !== 'cancel' && e !== 'close') showOperationError(message(e));
-	} finally {
-		saving.value = false;
-	}
-}
-async function initialize() {
-	if (saving.value) return;
-	saving.value = true;
-	try {
-		await ElMessageBox.confirm(
-			'补齐此系统菜单的常用操作权限，将未归属的同名权限挂到此菜单。已有角色授权保持不变。',
-			'初始化菜单权限',
-			{ confirmButtonText: '初始化', cancelButtonText: '取消', type: 'info' }
-		);
-		const result = await call('initializeMenuPermissions', { menu_id: props.menuId });
-		ElMessage.success(`初始化完成，新增 ${result.created} 项权限`);
 		await changed();
 	} catch (e) {
 		if (e !== 'cancel' && e !== 'close') showOperationError(message(e));

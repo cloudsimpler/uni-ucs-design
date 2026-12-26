@@ -32,8 +32,17 @@
 				<ucs-admin-table-empty :loading="loading" :error="error" :description="(appliedKeyword ? '暂无符合条件的角色' : '暂无角色')" />
 			</template>
 			<el-table-column type="index" :index="(pagination.current - 1) * pagination.size + 1" label="序号" width="64" align="center" />
-			<el-table-column prop="role_name" label="角色名称" min-width="180" align="center" />
-			<el-table-column prop="role_id" label="角色标识" min-width="180" align="center" show-overflow-tooltip />
+			<el-table-column prop="role_name" label="角色名称" min-width="150" show-overflow-tooltip align="center" />
+			<el-table-column prop="role_id" label="角色标识" min-width="150" align="center" show-overflow-tooltip />
+			<el-table-column label="人数" width="100" align="center">
+				<template #default="{ row }">
+					<el-button v-if="row.member_count" link type="primary" :aria-label="'查看' + row.role_name + '成员'" @click="selectedRole = row">
+						{{ row.member_count }}人
+					</el-button>
+					<el-button v-else link style="color: var(--el-text-color-secondary)"
+						:aria-label="'查看' + row.role_name + '成员'" @click="selectedRole = row">0人</el-button>
+				</template>
+			</el-table-column>
 			<el-table-column label="授权权限" min-width="140" align="center">
 				<template #default="{ row }">
 					<el-tag :type="row.role_id === 'admin' ? 'warning' : 'primary'">
@@ -41,11 +50,11 @@
 					</el-tag>
 				</template>
 			</el-table-column>
-			<el-table-column prop="comment" label="描述" min-width="220" align="center" show-overflow-tooltip />
+			<el-table-column prop="comment" label="描述" min-width="180" align="center" show-overflow-tooltip />
 			<el-table-column label="操作" width="250" align="center" fixed="right">
 				<template #default="{ row }">
 					<div class="role-actions">
-						<span v-if="auth.isPlatform && row.role_id === 'admin'" class="muted">系统内置</span>
+						<span v-if="row.role_id === 'admin'" class="muted">系统内置</span>
 						<template v-else>
 							<el-button
 								v-if="auth.update"
@@ -57,7 +66,7 @@
 							>
 								编辑
 							</el-button>
-							<el-button v-if="row.role_id !== 'admin'" type="warning" plain size="small" :disabled="saving || loading" @click="editPermissions(row)">
+							<el-button type="warning" plain size="small" :disabled="saving || loading" @click="editPermissions(row)">
 								菜单权限
 							</el-button>
 							<el-button
@@ -79,6 +88,7 @@
 			</el-table-column>
 		</el-table>
 	</ucs-admin-layout>
+	<MemberDialog v-if="selectedRole" type="role" :record="selectedRole" :auth="auth" @changed="load" @closed="selectedRole = null" />
 	<el-dialog
 		v-model="visible"
 		:title="
@@ -118,7 +128,7 @@
 			<el-form-item v-else label-width="0">
 				<div class="permission-field">
 					<text class="hint">
-						勾选目录或页面仅授予页面访问；操作权限需单独勾选。取消页面会同时取消其操作权限。
+						勾选页面或操作会自动勾选查询。取消查询或页面会清除该页面全部操作，代管权限需单独勾选。
 					</text>
 					<text v-if="!treeLoading && !treeError && unavailableGrantCount" class="hint">
 						有 {{ unavailableGrantCount }} 项授权未显示在当前列表。{{ !readOnly && (auth.isAdmin || auth.packageAdministrator) ? '保存时会自动移除。' : '' }}
@@ -158,6 +168,7 @@
 	</el-dialog>
 </template>
 <script setup>
+import MemberDialog from '../../../components/ucs-admin-member-dialog/ucs-admin-member-dialog.vue';
 import { importTenantAdmin, describeRequestError, tableLoadError } from '../../../common/session-errors.js';
 import { showOperationError } from '../../../common/operation-error.js';
 import RecycleTools from '../../../components/ucs-admin-recycle-bin/RecycleTools.vue';
@@ -184,13 +195,17 @@ import { ElMessage, ElMessageBox } from 'element-plus';
 import { Refresh, Search } from '@element-plus/icons-vue';
 import { menuTree } from '../../../common/menu.js';
 import store from '../../../common/store.js';
+function canGrantPage(menu, auth) {
+	return auth.isAdmin || (auth.menu_ids?.includes(menu.menu_id) &&
+		(!menu.readPermission || auth.permission?.includes(menu.readPermission)));
+}
 function authorizationTree(menus, permissions, auth = { isAdmin: true, permission: [] }) {
 	const grouped = new Map();
-	const menuIds = new Set(menus.map((menu) => menu.menu_id));
+	const pages = new Map(menus.map(menu => [menu.menu_id, menu]));
 	for (const permission of [...permissions].sort(
 		(a, b) => (a.sort || 0) - (b.sort || 0) || a.permission_id.localeCompare(b.permission_id)
 	)) {
-		const id = menuIds.has(permission.menu_id) ? permission.menu_id : '';
+		const id = pages.has(permission.menu_id) ? permission.menu_id : '';
 		if (!grouped.has(id)) grouped.set(id, []);
 		grouped.get(id).push({
 			key: 'permission:' + permission.permission_id,
@@ -198,7 +213,7 @@ function authorizationTree(menus, permissions, auth = { isAdmin: true, permissio
 			permission_id: permission.permission_id,
 			isLeaf: true,
 			ownerMenu: id,
-			disabled: !auth.isAdmin && (!auth.permission?.includes(permission.permission_id) || (id && !auth.menu_ids?.includes(id)))
+			disabled: !auth.isAdmin && (!auth.permission?.includes(permission.permission_id) || (id && !canGrantPage(pages.get(id), auth)))
 		});
 	}
 	const visit = (nodes) =>
@@ -208,7 +223,7 @@ function authorizationTree(menus, permissions, auth = { isAdmin: true, permissio
 				menu_id: menu.menu_id,
 				isPage: menu.menu_type === 1,
 				label: menu.name,
-				disabled: menu.menu_type === 1 && !auth.isAdmin && !auth.menu_ids?.includes(menu.menu_id),
+				disabled: menu.menu_type === 1 && !canGrantPage(menu, auth),
 				children: [...visit(menu.children), ...(grouped.get(menu.menu_id) || [])]
 			}));
 	const result = visit(menuTree(menus));
@@ -216,8 +231,6 @@ function authorizationTree(menus, permissions, auth = { isAdmin: true, permissio
 		result.push({ key: 'group:invalid', label: '归属异常权限（需修正所属页面）', children: grouped.get('') });
 	return result;
 }
-const permissionKeys = (keys) =>
-	keys.filter((key) => key.startsWith('permission:')).map((key) => key.slice('permission:'.length));
 
 const api = importTenantAdmin();
 const rows = ref([]),
@@ -254,7 +267,8 @@ const nodeDisabled = (node) => saving.value || treeLoading.value || readOnly.val
 const rules = {
 	role_name: [{ required: true, whitespace: true, message: '请输入角色名称', trigger: 'blur' }],
 	role_id: [
-		{ required: true, pattern: /^[A-Za-z0-9][A-Za-z0-9_:-]*$/, message: '请输入有效的角色标识', trigger: 'blur' }
+		{ required: true, pattern: /^[A-Za-z0-9][A-Za-z0-9_:-]*$/, message: '请输入有效的角色标识', trigger: 'blur' },
+		{ pattern: /^(?!admin$)/, message: 'admin 为系统管理员保留标识', trigger: 'blur' }
 	]
 };
 const message = (e) => describeRequestError(e, '操作失败，请重试').message;
@@ -263,6 +277,7 @@ const call = async (name, params) => {
 	if (result.errCode) throw result;
 	return result;
 };
+const selectedRole = ref(null);
 let version = 0;
 async function load() {
 	const id = ++version;
@@ -308,14 +323,13 @@ watch(visible, value => { if (!value) treeEpoch++; });
 function mergeAuthorization(result) {
 	menus.value = result.menus;
 	permissions.value = result.permissions;
-	// Older grants can contain actions without their newly introduced page selection.
-	// Normalize the editor draft using the same action-to-page linkage as a manual check.
 	const menuIds = new Set(form.menu_ids), permissionIds = new Set(form.permission);
-	for (const permission of permissions.value) {
-		if (!permissionIds.has(permission.permission_id)) continue;
-		const menu = menus.value.find(item => item.menu_id === permission.menu_id && item.menu_type === 1);
-		if (!menu || (!auth.value.isAdmin && !auth.value.menu_ids?.includes(menu.menu_id))) continue;
+	const owners = new Set(permissions.value.filter(p => permissionIds.has(p.permission_id)).map(p => p.menu_id));
+	for (const menu of menus.value) {
+		if (menu.menu_type !== 1 || !canGrantPage(menu, auth.value)) continue;
+		if (!menuIds.has(menu.menu_id) && !owners.has(menu.menu_id)) continue;
 		menuIds.add(menu.menu_id);
+		if (menu.readPermission) permissionIds.add(menu.readPermission);
 	}
 	form.menu_ids = [...menuIds];
 	form.permission = [...permissionIds];
@@ -373,8 +387,11 @@ function syncPermissions(node, state) {
 	const menuIds = new Set(form.menu_ids), permissionIds = new Set(form.permission);
 	const selectPage = (id, checked) => {
 		const menu = menus.value.find(item => item.menu_id === id);
-		if (!menu) return;
-		if (checked) menuIds.add(id);
+		if (!menu || !canGrantPage(menu, auth.value)) return;
+		if (checked) {
+			menuIds.add(id);
+			if (menu.readPermission) permissionIds.add(menu.readPermission);
+		}
 		else {
 			menuIds.delete(id);
 			permissions.value.filter(item => item.menu_id === id).forEach(item => permissionIds.delete(item.permission_id));
@@ -382,15 +399,15 @@ function syncPermissions(node, state) {
 	};
 	const toggle = data => {
 		if (data.disabled) return;
-		if (data.isPage) {
-			selectPage(data.menu_id, selected);
-		}
+		if (data.isPage) selectPage(data.menu_id, selected);
 		else if (data.permission_id) {
 			if (selected) {
 				permissionIds.add(data.permission_id);
 				if (data.ownerMenu) selectPage(data.ownerMenu, true);
 			} else {
 				permissionIds.delete(data.permission_id);
+				if (menus.value.some(menu => menu.menu_id === data.ownerMenu && menu.readPermission === data.permission_id))
+					selectPage(data.ownerMenu, false);
 			}
 		} else (data.children || []).filter(child => !child.permission_id).forEach(toggle);
 	};

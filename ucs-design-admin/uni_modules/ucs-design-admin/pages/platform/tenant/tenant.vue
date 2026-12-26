@@ -20,14 +20,14 @@
 			<el-table :data="rows" row-key="_id" height="100%">
 				<template #empty><ucs-admin-table-empty :loading="loading" :error="error" description="暂无符合条件的租户" /></template>
 				<el-table-column prop="tenant_no" label="租户号" width="96" align="center" />
-				<el-table-column prop="name" label="企业名称" min-width="155" show-overflow-tooltip />
+				<el-table-column prop="name" label="租户名称" min-width="155" show-overflow-tooltip />
 				<el-table-column label="联系人" min-width="150">
 					<template #default="{ row }">
 						<div v-if="row.contact_name" class="contact-line" :title="row.contact_name">{{ row.contact_name }}</div>
 						<div v-if="row.contact_phone" class="contact-line contact-phone" :title="row.contact_phone">{{ row.contact_phone }}</div>
 					</template>
 				</el-table-column>
-				<el-table-column label="系统 Logo" width="100" align="center">
+				<el-table-column label="系统图标" width="100" align="center">
 					<template #default="{ row }">
 						<img class="tenant-logo" :src="logoUrls.get(row.system_logo || platformBrand.system_logo) || defaultLogo"
 							alt="" @error="resetLogo" />
@@ -60,7 +60,7 @@
 						<el-tag v-else-if="row._id === currentTenantId" size="small" type="info">当前租户</el-tag>
 						<template v-else-if="canManage(row)">
 							<el-button v-if="auth.update" size="small" plain :disabled="busy" @click="openEdit(row)">编辑</el-button>
-							<el-button v-if="auth.update" size="small" plain type="primary" :disabled="busy" @click="packageTenant = row">产品包</el-button>
+							<el-button size="small" plain type="primary" :disabled="busy" @click="packageTenant = row">产品包</el-button>
 						</template>
 						<el-dropdown trigger="click" :disabled="busy" class="tenant-more">
 							<el-button size="small" :disabled="busy">更多<el-icon><ArrowDown /></el-icon></el-button>
@@ -88,7 +88,7 @@
 		<el-form id="platform-tenant-form" label-position="right" label-width="140px" :disabled="busy || imageUploading" @submit.prevent="save">
 			<h3 v-if="!editingPlatform" class="tenant-section">基本信息</h3>
 			<template v-if="editorMode === 'create'">
-				<el-form-item label="企业名称" required><el-input v-model.trim="form.name" maxlength="80" placeholder="请输入企业名称" /></el-form-item>
+				<el-form-item label="租户名称" required><el-input v-model.trim="form.name" maxlength="80" placeholder="请输入租户名称" /></el-form-item>
 				<el-form-item label="租户号" required><el-input v-model.trim="form.tenant_no" maxlength="5" inputmode="numeric" placeholder="请输入五位数字租户号" /></el-form-item>
 			</template>
 			<template v-else>
@@ -111,8 +111,8 @@
 			<el-form-item label="系统名称">
 				<el-input v-model.trim="form.system_name" maxlength="50" show-word-limit :placeholder="editingPlatform ? '留空使用内置系统名称' : '留空使用平台默认名称'" />
 			</el-form-item>
-			<el-form-item label="系统 Logo">
-				<ucs-admin-image-upload v-if="editor" v-model="form.system_logo" label="Logo" directory="tenant-logos" :disabled="busy || imageUploading"
+			<el-form-item label="系统图标">
+				<ucs-admin-image-upload v-if="editor" v-model="form.system_logo" label="图标" directory="tenant-logos" :disabled="busy || imageUploading"
 					@uploading-change="imageUploading = $event" @error="showOperationError" />
 			</el-form-item>
 			<el-form-item label="主题色">
@@ -138,7 +138,7 @@
 			<el-button type="primary" native-type="submit" form="platform-tenant-form" :loading="busy" :disabled="imageUploading">{{ editorMode === 'create' ? '开通' : '保存' }}</el-button>
 		</template>
 	</el-dialog>
-	<tenant-package-dialog v-if="packageTenant" :tenant="packageTenant" @closed="packageTenant = null" @changed="packageTenant.product_package_ids = $event" />
+	<tenant-package-dialog v-if="packageTenant" :tenant="packageTenant" :editable="!!auth.update" @closed="packageTenant = null" @changed="packageTenant.product_package_ids = $event" />
 </template>
 
 <script setup>

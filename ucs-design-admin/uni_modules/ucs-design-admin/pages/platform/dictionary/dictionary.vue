@@ -118,7 +118,6 @@
 						<i class="color-dot" :style="{ backgroundColor: row.color }" />
 						{{ row.color }}
 					</span>
-					<span v-else>—</span>
 				</template>
 			</el-table-column>
 			<el-table-column prop="sort" label="排序" width="80" align="center" />

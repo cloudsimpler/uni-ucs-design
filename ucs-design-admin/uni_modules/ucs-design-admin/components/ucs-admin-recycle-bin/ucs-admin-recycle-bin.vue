@@ -87,7 +87,7 @@ const visible = ref(true), loading = ref(false), saving = ref(false), canRestore
 const error = ref(''), rows = ref([]);
 const page = reactive({ current: 1, size: PAGE_SIZE, count: 0 });
 const displayName = row => props.kind ? row.name || row.code : row.nickname || row.username || row.mobile || row._id;
-const formatDate = value => value ? dayjs(value).format('YYYY-MM-DD HH:mm:ss') : '';
+const formatDate = value => value != null && value !== '' && dayjs(value).isValid() ? dayjs(value).format('YYYY-MM-DD HH:mm:ss') : '';
 const message = e => describeRequestError(e, '操作失败，请重试').message;
 let sequence = 0;
 

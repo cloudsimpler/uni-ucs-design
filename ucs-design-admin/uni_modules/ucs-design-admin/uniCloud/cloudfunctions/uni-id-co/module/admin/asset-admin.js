@@ -65,7 +65,7 @@ function createAssetAdmin({ db, uid, appId }) {
   },
   async groups() { await authorize('read'); return { errCode: 0, data: await ctx.all(GROUPS) }; },
   async saveGroup({ _id, name, group_code } = {}) {
-   const auth = await authorize('update');
+   const auth = await authorize(_id ? 'update' : 'create');
    name = text(name, 40);
    if (!name) fail('请输入分组名称');
    group_code = businessCode(group_code, '分组编码');
@@ -83,7 +83,7 @@ function createAssetAdmin({ db, uid, appId }) {
    return { errCode: 0, id: _id };
   },
   async deleteGroup({ _id } = {}) {
-   const auth = await authorize('update'); await find(GROUPS, _id);
+   const auth = await authorize('delete'); await find(GROUPS, _id);
    // 上传中的记录也占用分组，不能只检查已完成素材。
    const used = one(await db.collection(ASSETS).where({ group_id: _id }).limit(1).get());
    if (used) fail('分组内还有素材或上传记录，请先移出素材');

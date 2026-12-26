@@ -1,3 +1,5 @@
+const { adminRole } = require('./admin-role')
+const { isDelegating, platformActor } = require('./management-scope')
 const { platformTenant: { PLATFORM_TENANT_ID }, tenantScope: { fail, tenantWhere, first, readByIds },
   recordMetadata: { restoreFields } } = require('ucs-admin-common')
 
@@ -6,13 +8,13 @@ const kinds = {
   department: ['ucsdb-department', 'UCSDB_DEPARTMENT', 'name', 'department_code'],
   role: ['uni-id-roles', 'UNI_ID_ROLES', 'role_name', 'role_id'],
   app: ['ucsdb-app-list', 'UCSDB_APP_LIST', 'name', 'appid'],
-  version: ['ucsdb-app-versions', 'UCSDB_APP_VERSIONS', 'title', 'version', 'appid'],
+  version: ['ucsdb-app-versions', 'UCSDB_APP_LIST', 'title', 'version', 'appid'],
   asset: ['ucsdb-assets', 'UCSDB_ASSETS', 'name', 'type'],
   group: ['ucsdb-asset-groups', 'UCSDB_ASSETS', 'name', 'group_code'],
   tenant: ['ucsdb-tenants', 'UCSDB_TENANTS', 'name', 'tenant_no'],
   product: ['ucsdb-product-packages', 'UCSDB_PRODUCT_PACKAGES', 'name', 'package_code'],
   menu: ['ucsdb-admin-menus', 'UCSDB_ADMIN_MENUS', 'name', 'menu_id'],
-  permission: ['uni-id-permissions', 'UNI_ID_PERMISSIONS', 'permission_name', 'permission_id', 'menu_id'],
+  permission: ['uni-id-permissions', 'UCSDB_ADMIN_MENUS', 'permission_name', 'permission_id', 'menu_id'],
   dictionary: ['ucsdb-dict-types', 'UCSDB_DICT', 'name', 'dict_code'],
   item: ['ucsdb-dict-items', 'UCSDB_DICT', 'label', 'value', 'dict_id']
 }
@@ -21,28 +23,28 @@ const platformOnly = new Set(['tenant', 'product', 'dictionary', 'item', 'menu',
 async function scope(context, kind, parent) {
   if (typeof kind !== 'string' || !Object.hasOwn(kinds, kind)) fail('回收站类型无效')
   const [table, suffix, name, code, parentField] = kinds[kind]
-  const actor = context.adminScope
-  if (platformOnly.has(kind) && actor.tenantId !== PLATFORM_TENANT_ID) fail('此功能由平台维护')
-  if (['app', 'version'].includes(kind) && (actor.sessionId || actor.userDelegationId)) fail('请退出代管后操作应用管理')
-  const right = (kind === 'group' ? 'UPDATE_' : 'DELETE_') + suffix
+  const platform = platformOnly.has(kind)
+  const actor = platform ? platformActor(context) : context.adminScope
+  if (['app', 'version'].includes(kind) && isDelegating(actor)) fail('请退出代管后操作应用管理')
+  const right = 'DELETE_' + suffix
   if (!actor.isAdmin && !actor.permissions.includes(right)) fail('没有回收站操作权限')
   const db = uniCloud.database()
+  const active = platform ? require('ucs-admin-common').softDelete.activeDatabase(db) : context.adminDb
   const conditions = [{ is_deleted: true }]
-  if (!platformOnly.has(kind) && kind !== 'version') conditions.push(tenantWhere(db, actor.tenantId))
+  if (!platform && kind !== 'version') conditions.push(tenantWhere(db, actor.tenantId))
   if (parentField) {
     if (typeof parent !== 'string' || !parent || parent.length > 100) fail('缺少所属记录')
     const [source, key] = { version: ['ucsdb-app-list', 'appid'], item: ['ucsdb-dict-types', '_id'],
       permission: ['ucsdb-admin-menus', 'menu_id'] }[kind]
-    const owner = first(await context.adminDb.collection(source).where({ [key]: parent }).limit(1).get())
+    const owner = first(await active.collection(source).where({ [key]: parent }).limit(1).get())
     if (!owner || (kind === 'permission' && owner.menu_type !== 1)) fail('所属记录不存在或类型已变更')
     conditions.push({ [parentField]: parent })
   }
   const query = extra => db.collection(table).where(db.command.and([...conditions, extra]))
-  return { db, actor, query, name, code }
+  return { db, active, actor, query, name, code }
 }
 
-async function validate(context, kind, row, db) {
-  const active = context.adminDb
+async function validate({ active, actor, db }, kind, row) {
   const find = async (table, where) => first(await active.collection(table).where(where).limit(1).get())
   const requireAll = async (table, key, ids = []) => {
     const rows = await readByIds(db, table, key, ids)
@@ -57,7 +59,7 @@ async function validate(context, kind, row, db) {
     if (row.department_code && await find('ucsdb-department', { department_code: row.department_code })) fail('部门编码已存在')
     if (row.manager_uid) {
       const user = await find('uni-id-users', { _id: row.manager_uid })
-      if (!user || user.is_deleted || user.status || !require('ucs-admin-common').accountTypes.hasManagementIdentity(user))
+      if (!user || user.is_root || user.is_deleted || user.status || !require('ucs-admin-common').accountTypes.hasManagementIdentity(user))
         fail('部门负责人不可用')
     }
     patch.level = parent ? parent.level + 1 : 1
@@ -78,6 +80,7 @@ async function validate(context, kind, row, db) {
     if (row.type !== 'enterprise' || row._id === PLATFORM_TENANT_ID) fail('只允许恢复企业租户')
     await requireAll('ucsdb-product-packages', '_id', row.product_package_ids)
   }
+  if (kind === 'role' && row.role_id === adminRole.role_id) fail('系统管理员为内置角色，不可恢复')
   if (kind === 'role' || kind === 'product') {
     const menus = await requireAll('ucsdb-admin-menus', 'menu_id', row.menu_ids)
     if (menus.some(menu => menu.menu_type !== 1 || (kind === 'product' && menu.feature_scope !== 'product')))
@@ -85,7 +88,14 @@ async function validate(context, kind, row, db) {
     if (kind === 'role') {
       const permissions = await requireAll('uni-id-permissions', 'permission_id', row.permission)
       if (permissions.some(p => p.menu_id && !row.menu_ids?.includes(p.menu_id))) fail('操作权限归属已改变')
-      const actor = context.adminScope
+      if (row.menu_ids?.length) {
+        const { all } = require('ucs-admin-common').adminAccess.accessContext({ db: active })
+        const definitions = []
+        for (let i = 0; i < row.menu_ids.length; i += 100) {
+          definitions.push(...await all('uni-id-permissions', { menu_id: db.command.in(row.menu_ids.slice(i, i + 100)) }))
+        }
+        require('./access-admin').checkPageReads(row.menu_ids, new Set(row.permission), definitions)
+      }
       if (!actor.isAdmin && (permissions.some(p => !actor.permissions.includes(p.permission_id)) ||
         menus.some(m => !actor.menuIds.includes(m.menu_id)))) fail('角色授权超出当前权限范围')
     }
@@ -127,10 +137,11 @@ module.exports = {
   },
   async restoreRecord({ kind, parent, _id } = {}) {
     if (typeof _id !== 'string' || !_id || _id.length > 100) fail('记录 ID 无效')
-    const { db, actor, query } = await scope(this, kind, parent)
+    const access = await scope(this, kind, parent)
+    const { actor, query } = access
     const row = first(await query({ _id }).get())
     if (!row) fail('记录不存在或已恢复')
-    const patch = await validate(this, kind, row, db)
+    const patch = await validate(access, kind, row)
     const { updated } = await query({ _id, delete_date: row.delete_date }).update({
       ...patch, ...restoreFields(actor)
     })

@@ -45,7 +45,7 @@
 				<template #default="{ row }">{{ row.type === 'wgt' ? 'WGT 资源包' : '原生安装包' }}</template>
 			</el-table-column>
 			<el-table-column prop="contents" label="更新内容" min-width="240" header-align="center" show-overflow-tooltip>
-				<template #default="{ row }">{{ row.contents || '—' }}</template>
+				<template #default="{ row }">{{ row.contents }}</template>
 			</el-table-column>
 			<el-table-column label="发布状态" width="100" align="center">
 				<template #default="{ row }">
@@ -86,7 +86,7 @@
 							{{ row.stable_publish ? '详情' : '编辑' }}
 						</el-button>
 						<el-button
-							v-if="auth.publish"
+							v-if="auth.update"
 							size="small"
 							:type="row.stable_publish ? 'warning' : 'success'"
 							plain
@@ -105,7 +105,7 @@
 						>
 							删除
 						</el-button>
-						<span v-if="!row.stable_publish && !auth.update && !auth.publish && !auth.delete" class="hint">只读</span>
+						<span v-if="!row.stable_publish && !auth.update && !auth.delete" class="hint">只读</span>
 					</div>
 				</template>
 			</el-table-column>
@@ -138,7 +138,7 @@
 		<el-descriptions :column="1" :label-style="{ width: '110px' }">
 			<el-descriptions-item label="应用">{{ app.name }}</el-descriptions-item>
 			<el-descriptions-item label="发布平台">
-				{{ detail.platform?.map(platformLabel).join(' / ') || detail.uni_platform || '—' }}
+				{{ detail.platform?.map(platformLabel).join(' / ') || detail.uni_platform || '' }}
 			</el-descriptions-item>
 			<el-descriptions-item label="版本号">{{ detail.version }}</el-descriptions-item>
 			<el-descriptions-item label="包类型">
@@ -150,15 +150,15 @@
 				</el-tag>
 			</el-descriptions-item>
 			<el-descriptions-item label="更新内容">
-				<span class="version-detail-text">{{ detail.contents || '—' }}</span>
+				<span class="version-detail-text">{{ detail.contents || '' }}</span>
 			</el-descriptions-item>
 			<el-descriptions-item
 				:label="detail.type === 'wgt' || detail.platform?.includes('Android') ? '下载链接' : '应用商店链接'"
 			>
-				<span class="version-detail-text">{{ detail.downloadUrl || detail.url || '—' }}</span>
+				<span class="version-detail-text">{{ detail.downloadUrl || detail.url || '' }}</span>
 			</el-descriptions-item>
 			<el-descriptions-item v-if="detail.type === 'wgt'" label="最低原生版本">
-				{{ detail.min_uni_version || '—' }}
+				{{ detail.min_uni_version || '' }}
 			</el-descriptions-item>
 			<el-descriptions-item label="强制更新">{{ detail.is_mandatory ? '开启' : '关闭' }}</el-descriptions-item>
 			<el-descriptions-item label="静默更新">
@@ -298,7 +298,7 @@ const rows = ref([]),
     pageSize = ref(PAGE_SIZE),
 	loading = ref(false),
 	error = ref('');
-const auth = reactive({ create: false, update: false, delete: false, publish: false });
+const auth = reactive({ create: false, update: false, delete: false });
 const editor = ref(false),
 	detail = ref(null),
 	formRef = ref(),
@@ -385,17 +385,17 @@ async function load() {
 			error.value = tableLoadError(e);
 			rows.value = [];
 			total.value = 0;
-			Object.assign(auth, { create: false, update: false, delete: false, publish: false });
+			Object.assign(auth, { create: false, update: false, delete: false });
 		}
 	} finally {
 		if (id === request) loading.value = false;
 	}
 }
 function formatTime(value) {
-	if (!value) return '—';
+	if (value == null || value === '') return '';
 	const d = new Date(value);
 	return Number.isNaN(d.getTime())
-		? '—'
+		? ''
 		: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')} ${d
 				.toTimeString()
 				.slice(0, 8)}`;

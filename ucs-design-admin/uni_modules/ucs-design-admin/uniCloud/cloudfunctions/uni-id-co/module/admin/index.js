@@ -3,6 +3,7 @@ module.exports = {
   ...require('./asset-methods'),
   ...require('./dictionary-methods'),
   ...require('./department-methods'),
+  ...require('./member-management').methods,
   ...require('./customer-methods'),
   setUserStatus: require('./set-user-status'),
   ...require('./recycle-methods'),

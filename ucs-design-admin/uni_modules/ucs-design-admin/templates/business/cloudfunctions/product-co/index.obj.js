@@ -2,7 +2,7 @@ const { createContext, businessCode, listPage, adminAccess: { fail } } = require
 
 const TABLE = 'product'
 const permissions = {
-  read: 'PRODUCT_READ', create: 'PRODUCT_CREATE', update: 'PRODUCT_UPDATE', delete: 'PRODUCT_DELETE'
+  read: 'READ_PRODUCT', create: 'CREATE_PRODUCT', update: 'UPDATE_PRODUCT', delete: 'DELETE_PRODUCT'
 }
 
 function idOf(id) {
@@ -33,6 +33,7 @@ module.exports = {
   async createProduct(params = {}) {
     const admin = this.admin
     admin.checkPermission(permissions.create)
+    // 新增只写入基本字段，租户和审计信息由公共模块设置。
     const name = productName(params.name)
     const product_code = businessCode(params.product_code, '商品编码')
     const { id } = await admin.writeUnique(TABLE, { product_code }, null,

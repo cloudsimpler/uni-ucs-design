@@ -1,3 +1,5 @@
+const { adminRole, normalizeRole } = require('./admin-role')
+const { listMembers } = require('./member-list');
 const { listPage } = require('ucs-admin-common');
 const { accessContext, fail } = require('ucs-admin-common').adminAccess;
 const { PLATFORM_TENANT_ID } = require('ucs-admin-common').platformTenant;
@@ -7,8 +9,26 @@ const MENU_TYPE = require('./menu-types');
 const { isPageScope } = require('ucs-admin-common').menuScope;
 const isAssignablePage = menu => menu.menu_type === MENU_TYPE.PAGE &&
 	isPageScope(menu.feature_scope) && menu.feature_scope !== 'builtin';
+const builtinReads = new Map(catalog.filter(item => item.permission_id.startsWith('READ_')).map(item => [item.menu_id, item.permission_id]));
+function pageReads(permissions) {
+	const reads = new Map();
+	for (const { menu_id, permission_id } of permissions) {
+		if (!menu_id || !permission_id.startsWith('READ_')) continue;
+		if (builtinReads.has(menu_id) && builtinReads.get(menu_id) !== permission_id) continue;
+		if (reads.has(menu_id)) fail('同一页面只能配置一项基础查询权限');
+		reads.set(menu_id, permission_id);
+	}
+	return reads;
+}
+function checkPageReads(menuIds, selected, permissions) {
+	const reads = pageReads(permissions);
+	for (const id of menuIds) {
+		const read = builtinReads.get(id) || reads.get(id);
+		if (read && !selected.has(read)) fail('选择页面或操作时必须同时授予该页面的查询权限');
+	}
+}
 const tables = { permission: 'uni-id-permissions', role: 'uni-id-roles' };
-const suffixes = { permission: 'UNI_ID_PERMISSIONS', role: 'UNI_ID_ROLES' };
+const suffixes = { permission: 'UCSDB_ADMIN_MENUS', role: 'UNI_ID_ROLES' };
 const text = (value, label, max, required = false) => {
 	if (typeof value !== 'string' || value.length > max || (required && !value.trim())) fail(`${label}格式不正确`);
 	return value.trim();
@@ -17,7 +37,7 @@ const { createFields, updateFields, deleteFields } = require('ucs-admin-common')
 
 function createAccessAdmin(context) {
 	const { db, uid } = context;
-	const { all, actor, can, capabilities, requireRead, requirePermission } = accessContext(context);
+	const { all, actor, capabilities, requireRead, requirePermission } = accessContext(context);
 	const find = async (table, id) => {
 		const row = await readDoc(db, table, text(id, '记录 ID', 100, true));
 		if (!row) fail('记录不存在，请刷新列表');
@@ -36,11 +56,16 @@ function createAccessAdmin(context) {
 		const menuId = params.menu_id === undefined ? undefined : text(params.menu_id, '菜单标识', 100, true);
 		const auth = await actor();
 		requireRead(auth, suffixes[kind]);
-		if (kind === 'role') return {
-			errCode: 0, ...await listPage(db, tables.role, params, ['role_name', 'role_id'], [['role_id', 'asc']]),
-			auth: { ...capabilities(auth, suffixes.role), isAdmin: auth.isAdmin,
-				isPlatform: auth.tenantId === PLATFORM_TENANT_ID, packageAdministrator: auth.packageAdministrator === true, permission: auth.permissions, menu_ids: auth.menuIds }
-		};
+		if (kind === 'role') {
+			const page = await listPage(db, tables.role, params, ['role_name', 'role_id'], [['role_id', 'asc']]);
+			const counts = await db.roleMemberCounts(page.data.map(row => row.role_id));
+			return {
+				errCode: 0, ...page,
+				data: page.data.map(row => ({ ...normalizeRole(row), member_count: counts.get(row.role_id) || 0 })),
+				auth: { ...capabilities(auth, suffixes.role), isAdmin: auth.isAdmin,
+					isPlatform: auth.tenantId === PLATFORM_TENANT_ID, packageAdministrator: auth.packageAdministrator === true, permission: auth.permissions, menu_ids: auth.menuIds }
+			};
+		}
 		const [rows, menus] = await Promise.all([
 			all(tables[kind], menuId === undefined ? {} : { menu_id: menuId }),
 			all('ucsdb-admin-menus')
@@ -49,13 +74,15 @@ function createAccessAdmin(context) {
 			errCode: 0,
 			data: rows,
 			menus,
-			auth: { ...capabilities(auth, suffixes[kind]), isAdmin: auth.isAdmin, permission: auth.permissions, menu_ids: auth.menuIds }
+			auth: capabilities(auth, suffixes[kind])
 		};
 	};
 	const save = async (kind, params = {}) => {
 		const auth = await actor();
 		requirePermission(auth, `${params._id ? 'UPDATE' : 'CREATE'}_${suffixes[kind]}`);
 		const old = params._id ? await find(tables[kind], params._id) : null;
+		if (kind === 'role' && !old && (params.permission !== undefined || params.menu_ids !== undefined))
+			fail('请先新增角色，再配置菜单权限');
 		const roleDetailsOnly = kind === 'role' && old &&
 			params.permission === undefined && params.menu_ids === undefined;
 		const key = `${kind}_id`,
@@ -63,10 +90,7 @@ function createAccessAdmin(context) {
 		const id = text(kind === 'role' ? params[key] ?? old?.[key] : params[key], label + '标识', 100, true);
 		if (!/^[A-Za-z0-9][A-Za-z0-9_:-]*$/.test(id)) fail('标识仅支持字母、数字、下划线、冒号和短横线');
 		if (old && old[key] !== id) fail('标识创建后不可修改');
-		if (kind === 'role' && id === 'admin') {
-			if (auth.tenantId === PLATFORM_TENANT_ID) fail('平台超级管理员为内置角色，不可维护');
-			if (params.permission !== undefined || params.menu_ids !== undefined) fail('企业管理员的权限由租户产品包决定');
-		}
+		if (kind === 'role' && id === adminRole.role_id) fail('系统管理员为内置角色，不可维护');
 		const value = {
 			[key]: id,
 			[`${kind}_name`]: text(
@@ -79,6 +103,13 @@ function createAccessAdmin(context) {
 		};
 		if (kind === 'permission') {
 			value.menu_id = text(params.menu_id ?? '', '所属页面', 100, true);
+			const builtin = catalog.find(item => item.permission_id === id);
+			if (builtin && builtin.menu_id !== value.menu_id) fail('内置权限不能更换所属页面');
+			if (!builtin && id.startsWith('READ_')) {
+				if (builtinReads.has(value.menu_id)) fail('该页面已预留内置查询权限');
+				const existing = pageReads(await all('uni-id-permissions', { menu_id: value.menu_id }));
+				if (existing.has(value.menu_id) && existing.get(value.menu_id) !== id) fail('该页面已有查询权限');
+			}
 			value.sort = params.sort ?? 0;
 			if (!Number.isInteger(value.sort) || value.sort < 0 || value.sort > 999999) fail('排序必须是 0 到 999999 的整数');
 			if (value.menu_id) {
@@ -107,7 +138,7 @@ function createAccessAdmin(context) {
 				grantableMenus(auth, fullScope ? value.menu_ids : value.menu_ids.filter(id => !oldMenus.has(id)));
 				const [menus, permissions] = await Promise.all([
 					readByIds(db, 'ucsdb-admin-menus', 'menu_id', [...value.menu_ids, ...oldMenus]),
-					readByIds(db, 'uni-id-permissions', 'permission_id', [...value.permission, ...oldPermissions])
+					all('uni-id-permissions')
 				]);
 				const pages = new Set(menus.filter(isAssignablePage).map(menu => menu.menu_id));
 				const available = new Set(permissions.map(row => row.permission_id));
@@ -124,6 +155,7 @@ function createAccessAdmin(context) {
 				if (permissions.some(item => nextPermissions.has(item.permission_id) && item.menu_id && !nextMenus.has(item.menu_id) &&
 					(fullScope || !oldPermissions.has(item.permission_id) || (oldMenus.has(item.menu_id) && pages.has(item.menu_id)))))
 					fail('操作权限必须同时选择所属页面');
+				checkPageReads([...nextMenus].filter(id => fullScope || auth.menuIds.includes(id)), nextPermissions, permissions);
 				value.permission = [...nextPermissions];
 				value.menu_ids = [...nextMenus];
 			}
@@ -153,7 +185,7 @@ function createAccessAdmin(context) {
 		requirePermission(auth, `DELETE_${suffixes[kind]}`);
 		const old = await find(tables[kind], params._id);
 		if (kind === 'role') {
-			if (old.role_id === 'admin' && auth.tenantId === PLATFORM_TENANT_ID) fail('平台超级管理员不可删除');
+			if (old.role_id === adminRole.role_id) fail('系统管理员为内置角色，不可删除');
 			if ((await db.collection('uni-id-users').where({ role: db.command.in([old.role_id]) }).limit(1).get()).data.length)
 				fail('角色已分配给用户，请先解除绑定');
 		} else {
@@ -169,6 +201,7 @@ function createAccessAdmin(context) {
 			const auth = await actor();
 			requireRead(auth, suffixes.role);
 			const [menus, permissions] = await Promise.all([all('ucsdb-admin-menus'), all('uni-id-permissions')]);
+			const reads = pageReads(permissions);
 			const enterprise = auth.tenant?.type === 'enterprise';
 			const unavailablePages = new Set(menus
 				.filter(row => row.menu_type === MENU_TYPE.PAGE && !isAssignablePage(row))
@@ -184,7 +217,8 @@ function createAccessAdmin(context) {
 			}
 			return {
 				errCode: 0,
-				menus: menus.filter(row => !unavailablePages.has(row.menu_id) && (!enterprise || visible.has(row.menu_id))),
+				menus: menus.filter(row => !unavailablePages.has(row.menu_id) && (!enterprise || visible.has(row.menu_id)))
+					.map(row => ({ ...row, readPermission: reads.get(row.menu_id) })),
 				permissions: permissions.filter(row => !unavailablePages.has(row.menu_id) &&
 					(!enterprise || auth.permissions.includes(row.permission_id))),
 				auth: { ...capabilities(auth, suffixes.role), isAdmin: auth.isAdmin,
@@ -193,33 +227,18 @@ function createAccessAdmin(context) {
 		},
 		listPermissions: (params) => list('permission', params),
 		listRoles: params => list('role', params),
+		async listRoleMembers(params = {}) {
+			const auth = await actor();
+			requireRead(auth, suffixes.role);
+			const roleId = text(params?.role_id, '角色标识', 100, true);
+			const [role] = await readByIds(db, tables.role, 'role_id', [roleId]);
+			if (!role) fail('角色不存在或已删除');
+			return listMembers(db, params, { role: db.command.in([roleId]) });
+		},
 		savePermission: (params) => save('permission', params),
 		saveRole: (params) => save('role', params),
 		deletePermission: (params) => remove('permission', params),
-		deleteRole: (params) => remove('role', params),
-		async initializeMenuPermissions({ menu_id } = {}) {
-			const auth = await actor();
-			if (!auth.isAdmin) fail('仅超级管理员可初始化系统菜单权限', 'ADMIN_ACCESS_FORBIDDEN');
-			const items = catalog.filter((item) => item.menu_id === menu_id);
-			if (!items.length) fail('此菜单没有预设权限，请手动新增');
-			const menu = (await all('ucsdb-admin-menus')).find((row) => row.menu_id === menu_id);
-			if (!menu) fail('菜单不存在');
-			if (menu.menu_type !== MENU_TYPE.PAGE) fail('目录不能初始化操作权限，请选择页面');
-			const permissions = await all('uni-id-permissions');
-			let created = 0;
-			for (const item of items) {
-				const old = permissions.find((row) => row.permission_id === item.permission_id);
-				if (!old) {
-					await db.collection('uni-id-permissions').add({ ...item, comment: '', ...createFields(auth) });
-					created++;
-				} else if (!old.menu_id)
-					await db
-						.collection('uni-id-permissions')
-						.doc(old._id)
-						.update({ menu_id, sort: old.sort ?? item.sort, ...updateFields(auth) });
-			}
-			return { errCode: 0, created };
-		}
+		deleteRole: (params) => remove('role', params)
 	};
 }
-module.exports = { createAccessAdmin };
+module.exports = { createAccessAdmin, checkPageReads };

@@ -1,5 +1,5 @@
 const { actorName } = require('./record-metadata');
-const { PLATFORM_TENANT_ID } = require('./platform-tenant');
+const { isPlatformAdmin } = require('./platform-tenant');
 const fail = (errMsg, errCode = 'ADMIN_ACCESS_INVALID') => {
 	throw { errCode, errMsg };
 };
@@ -27,7 +27,7 @@ function accessContext({ db, uid, appId }) {
 		)
 			fail('当前账号已停用或无权登录此应用', errorPrefix + '_FORBIDDEN');
 		const tenantId = user.tenant_id;
-		const isAdmin = tenantId === PLATFORM_TENANT_ID && Array.isArray(user.role) && user.role.includes('admin');
+		const isAdmin = isPlatformAdmin(tenantId, user.role);
 		const roles = !isAdmin && user.role?.length ? await all('uni-id-roles', { is_deleted: false, tenant_id: tenantId, role_id: db.command.in(user.role) }) : [];
 		const permissions = [...new Set(roles.flatMap((role) => role.permission || []))];
 		const menuIds = [...new Set(roles.flatMap((role) => role.menu_ids || []))];
@@ -41,9 +41,7 @@ function accessContext({ db, uid, appId }) {
 		Object.fromEntries(
 			['read', 'create', 'update', 'delete'].map((key) => [key, can(auth, `${key.toUpperCase()}_${suffix}`)])
 		);
-	const requireRead = (auth, suffix) => {
-		if (!Object.values(capabilities(auth, suffix)).some(Boolean)) fail('没有查询权限', 'ADMIN_ACCESS_FORBIDDEN');
-	};
+	const requireRead = (auth, suffix) => requirePermission(auth, 'READ_' + suffix);
 	return { all, actor, can, requirePermission, capabilities, requireRead };
 }
 module.exports = { accessContext, fail };

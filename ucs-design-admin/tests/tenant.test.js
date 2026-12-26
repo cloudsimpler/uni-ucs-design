@@ -16,18 +16,63 @@ const { installAdminTokenIssuer } = require(path.join(root, 'module/admin/admin-
 const methods = require(path.join(root, 'module/admin/tenant-methods'))
 const { registerRootWithApp } = require(path.join(root, 'lib/utils/register-root'))
 
-test('部门负责人候选和分页总数排除初始超级管理员', async () => {
+test('部门负责人候选和分页总数排除初始管理员', async () => {
   const db = memoryDatabase()
   const users = db.collection('uni-id-users')
   await users.add({ _id: 'root', tenant_id: '00000', nickname: '候选初始管理员', account_type: 0, role: ['admin'], is_root: true })
-  await users.add({ _id: 'admin', tenant_id: '00000', nickname: '候选普通管理员', account_type: 0, role: ['admin'], is_root: false })
+  await users.add({ _id: 'admin', tenant_id: '00000', nickname: '候选普通管理员', mobile: '13800000001', account_type: 0, role: ['admin'], is_root: false })
   await users.add({ _id: 'employee', tenant_id: '00000', nickname: '候选员工', account_type: 0 })
   const { createDepartmentAdmin } = require(path.join(root, 'module/admin/department-admin'))
   const departments = createDepartmentAdmin({ db, uid: 'root', appId: 'test' })
   const result = await departments.managers({ keyword: '候选' })
   assert.deepEqual(result.data.map(user => user._id), ['admin', 'employee'])
+  assert.equal(result.data[0].mobile, '138****0001')
+  assert.equal(Object.hasOwn(result.data[0], 'role'), false)
   assert.equal(result.total, 2)
   assert.equal((await departments.managers({ keyword: '初始管理员' })).total, 0)
+})
+
+test('部门名单与统计复用部门读取范围，支持多级、搜索、脱敏及服务端分页', async () => {
+  const source = memoryDatabase()
+  const { createDepartmentAdmin } = require(path.join(root, 'module/admin/department-admin'))
+  const api = permissions => createDepartmentAdmin({ db: scopedDatabase(source, { tenantId: 'a', permissions, uid: 'staff' }) })
+  for (const [_id, parent_id] of [['a1', ''], ['a2', 'a1'], ['a3', 'a2'], ['empty', ''], ['other', '']])
+    await source.collection('ucsdb-department').add({ _id, parent_id, name: _id, department_code: _id.toUpperCase(), tenant_id: _id === 'other' ? 'b' : 'a', enabled: _id !== 'a3' })
+  for (const user of [
+    { department_id: 'a1', username: 'direct', role: ['admin'], is_root: false },
+    { _id: 'initial', username: 'hidden-root', role: ['admin'], is_root: true },
+    { department_id: 'a3', nickname: '研发', username: 'dev', gender: 2, role: ['dev', 'lead'], mobile: '13812345678', status: 1 },
+    { account_type: 1 }, { status: 2 }, { status: 3 }, { status: 4 }, { is_deleted: true }, { tenant_id: 'b' }
+  ]) await source.collection('uni-id-users').add({ tenant_id: 'a', department_id: 'a2', status: 0, account_type: 0, password: 'private', ...user })
+  await source.collection('ucsdb-department').doc('a2').update({ manager_uid: 'initial' })
+  for (const [tenant_id, role_id, role_name] of [['a', 'dev', '研发人员'], ['a', 'lead', '部门主管'], ['b', 'dev', '其他租户']])
+    await source.collection('uni-id-roles').add({ tenant_id, role_id, role_name })
+  const reader = api(['READ_UCSDB_DEPARTMENT'])
+  const { data } = await reader.list()
+  assert.deepEqual(data.map(r => [r._id, r.direct_member_count, r.member_count]),
+    [['a1', 1, 2], ['a2', 0, 1], ['a3', 1, 1], ['empty', 0, 0]])
+  const historical = data.find(row => row._id === 'a2')
+  assert.equal(historical.manager_uid, '')
+  assert.equal(historical.manager_name, '')
+  const params = { department_id: 'a1' }
+  assert.equal((await reader.members({ ...params, keyword: 'hidden-root' })).total, 0)
+  assert.equal((await reader.members({ ...params, include_children: false })).total, 1)
+  const page = await reader.members({ ...params, page: 2, pageSize: 1 })
+  assert.equal(page.total, 2)
+  assert.equal(page.data.length, 1)
+  assert.equal(page.data[0].mobile, '138****5678')
+  assert.equal(page.data[0].department_name, 'a3')
+  assert.equal(page.data[0].department_code, 'A3')
+  assert.equal(page.data[0].gender, 2)
+  assert.deepEqual(page.data[0].role_names, ['研发人员', '部门主管'])
+  assert.equal(Object.hasOwn(page.data[0], 'role'), false)
+  assert.deepEqual((await reader.members({ ...params, include_children: false })).data[0].role_names, ['系统管理员'])
+  assert.equal(page.data[0].password, undefined)
+  for (const keyword of ['研发', 'dev', '12345678'])
+    assert.equal((await reader.members({ ...params, keyword })).total, 1)
+  await assert.rejects(reader.members({ department_id: 'other' }), { errMsg: /部门不存在/ })
+  await assert.rejects(api([]).members(params), { errCode: 'ADMIN_ACCESS_FORBIDDEN' })
+  await assert.rejects(api(['UPDATE_UCSDB_DEPARTMENT']).members(params), { errCode: 'ADMIN_ACCESS_FORBIDDEN' })
 })
 
 test('部门编码查重包含回收站，按租户和删除权限提示', async () => {
@@ -121,11 +166,13 @@ function memoryDatabase() {
   let sequence = 0
   const removeField = Symbol('removeField')
   const command = {
+    aggregate: { sum: value => value },
     and: operands => row => operands.every(filter => matches(row, filter)),
     or: operands => row => operands.some(filter => matches(row, filter)),
     exists: exists => value => exists === (value !== undefined),
     in: values => value => Array.isArray(value) ? value.some(entry => values.includes(entry)) : values.includes(value),
     neq: expected => value => value !== expected,
+    nin: values => value => Array.isArray(value) ? value.every(entry => !values.includes(entry)) : !values.includes(value),
     inc: amount => ({ increment: amount }),
     remove: () => removeField
   }
@@ -142,6 +189,34 @@ function memoryDatabase() {
     function query(filter = {}, fields, offset = 0, limit = 100) {
       const selected = () => [...table.values()].filter(row => matches(row, filter)).slice(offset, offset + limit)
       return {
+        aggregate() {
+          let rows = [...table.values()]
+          const field = (row, key) => key.slice(1).split('.').reduce((value, part) => value[part], row)
+          return {
+            match(value) { rows = rows.filter(row => matches(row, value)); return this },
+            unwind(key) {
+              rows = rows.flatMap(row => field(row, key).map(value => ({ ...row, [key.slice(1)]: value })))
+              return this
+            },
+            group({ _id, count }) {
+              const groups = new Map()
+              for (const row of rows) {
+                const id = typeof _id === 'string' ? field(row, _id)
+                  : Object.fromEntries(Object.entries(_id).map(([key, path]) => [key, field(row, path)]))
+                const key = JSON.stringify(id)
+                const entry = groups.get(key) || { _id: id }
+                if (count) entry.count = (entry.count || 0) + count
+                groups.set(key, entry)
+              }
+              rows = [...groups.values()]
+              return this
+            },
+            limit(value) { rows = rows.slice(0, value); return this },
+            async end() {
+              return { data: rows }
+            }
+          }
+        },
         where: where => query(command.and([filter, where]), fields, offset, limit),
         doc: id => query({ _id: id }),
         field: fields => query(filter, fields, offset, limit),
@@ -255,7 +330,7 @@ test('独立商品云对象按租户分页、编码防重、逻辑删除和恢�
     admin.checkPermission = id => { if (!admin.hasPermission(id)) throw new Error('无权限') }
     return { admin }
   }
-  const a = context('A'), b = context('B'), viewer = context('A', ['PRODUCT_READ'])
+  const a = context('A'), b = context('B'), viewer = context('A', ['READ_PRODUCT'])
   const input = { product_code: 'ab-1', name: '商品 [A]', tenant_id: 'B', create_id: 'forged' }
   await assert.rejects(product.createProduct.call(viewer, input), /无权限/)
   const { id } = await product.createProduct.call(a, input)
@@ -331,8 +406,8 @@ test('标准业务模板：页面、表单、回收站与独立云对象契约�
   const grants = new Set(permissions.map(item => item.permission_id))
   const checked = new Set()
   const expected = {
-    listProducts: 'PRODUCT_READ', createProduct: 'PRODUCT_CREATE', updateProduct: 'PRODUCT_UPDATE',
-    deleteProduct: 'PRODUCT_DELETE', listDeletedRecords: 'PRODUCT_DELETE', restoreRecord: 'PRODUCT_DELETE'
+    listProducts: 'READ_PRODUCT', createProduct: 'CREATE_PRODUCT', updateProduct: 'UPDATE_PRODUCT',
+    deleteProduct: 'DELETE_PRODUCT', listDeletedRecords: 'DELETE_PRODUCT', restoreRecord: 'DELETE_PRODUCT'
   }
   const admin = require('ucs-admin-common/lib/business-data').businessData(
     memoryDatabase(), { tenantId: 'A' }, { uid: 'manager', name: '测试员' }, ['product'], ['product'])
@@ -416,7 +491,7 @@ test('标准业务模板：页面、表单、回收站与独立云对象契约�
   assert.deepEqual(checked, grants)
   assert.deepEqual(new Set(calls.map(([method]) => method)), new Set(Object.keys(expected)))
   grants.clear()
-  grants.add('PRODUCT_READ')
+  grants.add('READ_PRODUCT')
   await page.load()
   assert.deepEqual({ ...page.auth.value }, { read: true, create: false, update: false, delete: false })
   const count = calls.length
@@ -603,6 +678,8 @@ test('个人中心只读本人授权，限制修改字段并隔离登录记录',
       { errCode: 'TENANT_ACCESS_FORBIDDEN' })
   }
   await users.doc('me').update({ is_root: true })
+  assert.equal((await personal.getPersonalProfile.call(ctx)).data.is_root, true)
+  assert.equal((await personal.listPersonalLogs.call(ctx)).pagination.count, 1)
   await assert.rejects(personal.changePersonalMobile.call(ctx, { mobile: '13900000000', code: '000000' }),
     { errCode: 'USER_ADMIN_FORBIDDEN' })
 })
@@ -694,7 +771,6 @@ test('系统用户操作按令牌授权，旧角色授权不拦截操作', async
   const profile = await logViewer.detail({ uid: 'target', view: 'profile' })
   assert.equal(Object.hasOwn(profile, 'logs'), false)
   const logView = await logViewer.detail({ uid: 'target', view: 'logs' })
-  assert.equal(logView.logsAllowed, true)
   assert.equal(Object.hasOwn(logView, 'data'), false)
   assert.deepEqual(logView.logs.map(row => row._id), ['own-login', 'own-logout'])
   assert.deepEqual(logView.pagination, { current: 1, size: 20, count: 2 })
@@ -717,7 +793,8 @@ test('系统用户操作按令牌授权，旧角色授权不拦截操作', async
   await assert.rejects(changeStatus(['READ_UNI_ID_USERS'], 'target', 1), { errCode: 'USER_ADMIN_FORBIDDEN' })
   await assert.rejects(changeStatus(['UPDATE_UNI_ID_USERS'], 'community-user', 1), { errCode: 'USER_ADMIN_FORBIDDEN' })
   await assert.rejects(changeStatus(['UPDATE_UNI_ID_USERS'], 'foreign', 1), { errCode: 'ACCOUNT_IDENTITY_INVALID' })
-  await assert.rejects(changeStatus(['UPDATE_UNI_ID_USERS'], 'tenant-admin', 1), { errCode: 'USER_ADMIN_FORBIDDEN' })
+  await changeStatus(['UPDATE_UNI_ID_USERS'], 'tenant-admin', 1)
+  await changeStatus(['UPDATE_UNI_ID_USERS'], 'tenant-admin', 0)
   await changeStatus(['UPDATE_UNI_ID_USERS'], 'target', 1)
   const disabled = await admin.getUser('target')
   assert.equal(disabled.status, 1)
@@ -738,22 +815,25 @@ test('系统用户操作按令牌授权，旧角色授权不拦截操作', async
   await assert.rejects(adminWith(['CREATE_UNI_ID_USERS']).validateChange({ nickname: '新用户', gender: 1, role: ['old'] }),
     { errMsg: '绑定角色需要编辑系统用户权限' })
   const editor = adminWith(['UPDATE_UNI_ID_USERS'])
-  assert.equal((await editor.authorize('resetPassword')).resetPassword, true)
+  await assert.rejects(logViewer.validateChange({ uid: 'target', password: 'NewPassword123' }, target), { errCode: 'USER_ADMIN_FORBIDDEN' })
   await editor.validateChange({ uid: 'target', password: 'NewPassword123' }, target)
-  await editor.validateChange({ uid: 'target', nickname: '新名称', password: 'NewPassword123' }, target)
-  await assert.rejects(editor.validateChange({ uid: 'tenant-admin', password: 'NewPassword123' },
-    await admin.getUser('tenant-admin')), { errCode: 'USER_ADMIN_FORBIDDEN' })
-  const legacyPasswordAdmin = adminWith(['READ_UNI_ID_USERS', 'RESET_PASSWORD_UNI_ID_USERS'])
-  assert.equal((await legacyPasswordAdmin.authorize()).resetPassword, false)
-  await assert.rejects(legacyPasswordAdmin.authorize('resetPassword'), { errCode: 'USER_ADMIN_FORBIDDEN' })
+  await editor.validateChange({ uid: 'tenant-admin', password: 'NewPassword123' }, await admin.getUser('tenant-admin'))
+  await admin.validateChange({ uid: 'target', role: ['old'] }, target)
+  assert.equal(Object.hasOwn((await admin.roleOptions()).data[0], 'permission'), false)
   await admin.validateChange({ uid: 'target', role: ['old'] }, { ...target, role: [] })
-  await assert.rejects(admin.validateChange({ uid: 'target', role: ['admin'] }, target), { errCode: 'USER_ADMIN_FORBIDDEN' })
+  await assert.rejects(admin.validateChange({ uid: 'target', role: ['admin'] }, target), { errMsg: '所选角色已不存在，请刷新后重新选择' })
   await assert.rejects(admin.removeAccount({ uid: 'foreign' }), { errCode: 'USER_ADMIN_NOT_FOUND' })
   await assert.rejects(adminWith(['UPDATE_UNI_ID_USERS']).removeAccount({ uid: 'tenant-admin' }), { errCode: 'USER_ADMIN_FORBIDDEN' })
   await assert.rejects(admin.removeAccount({ uid: 'community-user' }), { errCode: 'USER_ADMIN_FORBIDDEN' })
   assert.equal((await admin.removeAccount({ uid: 'tenant-admin' })).deleted, true)
   assert.equal((await db.collection('uni-id-users').doc('tenant-admin').get()).data[0].is_deleted, true)
   assert.equal((await db.collection('uni-id-users').doc('community-user').get()).data[0].account_type, 1)
+  const platformEditor = createUserAdmin({
+    db: scopedDatabase(db, { tenantId: '00000', user: employee, isAdmin: false, permissions: ['READ_UNI_ID_USERS', 'UPDATE_UNI_ID_USERS'] }),
+    uid: 'operator', appId: 'test'
+  })
+  assert.equal((await platformEditor.roleOptions()).data[0].role_id, 'admin')
+  await platformEditor.validateChange({ uid: 'operator', role: ['admin'] }, { ...employee, _id: 'operator', role: [] })
   const platformOperator = createUserAdmin({
     db: scopedDatabase(db, { tenantId: '00000', user: employee, isAdmin: false, permissions: ['DELETE_UNI_ID_USERS'] }),
     uid: 'operator', appId: 'test'
@@ -763,11 +843,16 @@ test('系统用户操作按令牌授权，旧角色授权不拦截操作', async
     db: scopedDatabase(db, { tenantId: '00000', user: employee, isAdmin: true, userDelegationId: 'delegation' }),
     uid: 'delegated-admin', appId: 'test'
   })
-  await assert.rejects(delegatedAdmin.removeAccount({ uid: 'initial-admin' }), { errMsg: '初始超级管理员不可删除' })
+  const initial = await delegatedAdmin.getUser('initial-admin')
+  for (const fields of [{ nickname: '修改' }, { password: 'NewPassword123' }, { role: [] }, { authorizedApp: [] }, { status: 1 }]) {
+    await assert.rejects(delegatedAdmin.validateChange({ uid: initial._id, ...fields }, initial), { errMsg: '初始管理员仅可通过个人中心维护' })
+  }
+  await assert.rejects(delegatedAdmin.removeAccount({ uid: 'initial-admin' }), { errMsg: '初始管理员不可删除' })
   assert.ok((await db.collection('uni-id-users').doc('initial-admin').get()).data.length)
   assert.equal((await admin.removeAccount({ uid: 'target' })).deleted, true)
-  await assert.rejects(admin.list({}, true), { errCode: 'USER_ADMIN_FORBIDDEN' })
-  await assert.rejects(admin.restoreAccount({ uid: 'target' }), { errCode: 'USER_ADMIN_FORBIDDEN' })
+  assert.equal((await admin.list({}, true)).auth.restore, true)
+  await assert.rejects(editor.list({}, true), { errCode: 'USER_ADMIN_FORBIDDEN' })
+  await assert.rejects(editor.restoreAccount({ uid: 'target' }), { errCode: 'USER_ADMIN_FORBIDDEN' })
   const manager = type => createUserAdmin({
     db: scopedDatabase(db, { tenantId: 'tenant-a', user: employee, name: '操作员', isAdmin: true }),
     uid: 'operator', appId: 'test', accountType: type
@@ -799,7 +884,7 @@ test('系统用户操作按令牌授权，旧角色授权不拦截操作', async
   assert.equal(restored.is_deleted, false)
   assert.ok(revoked(restored, { iat: 1 }))
   for (const key of ['delete_id', 'delete_name', 'delete_date']) assert.equal(restored[key], removed[key])
-  await system.restoreAccount({ uid: 'target' })
+  await admin.restoreAccount({ uid: 'target' })
   assert.equal((await system.getUser('target')).is_deleted, false)
 })
 
@@ -839,7 +924,17 @@ test('普通角色管理员可以维护含有旧授权的角色，新增授权�
   assert.equal((await roles.doc(role._id).get()).data[0].is_deleted, true)
 })
 
-test('租户手动创建 admin 后只获得本租户产品包权限', async () => {
+test('平台角色种子与开通租户使用同一内置角色定义，平台全权仅限平台租户', () => {
+  const { adminRole, normalizeRole } = require(path.join(root, 'module/admin/admin-role'))
+  const { isPlatformAdmin } = require('ucs-admin-common').platformTenant
+  const [seed] = require(path.join(root, '../../database/uni-id-roles.init_data.json'))
+  assert.deepEqual(seed, { ...normalizeRole(adminRole), tenant_id: '00000', create_date: 0, is_deleted: false })
+  assert.equal(isPlatformAdmin('00000', ['admin']), true)
+  assert.equal(isPlatformAdmin('00001', ['admin']), false)
+  assert.equal(isPlatformAdmin('00000', ['系统管理员']), false)
+})
+
+test('内置 admin 禁止维护，企业租户仅获得本租户产品包权限', async () => {
   const db = memoryDatabase()
   const tenant = { _id: 'tenant-a', tenant_no: '00001', type: 'enterprise', enabled: true, product_package_ids: ['package'] }
   await db.collection('ucsdb-tenants').add(tenant)
@@ -851,32 +946,98 @@ test('租户手动创建 admin 后只获得本租户产品包权限', async () =
   const users = db.collection('uni-id-users')
   await users.add({ _id: 'root', tenant_id: '00000', account_type: 0, role: ['admin'] })
   await users.add({ _id: 'tenant-user', tenant_id: tenant._id, account_type: 0, role: ['admin'] })
-  await db.collection('uni-id-roles').add({ tenant_id: '00000', role_id: 'admin', role_name: '超级管理员' })
+  await db.collection('uni-id-roles').add({ tenant_id: '00000', role_id: 'admin', role_name: '系统管理员' })
   assert.deepEqual((await resolveTenantScope(db, 'tenant-user', 'test')).permissions, [])
   const { createAccessAdmin } = require(path.join(root, 'module/admin/access-admin'))
   const { createUserAdmin } = require(path.join(root, 'module/admin/user-admin'))
   const rootScope = await resolveTenantScope(db, 'root', 'test')
   const platform = createAccessAdmin({ db: scopedDatabase(db, rootScope) })
-  await assert.rejects(platform.saveRole({ role_id: 'admin', role_name: '平台管理员' }), { errMsg: '平台超级管理员为内置角色，不可维护' })
+  await assert.rejects(platform.saveRole({ role_id: 'admin', role_name: '平台管理员' }), { errMsg: '系统管理员为内置角色，不可维护' })
   const operator = {
     ...await enterpriseScope(db, rootScope, tenant, 'tenant-session'),
-    permissions: ['CREATE_UNI_ID_ROLES', 'UPDATE_UNI_ID_ROLES', 'DELETE_UNI_ID_ROLES', 'UPDATE_UNI_ID_USERS']
+    permissions: ['READ_UNI_ID_ROLES', 'CREATE_UNI_ID_ROLES', 'UPDATE_UNI_ID_ROLES', 'DELETE_UNI_ID_ROLES', 'UPDATE_UNI_ID_USERS']
   }
   const tenantDb = scopedDatabase(db, operator)
   const access = createAccessAdmin({ db: tenantDb })
   assert.deepEqual((await access.listRoles()).data, [])
-  const { id } = await access.saveRole({ role_id: 'admin', role_name: '企业管理员' })
-  await assert.rejects(access.saveRole({ _id: id, permission: ['READ_platform'] }), { errMsg: '企业管理员的权限由租户产品包决定' })
+  const builtin = { role_id: 'admin', role_name: '系统管理员' }
+  await assert.rejects(access.saveRole(builtin), { errMsg: '系统管理员为内置角色，不可维护' })
+  const { id } = await db.collection('uni-id-roles').add({ ...builtin, tenant_id: tenant._id })
+  for (const patch of [{ permission: ['READ_platform'] }, { role_name: '改名' }, { menu_ids: [] }]) {
+    await assert.rejects(access.saveRole({ _id: id, ...patch }), { errMsg: '系统管理员为内置角色，不可维护' })
+  }
   const admin = createUserAdmin({ db: tenantDb, uid: 'root', appId: 'test' })
   await admin.validateChange({ uid: 'tenant-user', role: ['admin'] }, { account_type: 0, role: [] })
   const regular = createUserAdmin({ db: scopedDatabase(db, { ...operator, packageAdministrator: false }), uid: 'root', appId: 'test' })
-  await assert.rejects(regular.validateChange({ uid: 'tenant-user', role: ['admin'] }, { account_type: 0, role: [] }), { errCode: 'USER_ADMIN_FORBIDDEN' })
+  await regular.validateChange({ uid: 'tenant-user', role: ['admin'] }, { account_type: 0, role: [] })
   const tenantAdmin = await resolveTenantScope(db, 'tenant-user', 'test')
   assert.equal(tenantAdmin.isAdmin, false)
   assert.equal(tenantAdmin.packageAdministrator, true)
   assert.deepEqual(tenantAdmin.permissions, ['READ_product'])
   assert.deepEqual(tenantAdmin.menuIds, ['product'])
-  await assert.rejects(access.deleteRole({ _id: id }), { errMsg: '角色已分配给用户，请先解除绑定' })
+  await assert.rejects(access.deleteRole({ _id: id }), { errMsg: '系统管理员为内置角色，不可删除' })
+})
+
+test('菜单操作权限定义复用菜单增删查改，编辑不能新增或删除', async () => {
+  const source = memoryDatabase()
+  const { createAccessAdmin } = require(path.join(root, 'module/admin/access-admin'))
+  const access = (...actions) => createAccessAdmin({ db: scopedDatabase(source, {
+    tenantId: '00000', uid: 'operator', permissions: actions.map(action => action + '_UCSDB_ADMIN_MENUS')
+  }) })
+  const menu_id = 'custom'
+  await source.collection('ucsdb-admin-menus').add({ menu_id, menu_type: 1, feature_scope: 'product' })
+  const data = { menu_id, permission_id: 'READ_CUSTOM', permission_name: '查看示例' }
+  const editor = access('READ', 'UPDATE')
+  await assert.rejects(editor.savePermission(data), { errCode: 'ADMIN_ACCESS_FORBIDDEN' })
+  const { id } = await access('CREATE').savePermission(data)
+  await editor.savePermission({ ...data, _id: id, permission_name: '查看' })
+  assert.equal((await editor.listPermissions({ menu_id })).data[0].permission_name, '查看')
+  await assert.rejects(editor.deletePermission({ _id: id }), { errCode: 'ADMIN_ACCESS_FORBIDDEN' })
+  await access('DELETE').deletePermission({ _id: id })
+  assert.equal((await editor.listPermissions({ menu_id })).data.length, 0)
+})
+
+test('页面授权联动查询并独立控制代管，云端拒绝缺少查询的角色', async () => {
+  const db = memoryDatabase()
+  const menu_id = 'system_users'
+  await db.collection('ucsdb-admin-menus').add({ menu_id, name: '系统用户', menu_type: 1, feature_scope: 'product' })
+  const catalog = require(path.join(root, 'module/admin/permission-catalog'))
+  for (const item of catalog.filter(row => row.menu_id === menu_id)) await db.collection('uni-id-permissions').add(item)
+  const { createAccessAdmin } = require(path.join(root, 'module/admin/access-admin'))
+  const admin = createAccessAdmin({ db: scopedDatabase(db, { tenantId: '00000', isAdmin: true, uid: 'root', role: ['admin'], permissions: [], menuIds: [] }) })
+  const base = { role_id: 'tester', role_name: '测试' }
+  await assert.rejects(admin.saveRole({ ...base, menu_ids: [menu_id] }), { errMsg: /先新增角色/ })
+  const { id } = await admin.saveRole(base)
+  const payload = { _id: id, menu_ids: [menu_id] }
+  const read = 'READ_UNI_ID_USERS', delegate = 'ENTER_USER_DELEGATION'
+  await assert.rejects(admin.saveRole({ ...payload, permission: [delegate] }), { errMsg: /查询权限/ })
+  const result = await admin.getRoleAuthorization()
+  assert.equal(result.menus[0].readPermission, read)
+  const compiler = require('vue/compiler-sfc')
+  const filename = path.resolve(root, '../../../pages/system/role/role.vue')
+  const { descriptor } = compiler.parse(fs.readFileSync(filename, 'utf8'), { filename })
+  const script = compiler.compileScript(descriptor, { id: 'role', genDefaultAs: 'component' })
+  const component = vm.runInNewContext(script.content.replace(/^import .*$/gm, '') + '\ncomponent', {
+    ...require('vue'), importTenantAdmin: () => ({}), useListPagination: () => ({}), menuTree: vm.runInNewContext(fs.readFileSync(path.resolve(root, '../../../common/menu.js'), 'utf8')
+      .replace(/^export /gm, '') + '\nmenuTree'),
+    onMounted() {}, onBeforeUnmount() {}, RecycleTools: {}, MemberDialog: {}, store: {}
+  })
+  const page = component.setup({}, { expose() {} })
+  page.auth.value = result.auth
+  page.mergeAuthorization(result)
+  const click = (key, selected) => page.syncPermissions(page.findAuthorizationNode(key), { checkedKeys: selected ? [key] : [] })
+  click('menu:' + menu_id, true)
+  assert.deepEqual([...page.form.permission], [read])
+  click('permission:UPDATE_UNI_ID_USERS', true)
+  assert.deepEqual([...page.form.permission], [read, 'UPDATE_UNI_ID_USERS'])
+  click('permission:' + read, false)
+  assert.equal(page.form.permission.length + page.form.menu_ids.length, 0)
+  click('permission:' + delegate, true)
+  assert.deepEqual([...page.form.menu_ids], [menu_id])
+  assert.deepEqual([...page.form.permission].sort(), [read, delegate].sort())
+  await admin.saveRole({ ...payload, permission: [...page.form.permission] })
+  click('menu:' + menu_id, false)
+  assert.equal(page.form.permission.length, 0)
 })
 
 test('初始菜单和权限完整，全部初始化记录显式标记为正常', () => {
@@ -884,11 +1045,23 @@ test('初始菜单和权限完整，全部初始化记录显式标记为正常',
   const menus = seed('ucsdb-admin-menus')
   const rights = seed('uni-id-permissions')
   const roles = seed('uni-id-roles')
+  assert.equal(rights.length, 41)
+  assert.deepEqual(rights.map(row => row.permission_id).filter(id => !/^(READ|CREATE|UPDATE|DELETE)_/.test(id)).sort(),
+    ['ENTER_UCSDB_TENANT_MANAGEMENT', 'ENTER_USER_DELEGATION'])
   for (const row of [...menus, ...rights, ...roles]) assert.equal(row.is_deleted, false)
   const ids = new Set(menus.map(row => row.menu_id))
   for (const row of rights) assert.ok(ids.has(row.menu_id), row.permission_id)
   const catalog = require(path.join(root, 'module/admin/permission-catalog'))
-  assert.deepEqual(rights.map(row => row.permission_id).sort(), catalog.map(row => row.permission_id).sort())
+  assert.deepEqual(rights, catalog.map(item => ({ is_deleted: false, ...item })))
+  assert.equal(new Set(rights.map(row => row.permission_id)).size, rights.length)
+  for (const menuId of new Set(rights.map(row => row.menu_id))) {
+    const actions = rights.filter(item => item.menu_id === menuId).map(item => item.permission_id)
+    const reads = actions.filter(id => id.startsWith('READ_'))
+    assert.equal(reads.length, 1, menuId)
+    const suffix = reads[0].slice(5)
+    for (const action of ['UPDATE', 'DELETE', ...(menuId === 'system_customers' ? [] : ['CREATE'])])
+      assert.ok(actions.includes(action + '_' + suffix), menuId)
+  }
   assert.equal(roles.find(row => row.role_id === 'admin').tenant_id, '00000')
 })
 
@@ -909,7 +1082,9 @@ test('首次注册同事务建立平台、管理员和实际应用类型', async
   const db = memoryDatabase()
   const root = await registerRootWithApp(db, { is_root: true, role: ['admin'], username: 'admin' }, { appId: 'test' }, '管理端', 1)
   assert.equal((await db.collection('uni-id-users').doc(root.id).get()).data[0].tenant_id, '00000')
-  assert.equal((await db.collection('ucsdb-tenants').doc('00000').get()).data[0].type, 'platform')
+  const [platform] = (await db.collection('ucsdb-tenants').doc('00000').get()).data
+  assert.equal(platform.type, 'platform')
+  assert.equal(platform.name, '系统平台')
   const [app] = (await db.collection('ucsdb-app-list').where({ appid: 'test' }).get()).data
   assert.equal(app.is_deleted, false)
   assert.equal(app.app_type, 1)
@@ -919,12 +1094,12 @@ test('首次注册同事务建立平台、管理员和实际应用类型', async
 test('用户查重按字段和回收站权限提示，不返回原用户资料', () => {
   const conflict = require(path.join(root, 'lib/utils/admin-conflict')).accountConflict
   const row = { _id: 'private', username: 'test', mobile: '13800000000', is_deleted: true }
-  const auth = { recycle: true, restore: true }
+  const auth = { delete: true }
   assert.deepEqual(conflict(row, { username: 'test', mobile: row.mobile }, auth), {
     errCode: 'ADMIN_USERNAME_RECYCLED', errMsg: '账号「test」和该手机号对应的用户已被删除。请前往回收站恢复原用户。'
   })
   assert.equal(conflict(row, { username: 'test' }, auth).errMsg, '账号「test」已被删除。请前往回收站恢复原用户。')
-  assert.match(conflict(row, { mobile: row.mobile }, { recycle: true }).errMsg, /手机号.*回收站.*联系/)
+  assert.match(conflict(row, { mobile: row.mobile }, { delete: true }).errMsg, /手机号.*回收站.*恢复/)
   assert.doesNotMatch(conflict(row, { username: 'test' }, {}).errMsg, /删除|回收站/)
   assert.equal(conflict({ ...row, is_deleted: false }, { username: 'test' }, auth).errCode, 'ADMIN_USERNAME_EXISTS')
 })
@@ -989,8 +1164,9 @@ test('签名权限按租户隔离，新的签发读取最新的产品包', async
   await permissions.add({ menu_id: 'system_users', permission_id: 'READ_UNI_ID_USERS' })
   await permissions.add({ menu_id: 'system_users', permission_id: 'CREATE_UNI_ID_USERS' })
   const { id: pkg } = await run('saveProductPackage', 'root', {
-    package_code: ' erp01 ', name: '系统人员', remark: '  用于人员管理  ', menu_ids: ['system_users']
+    package_code: ' erp01 ', name: '系统人员', remark: '  用于人员管理  '
   })
+  await run('saveProductPackage', 'root', { _id: pkg, menu_ids: ['system_users'] })
   const packageData = await run('listProductPackages', 'root')
   assert.equal(packageData.auth.delete, true)
   assert.equal(Object.hasOwn(packageData, 'menus'), false)
@@ -1038,11 +1214,24 @@ test('签名权限按租户隔离，新的签发读取最新的产品包', async
   await assert.rejects(run('deleteProductPackage', 'operator', { _id: pkg }), { errCode: 'TENANT_ACCESS_FORBIDDEN' })
   const productRemark = async () => (await run('listProductPackages', 'root')).data.find(row => row._id === pkg).remark
   assert.equal(await productRemark(), '用于人员管理')
+  const startTransaction = db.startTransaction
+  db.startTransaction = async () => {
+    const tx = await startTransaction.call(db)
+    return { ...tx, collection: name => name === 'uni-id-roles'
+      ? { async add() { throw new Error('模拟角色写入失败') } } : tx.collection(name) }
+  }
+  try {
+    await assert.rejects(run('createTenant', 'root', { tenant_no: '00001', name: '测试回滚' }), /模拟角色写入失败/)
+    assert.equal((await db.collection('ucsdb-tenants').where({ tenant_no: '00001' }).count()).total, 0)
+  } finally {
+    db.startTransaction = startTransaction
+  }
   const { id: a } = await run('createTenant', 'root', { tenant_no: '00001', name: '企业甲' })
   const { id: b } = await run('createTenant', 'root', { tenant_no: '00002', name: '企业乙' })
   const { id: addOn } = await run('saveProductPackage', 'root', {
-    package_code: 'A-01', name: '增值包', menu_ids: ['system_users']
+    package_code: 'A-01', name: '增值包'
   })
+  await run('saveProductPackage', 'root', { _id: addOn, menu_ids: ['system_users'] })
   const page = await run('listTenants', 'root', { tenant_no: '0000', name: '企业', current: 2, size: 1 })
   assert.deepEqual(page.pagination, { current: 2, size: 1, count: 2 })
   assert.deepEqual(page.data.map(row => row._id), [b])
@@ -1098,9 +1287,12 @@ test('签名权限按租户隔离，新的签发读取最新的产品包', async
   assert.equal(await resolveEntryTenant(db, '00001'), a)
   assert.equal(await resolveEntryTenant(db, '00002'), b)
   for (const tenant_id of [a, b]) {
-    const empty = await db.collection('uni-id-roles').where({ tenant_id }).get()
-    assert.deepEqual(empty.data, [])
-    await db.collection('uni-id-roles').add({ tenant_id, role_id: 'admin', role_name: '企业管理员' })
+    const { data } = await db.collection('uni-id-roles').where({ tenant_id }).get()
+    assert.equal(data.length, 1)
+    const { role_id, role_name, permission, menu_ids, is_deleted, comment } = data[0]
+    assert.deepEqual({ role_id, role_name, permission, menu_ids, is_deleted, comment }, {
+      role_id: 'admin', role_name: '系统管理员', permission: [], menu_ids: [], is_deleted: false, comment: '拥有当前租户全部可用权限'
+    })
   }
   await users.add({ _id: 'a-admin', username: 'admin', tenant_id: a, account_type: 0, role: ['admin'] })
   await users.add({ _id: 'b-admin', username: 'admin', tenant_id: b, account_type: 0, role: ['admin'] })
@@ -1299,6 +1491,9 @@ test('签名权限按租户隔离，新的签发读取最新的产品包', async
     loginAdminScope: { ...rootActor.loginAdminScope, isAdmin: false, permissions: [tenantRights.update] }
   }
   await methods.addTenantPackages.call(editor, { _id: editableTenant, product_package_ids: [pkg] })
+  assert.equal((await methods.listTenantPackages.call(readOnlyOperator, { _id: editableTenant })).data.length, 1)
+  await assert.rejects(methods.removeTenantPackage.call(readOnlyOperator, { _id: editableTenant, product_package_id: pkg }))
+  await assert.rejects(methods.listTenants.call(editor), { errCode: 'TENANT_ACCESS_FORBIDDEN' })
   await methods.setTenantStatus.call(editor, { _id: editableTenant, enabled: false })
   assert.equal((await getLoginTenantInfo(db, '00028')).login_status, 'disabled')
   await assert.rejects(methods.deleteTenant.call(readOnlyOperator, { _id: editableTenant }), { errCode: 'TENANT_ACCESS_FORBIDDEN' })
@@ -1307,6 +1502,14 @@ test('签名权限按租户隔离，新的签发读取最新的产品包', async
   await assert.rejects(resolveEntryTenant(db, '00028'))
   const recycle = require(path.join(root, 'module/admin/business-recycle'))
   const operatorContext = { adminScope: await resolveTenantScope(db, 'root', 'test') }
+  const delegated = { loginAdminScope: operatorContext.adminScope, adminScope: { tenantId: 'tenant-a', sessionId: 'tenant-session', permissions: [] } }
+  const platformTrash = await recycle.listDeletedRecords.call(delegated, { kind: 'tenant' })
+  assert.equal(platformTrash.data[0]._id, editableTenant)
+  for (const adminScope of [delegated.adminScope, { tenantId: '00000', userDelegationId: 'direct', isAdmin: true }]) {
+    const ctx = { ...delegated, adminScope }
+    await assert.rejects(recycle.listDeletedRecords.call(ctx, { kind: 'app' }), { errMsg: /退出代管/ })
+    if (adminScope.userDelegationId) await assert.rejects(recycle.listDeletedRecords.call(ctx, { kind: 'tenant' }), { errMsg: /平台/ })
+  }
   const deletedTenants = await recycle.listDeletedRecords.call(operatorContext, { kind: 'tenant' })
   assert.deepEqual(deletedTenants.data.map(row => row._id), [editableTenant])
   await recycle.restoreRecord.call(operatorContext, { kind: 'tenant', _id: editableTenant })
@@ -1417,21 +1620,17 @@ test('签名权限按租户隔离，新的签发读取最新的产品包', async
     .find(row => row.menu_id === 'custom_ops').children.some(row => row.menu_id === 'custom_ops_legacy'), false)
   const { createAccessAdmin } = require(path.join(root, 'module/admin/access-admin'))
   const rootAccess = createAccessAdmin({ db: platformDictionary.adminDb, uid: 'root', appId: 'test' })
-  // 初始化只声明当前权限，重复执行不得产生重复记录。
-  await rootAccess.initializeMenuPermissions({ menu_id: 'platform_tenants' })
-  await rootAccess.initializeMenuPermissions({ menu_id: 'platform_tenants' })
-  const tenantPermissionIds = (await db.collection('uni-id-permissions').where({ menu_id: 'platform_tenants' }).get()).data
-    .map(row => row.permission_id).sort()
-  assert.deepEqual(tenantPermissionIds, Object.values(tenantRights).sort())
   const roleOptions = await rootAccess.getRoleAuthorization()
   assert.equal(roleOptions.menus.some(row => row.menu_id === 'custom_ops_public'), false)
-  await assert.rejects(rootAccess.saveRole({ role_id: 'builtin_test', role_name: '内置页面测试', menu_ids: ['custom_ops_public'] }),
+  const builtinTest = await rootAccess.saveRole({ role_id: 'builtin_test', role_name: '内置页面测试' })
+  await assert.rejects(rootAccess.saveRole({ _id: builtinTest.id, menu_ids: ['custom_ops_public'] }),
     { errMsg: '所选页面不存在或不可分配，请刷新后重新选择' })
   await assert.rejects(run('saveProductPackage', 'root', { package_code: 'TEST01', name: '内置页面测试', menu_ids: ['custom_ops_public'] }),
     { errCode: 'TENANT_INVALID' })
   const tenantPage = menuEditorRows.find(row => row.menu_id === 'platform_tenants')
   await rootMenus.update({ _id: tenantPage._id, feature_scope: 'product' })
-  const changedPackage = await run('saveProductPackage', 'root', { package_code: 'TEST02', name: '按页面归属选配', menu_ids: ['platform_tenants'] })
+  const changedPackage = await run('saveProductPackage', 'root', { package_code: 'TEST02', name: '按页面归属选配' })
+  await run('saveProductPackage', 'root', { _id: changedPackage.id, menu_ids: ['platform_tenants'] })
   assert.equal(changedPackage.errCode, 0)
   await rootMenus.update({ _id: tenantPage._id, feature_scope: 'platform' })
   await assert.rejects(run('saveProductPackage', 'root', {
@@ -1738,9 +1937,11 @@ test('签名用户代管限制租户和权限，绑定操作者与父会话并�
   assert.deepEqual([...restrictedDelegation.scope.permissions].sort(), [read, USER_DELEGATION_PERMISSION].sort())
   assert.deepEqual([...restrictedDelegation.scope.apps], ['test'])
   const platformAdmin = await context('platform-admin')
-  const rootEntry = await enterUserManagement.call(platformAdmin, { uid: 'root' })
-  assert.equal((await resolveUserDelegation(platformAdmin, rootEntry.userDelegationToken)).scope.isAdmin, true)
-  await assert.rejects(resolveUserDelegation({ ...platformAdmin, adminScope: { ...platformAdmin.adminScope, isAdmin: false } }, rootEntry.userDelegationToken),
+  await assert.rejects(enterUserManagement.call(platformAdmin, { uid: 'root' }), { errCode: 'USER_DELEGATION_FORBIDDEN' })
+  await users.add({ _id: 'second-admin', tenant_id: '00000', account_type: 0, role: ['admin'] })
+  const adminEntry = await enterUserManagement.call(platformAdmin, { uid: 'second-admin' })
+  assert.equal((await resolveUserDelegation(platformAdmin, adminEntry.userDelegationToken)).scope.isAdmin, true)
+  await assert.rejects(resolveUserDelegation({ ...platformAdmin, adminScope: { ...platformAdmin.adminScope, isAdmin: false } }, adminEntry.userDelegationToken),
     { errCode: 'USER_DELEGATION_INVALID' })
 
   const { userDelegationId, userDelegationToken, tokenExpired } = await enterUserManagement.call(operator, { uid: 'target' })
@@ -1851,8 +2052,8 @@ test('应用归属登录租户，版本访问受所属应用限制', async () =>
   const createVersionAdmin = require(path.join(root, 'module/admin/version-admin')).createVersionAdmin
   const appId = 'platform-app'
   await db.collection('ucsdb-app-list').add({ tenant_id: '00000', appid: appId, name: '平台应用' })
-  const permissions = ['CREATE_UCSDB_APP_LIST', 'READ_UCSDB_APP_VERSIONS', 'CREATE_UCSDB_APP_VERSIONS', 'DELETE_UCSDB_APP_LIST',
-    'PUBLISH_UCSDB_APP_VERSIONS']
+  const permissions = ['CREATE_UCSDB_APP_LIST', 'READ_UCSDB_APP_LIST', 'DELETE_UCSDB_APP_LIST',
+    'UPDATE_UCSDB_APP_LIST']
   await db.collection('ucsdb-admin-menus').add({ menu_id: 'system_apps', menu_type: 1, feature_scope: 'product', enable: true })
   for (const permission_id of permissions)
     await db.collection('uni-id-permissions').add({ menu_id: 'system_apps', permission_id })
@@ -1880,6 +2081,12 @@ test('应用归属登录租户，版本访问受所属应用限制', async () =>
   await assert.rejects(bApps.remove({ _id: saved.id }), { errCode: 'APP_ADMIN_NOT_FOUND' })
   const aVersions = createVersionAdmin({ ...a, versionDb: db })
   const bVersions = createVersionAdmin({ ...b, versionDb: db })
+  const limited = createVersionAdmin({ versionDb: db, db: scopedDatabase(db, {
+    ...a.db.tenantActor, permissions: ['READ_UCSDB_APP_LIST']
+  }) })
+  const { auth } = await limited.list({ appid: app.appid })
+  assert.ok(auth.read && !auth.update)
+  await assert.rejects(limited.publish({ appid: app.appid, published: true }), { errCode: 'ADMIN_ACCESS_FORBIDDEN' })
   const version = { appid: app.appid, version: '1.0.0', platform: ['Android'], type: 'native_app',
     contents: '首次发布', url: 'https://example.com/app.apk' }
   await aVersions.save(version)
@@ -1909,8 +2116,13 @@ test('业务回收站限制权限、租户和父记录，素材恢复保留文�
     const adminScope = { uid: 'manager', name: '管理员', tenantId, permissions }
     return { adminScope, adminDb: scopedDatabase(db, adminScope) }
   }
-  const rights = ['DELETE_UCSDB_ASSETS', 'UPDATE_UCSDB_ASSETS']
+  const rights = ['READ_UCSDB_ASSETS', 'CREATE_UCSDB_ASSETS', 'DELETE_UCSDB_ASSETS', 'UPDATE_UCSDB_ASSETS']
   const owner = context('one', rights)
+  const updateOnly = context('one', ['UPDATE_UCSDB_ASSETS'])
+  const groups = createAssetAdmin({ db: updateOnly.adminDb })
+  await assert.rejects(groups.saveGroup({ name: '测试', group_code: 'TEST' }), { errCode: 'ADMIN_ACCESS_FORBIDDEN' })
+  await assert.rejects(groups.deleteGroup({ _id: 'group' }), { errCode: 'ADMIN_ACCESS_FORBIDDEN' })
+  await assert.rejects(recycle.listDeletedRecords.call(updateOnly, { kind: 'group' }))
   const foreign = context('two', rights)
   const admin = createAssetAdmin({ db: owner.adminDb, uid: 'manager', appId: 'test' })
   await db.collection('ucsdb-asset-groups').add({ _id: 'group', tenant_id: 'one', group_code: 'PHOTO', name: '照片' })
@@ -2060,8 +2272,192 @@ test('角色选项分页保留平台内置角色、排除其他租户并按当�
   assert.equal(first.pagination.count, 3)
   assert.equal(last.data.length, 1)
   assert.deepEqual([...first.data, ...last.data].map(row => row.role_id), ['admin', 'editor', 'viewer'])
-  assert.equal((await admin.roleOptions({ size: 1 })).data[0].role_name, '超级管理员')
+  assert.equal((await admin.roleOptions({ size: 1 })).data[0].role_name, '系统管理员')
   assert.equal((await admin.roleOptions({ keyword: '[EDIT' })).pagination.count, 1)
   assert.deepEqual((await admin.list()).roles.map(row => row.role_id).sort(), ['admin', 'editor'])
   await assert.rejects(admin.roleOptions({ size: 101 }))
+})
+
+test('用户代管同时保护两个账号，初始管理员应用授权只读', async () => {
+  const db = memoryDatabase()
+  const actor = { uid: 'target', loginUid: 'operator', tenantId: '00000', userDelegationId: 'session',
+    isAdmin: true, user: { tenant_id: '00000', account_type: 0 } }
+  const admin = require(path.join(root, 'module/admin/user-admin')).createUserAdmin({
+    db: scopedDatabase(db, actor), uid: actor.uid, appId: 'test'
+  })
+  for (const uid of [actor.uid, actor.loginUid]) {
+    const user = { ...actor.user, _id: uid }
+    await assert.rejects(admin.removeAccount({ uid }), { errMsg: /当前登录/ })
+    await assert.rejects(admin.validateChange({ uid, password: 'NewPassword123' }, user), { errMsg: /自己的密码/ })
+    await assert.rejects(admin.validateChange({ uid, status: 1 }, user, undefined, { statusAction: true }), { errMsg: /当前登录/ })
+  }
+  const { updateRootAware } = require(path.join(root, 'module/admin/root-admin'))
+  await db.collection('uni-id-users').add({ _id: 'initial', is_root: true, dcloud_appid: ['test'] })
+  await assert.rejects(updateRootAware({ db, uid: 'initial', data: { dcloud_appid: ['test', 'other'] } }), { errCode: 'USER_ADMIN_FORBIDDEN' })
+})
+
+test('角色恢复必须保留查询权限，代管菜单隐藏应用管理', async t => {
+  const db = memoryDatabase()
+  const previous = global.uniCloud
+  global.uniCloud = { database: () => db }
+  t.after(() => { global.uniCloud = previous })
+  const actor = { tenantId: '00000', uid: 'operator', isAdmin: true }
+  const ctx = { adminScope: actor, adminDb: scopedDatabase(db, actor) }
+  const menu = { menu_id: 'system_apps', menu_type: 1, feature_scope: 'product', client_type: ['pc'], url: '/apps', enable: true }
+  const { visibleTree } = require(path.join(root, 'module/admin/menu-admin'))
+  assert.equal(visibleTree([menu], actor).length, 1)
+  for (const scope of [{ sessionId: 'tenant' }, { userDelegationId: 'user' }])
+    assert.equal(visibleTree([menu], { ...actor, ...scope }).length, 0)
+  await db.collection('ucsdb-admin-menus').add(menu)
+  await db.collection('uni-id-permissions').add({ menu_id: menu.menu_id, permission_id: 'READ_UCSDB_APP_LIST' })
+  const roles = db.collection('uni-id-roles')
+  await roles.add({ _id: 'deleted', tenant_id: actor.tenantId, role_id: 'test', menu_ids: [menu.menu_id], permission: [], is_deleted: true, delete_date: 1 })
+  const recycle = require(path.join(root, 'module/admin/business-recycle'))
+  const restore = () => recycle.restoreRecord.call(ctx, { kind: 'role', _id: 'deleted' })
+  await assert.rejects(restore(), { errMsg: /查询权限/ })
+  await roles.doc('deleted').update({ permission: ['READ_UCSDB_APP_LIST'] })
+  await restore()
+})
+
+test('初始管理员能解析登录身份，但人员管理不返回本人、详情、日志或回收记录', async () => {
+  const db = memoryDatabase()
+  const users = db.collection('uni-id-users')
+  const base = { tenant_id: '00000', account_type: 0, status: 0, role: ['admin'] }
+  await users.add({ ...base, _id: 'root', username: 'hidden-root', is_root: true })
+  await users.add({ ...base, _id: 'admin', username: 'normal', is_root: false })
+  await users.add({ ...base, _id: 'staff', username: 'staff', role: [] })
+  await users.add({ ...base, _id: 'trash-root', is_root: true, is_deleted: true })
+  await users.add({ ...base, _id: 'trash-admin', is_deleted: true })
+  const scope = await resolveTenantScope(db, 'root', 'test')
+  assert.equal(scope.isAdmin, true)
+  const admin = require(path.join(root, 'module/admin/user-admin')).createUserAdmin({
+    db: scopedDatabase(db, scope), uid: 'root', appId: 'test'
+  })
+  const first = await admin.list({ size: 1 })
+  assert.equal(first.pagination.count, 2)
+  const last = await admin.list({ current: 3, size: 1 })
+  assert.equal(last.pagination.current, 2)
+  const rows = [...first.data, ...last.data]
+  assert.deepEqual(rows.map(row => row._id).sort(), ['admin', 'staff'])
+  assert.ok(rows.every(row => !Object.hasOwn(row, 'is_root')))
+  assert.equal((await admin.list({ keyword: 'hidden-root' })).pagination.count, 0)
+  assert.equal((await admin.detail({ uid: 'admin', view: 'profile' })).data.username, 'normal')
+  for (const view of ['profile', 'logs', undefined]) {
+    await assert.rejects(admin.detail({ uid: 'root', view }), { errCode: 'USER_ADMIN_NOT_FOUND' })
+  }
+  const trash = await admin.list({}, true)
+  assert.equal(trash.pagination.count, 1)
+  assert.equal(trash.data[0]._id, 'trash-admin')
+  await assert.rejects(admin.restoreAccount({ uid: 'trash-root' }), { errCode: 'USER_ADMIN_FORBIDDEN' })
+})
+
+test('角色成员按当前页聚合去重，名单与人数共用角色查询权限及租户范围', async () => {
+  const source = memoryDatabase()
+  const { createAccessAdmin } = require(path.join(root, 'module/admin/access-admin'))
+  const api = permissions => createAccessAdmin({ db: scopedDatabase(source, { tenantId: 'a', uid: 'staff', permissions }) })
+  const roles = source.collection('uni-id-roles')
+  for (const role_id of ['dev', 'lead', 'empty', 'admin', 'deleted'])
+    await roles.add({ tenant_id: 'a', role_id, role_name: '本地-' + role_id, is_deleted: role_id === 'deleted' })
+  for (const role_id of ['dev', 'other']) await roles.add({ tenant_id: 'b', role_id, role_name: '外部' })
+  await source.collection('ucsdb-department').add({ _id: 'dept', tenant_id: 'a', name: '开发部', department_code: 'KF' })
+  for (const user of [
+    { username: 'alice', nickname: '小李', mobile: '13812345678', department_id: 'dept', role: ['dev', 'lead', 'dev'] },
+    { username: 'bob', status: 1 }, { role: ['admin'] }, { role: ['admin', 'dev'], is_root: true },
+    { is_deleted: true }, { account_type: 1 }, { status: 2 }, { tenant_id: 'b' }
+  ]) await source.collection('uni-id-users').add({ tenant_id: 'a', account_type: 0, status: 0, role: ['dev'], password: 'private', ...user })
+  const reader = api(['READ_UNI_ID_ROLES'])
+  const page = await reader.listRoles()
+  assert.deepEqual(Object.fromEntries(page.data.map(row => [row.role_id, row.member_count])), { dev: 2, lead: 1, empty: 0, admin: 1 })
+  for (const { role_id, member_count } of page.data)
+    assert.equal((await reader.listRoleMembers({ role_id })).total, member_count)
+  const members = params => reader.listRoleMembers({ role_id: 'dev', ...params })
+  const last = await members({ page: 2, pageSize: 1 })
+  assert.equal(last.total, 2)
+  assert.equal(last.data.length, 1)
+  assert.equal(last.data[0].username, 'bob')
+  for (const keyword of ['alice', '小李', '12345678']) {
+    const result = await members({ keyword })
+    assert.equal(result.total, 1)
+    const [user] = result.data
+    assert.deepEqual(user.role_names, ['本地-dev', '本地-lead'])
+    assert.equal(user.department_code, 'KF')
+    assert.equal(user.mobile, '138****5678')
+    assert.equal(user.password, undefined)
+  }
+  for (const role_id of ['other', 'deleted']) await assert.rejects(members({ role_id }), { errMsg: /角色不存在/ })
+  const denied = api(['READ_UCSDB_DEPARTMENT', 'READ_UNI_ID_USERS'])
+  await assert.rejects(denied.listRoleMembers({ role_id: 'dev' }), { errCode: 'ADMIN_ACCESS_FORBIDDEN' })
+})
+
+test('角色和部门成员弹窗及角色标签在编译时绑定到实际组件文件', () => {
+  const compiler = require('vue/compiler-sfc')
+  for (const [file, name] of [
+    ['pages/system/role/role.vue', 'MemberDialog'],
+    ['pages/system/department/department.vue', 'MemberDialog'],
+    ['components/ucs-admin-member-dialog/ucs-admin-member-dialog.vue', 'MemberColumns'],
+    ['components/ucs-admin-member-dialog/member-picker.vue', 'MemberColumns'],
+    ['components/ucs-admin-member-dialog/member-columns.vue', 'RoleTags'],
+    ['pages/system/user/user-manager.vue', 'RoleTags']
+  ]) {
+    const filename = path.resolve(root, '../../..', file)
+    const { descriptor } = compiler.parse(fs.readFileSync(filename, 'utf8'), { filename })
+    const script = compiler.compileScript(descriptor, { id: 'member', inlineTemplate: true })
+    assert.ok(script.imports[name], file)
+    assert.ok(fs.existsSync(path.resolve(path.dirname(filename), script.imports[name].source)), file)
+    assert.ok(script.content.includes('(' + name + ',') || script.content.includes('(' + name + ')'), file)
+  }
+})
+
+test('角色标签组件自行引入 ElTag，编译后无需运行时解析 el-tag', () => {
+  const compiler = require('vue/compiler-sfc')
+  const filename = path.resolve(root, '../../../components/ucs-admin-role-tags/ucs-admin-role-tags.vue')
+  const { descriptor } = compiler.parse(fs.readFileSync(filename, 'utf8'), { filename })
+  const script = compiler.compileScript(descriptor, { id: 'role-tags', inlineTemplate: true })
+  assert.equal(script.imports.ElTag.source, 'element-plus')
+  assert.match(script.content, /_createBlock\((?:_unref\(ElTag\)|ElTag),/)
+  assert.doesNotMatch(script.content, /resolveComponent\(["']el-tag["']/)
+})
+
+test('部门和角色成员添加复用新增、移除复用删除，隔离租户和初始管理员', async () => {
+ const source = memoryDatabase()
+ const { createMemberAdmin, methods: memberMethods } = require(path.join(root, 'module/admin/member-management'))
+ const permissionConfig = require(path.join(root, 'config/permission'))
+ const adminSource = fs.readFileSync(path.join(root, 'module/admin/index.js'), 'utf8')
+ assert.ok(adminSource.includes("...require('./member-management').methods"))
+ for (const method of Object.keys(memberMethods)) assert.equal(permissionConfig[method].auth, true)
+ const make = (type, permissions) => createMemberAdmin({ db: scopedDatabase(source, { tenantId: 'a', uid: 'staff', permissions }) }, type)
+ await source.collection('ucsdb-department').add({ _id: 'dept', tenant_id: 'a', enabled: true })
+ await source.collection('ucsdb-department').add({ _id: 'child', tenant_id: 'a', parent_id: 'dept', enabled: true })
+ await source.collection('uni-id-roles').add({ role_id: 'admin', tenant_id: 'a' })
+ for (const [_id, extra] of [['staff', {}], ['initial', { is_root: true }], ['foreign', { tenant_id: 'b' }], ['child-user', { department_id: 'child' }]]) {
+  await source.collection('uni-id-users').add({ _id, tenant_id: 'a', account_type: 0, status: 0, role: ['other'], ...extra })
+ }
+ for (const [type, suffix, target] of [
+  ['department', 'UCSDB_DEPARTMENT', { department_id: 'dept' }],
+  ['role', 'UNI_ID_ROLES', { role_id: 'admin' }]
+ ]) {
+  const reader = make(type, ['READ_' + suffix]), creator = make(type, ['CREATE_' + suffix]), remover = make(type, ['DELETE_' + suffix])
+  await assert.rejects(reader.candidates(target), { errCode: 'ADMIN_ACCESS_FORBIDDEN' })
+  await assert.rejects(reader.change({ ...target, members: [{ uid: 'staff', department_id: '' }] }, true), { errCode: 'ADMIN_ACCESS_FORBIDDEN' })
+  const candidates = await creator.candidates(target)
+  assert.ok(candidates.data.some(row => row._id === 'staff'))
+  assert.ok(!candidates.data.some(row => ['initial','foreign'].includes(row._id)))
+  for (const uid of ['initial', 'foreign']) await assert.rejects(creator.change({ ...target, members: [{ uid, department_id: '' }] }, true))
+  await creator.change({ ...target, members: [{ uid: 'staff', department_id: '' }] }, true)
+  assert.ok(!(await creator.candidates(target)).data.some(row => row._id === 'staff'))
+  await assert.rejects(creator.change({ ...target, uid: 'staff', expected_department_id: 'dept' }, false), { errCode: 'ADMIN_ACCESS_FORBIDDEN' })
+  await remover.change({ ...target, uid: 'staff', expected_department_id: 'dept' }, false)
+  const user = (await source.collection('uni-id-users').doc('staff').get()).data[0]
+  assert.deepEqual(user.role, ['other'])
+  assert.deepEqual(user.token, [])
+  await assert.rejects(remover.change({ ...target, uid: 'staff', expected_department_id: 'dept' }, false))
+ }
+ const remover = make('department', ['DELETE_UCSDB_DEPARTMENT'])
+ await remover.change({ department_id: 'dept', uid: 'child-user', expected_department_id: 'child' }, false)
+ await source.collection('uni-id-users').doc('staff').update({ department_id: 'dept' })
+ await source.collection('ucsdb-department').doc('dept').update({ manager_uid: 'staff' })
+ await assert.rejects(remover.change({ department_id: 'dept', uid: 'staff', expected_department_id: 'dept' }, false), { errMsg: /负责人/ })
+ const creator = make('role', ['CREATE_UNI_ID_ROLES'])
+ await assert.rejects(creator.change({ role_id: 'admin', members: [{ uid: 'staff' }, { uid: 'initial' }] }, true))
+ assert.deepEqual((await source.collection('uni-id-users').doc('staff').get()).data[0].role, ['other'])
 })

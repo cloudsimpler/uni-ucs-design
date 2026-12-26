@@ -47,7 +47,7 @@
 				<template #default="{ row }">{{ row.app_type === 1 ? 'uni-app x' : 'uni-app' }}</template>
 			</el-table-column>
 			<el-table-column label="描述" min-width="230" align="center" show-overflow-tooltip>
-				<template #default="{ row }">{{ row.description || '—' }}</template>
+				<template #default="{ row }">{{ row.description }}</template>
 			</el-table-column>
 			<el-table-column label="操作" width="270" align="center" fixed="right">
 				<template #default="{ row }">
@@ -63,7 +63,6 @@
 							编辑
 						</el-button>
 						<el-button
-							v-if="auth.versions"
 							type="success"
 							plain
 							size="small"
@@ -82,7 +81,6 @@
 						>
 							删除
 						</el-button>
-						<span v-if="!auth.update && !auth.delete && !auth.versions" class="hint">只读</span>
 					</div>
 				</template>
 			</el-table-column>
@@ -217,7 +215,7 @@ const rows = ref([]),
 	loading = ref(false),
 	error = ref(''),
 	currentAppId = ref('');
-const auth = reactive({ create: false, update: false, delete: false });
+const auth = reactive({ read: false, create: false, update: false, delete: false });
 const { keyword, pagination, search, changePage, listParams, syncPage } = useListPagination(load);
 const visible = ref(false),
 	saving = ref(false),
@@ -278,7 +276,7 @@ async function load() {
 			error.value = tableLoadError(e);
 			rows.value = [];
 			pagination.count = 0;
-			Object.assign(auth, { create: false, update: false, delete: false });
+			Object.assign(auth, { read: false, create: false, update: false, delete: false });
 		}
 	} finally {
 		if (id === requestId) loading.value = false;

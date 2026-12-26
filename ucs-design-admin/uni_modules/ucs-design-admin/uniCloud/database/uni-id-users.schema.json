@@ -18,7 +18,7 @@
 		"delete_date": { "bsonType": "timestamp", "description": "删除时间" },
 		"is_root": {
 			"bsonType": "bool",
-			"description": "初始超级管理员，仅此账号存 true，普通账号不存此字段",
+			"description": "初始管理员，仅此账号存 true，普通账号不存此字段",
 			"permission": {
 				"read": true,
 				"write": false

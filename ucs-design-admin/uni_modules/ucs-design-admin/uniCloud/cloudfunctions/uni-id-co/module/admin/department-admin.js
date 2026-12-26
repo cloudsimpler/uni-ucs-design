@@ -1,3 +1,5 @@
+const { listMembers, maskMobile } = require('./member-list')
+const { excludeRoot } = require('./admin-database')
 const { businessCode } = require('ucs-admin-common')
 const { accessContext, fail } = require('ucs-admin-common').adminAccess;
 const { hasManagementIdentity } = require('ucs-admin-common').accountTypes;
@@ -21,9 +23,46 @@ function createDepartmentAdmin({ db, uid, appId }) {
   async list() {
    const auth = await authorize('read');
    const rows = await ctx.all(TABLE);
+   const direct = await db.departmentMemberCounts(rows.map(row => row._id));
+   const parents = new Map(rows.map(row => [row._id, row.parent_id]));
+   const totals = new Map();
+   for (const [id, count] of direct) {
+    const seen = new Set();
+    for (let current = id; parents.has(current) && !seen.has(current); current = parents.get(current)) {
+     seen.add(current);
+     totals.set(current, (totals.get(current) || 0) + count);
+    }
+   }
    const ids = [...new Set(rows.map(row => row.manager_uid).filter(Boolean))];
-   const managers = ids.length ? await ctx.all('uni-id-users', { _id: db.command.in(ids) }) : [];
-   return { errCode: 0, auth: ctx.capabilities(auth, SUFFIX), data: rows.map(row => ({ ...row, enabled: row.enabled !== false, effective_enabled: effectiveEnabled(rows, row._id), manager_name: (() => { const user = managers.find(user => user._id === row.manager_uid); return user ? user.nickname || user.username || '' : ''; })() })) };
+   const managers = ids.length ? await ctx.all('uni-id-users', { _id: db.command.in(ids), ...excludeRoot(db) }) : [];
+   const managerNames = new Map(managers.map(user => [user._id, user.nickname || user.username || '']));
+   return { errCode: 0, auth: ctx.capabilities(auth, SUFFIX), data: rows.map(row => ({
+    ...row,
+    direct_member_count: direct.get(row._id) || 0,
+    member_count: totals.get(row._id) || 0,
+    enabled: row.enabled !== false,
+    effective_enabled: effectiveEnabled(rows, row._id),
+    manager_uid: managerNames.has(row.manager_uid) ? row.manager_uid : '',
+    manager_name: managerNames.get(row.manager_uid) || ''
+   })) };
+  },
+  async members(params = {}) {
+   const auth = await authorize('read');
+   const { department_id: id, include_children = true } = params || {};
+   if (typeof id !== 'string' || !id || typeof include_children !== 'boolean') fail('部门参数不正确');
+   const rows = await ctx.all(TABLE);
+   const departments = new Map(rows.map(row => [row._id, row]));
+   if (!departments.has(id)) fail('部门不存在或已删除');
+   const ids = new Set([id]);
+   if (include_children) {
+    const children = new Map();
+    for (const row of rows) {
+     if (!children.has(row.parent_id)) children.set(row.parent_id, []);
+     children.get(row.parent_id).push(row._id);
+    }
+    for (const parent of ids) for (const child of children.get(parent) || []) ids.add(child);
+   }
+   return listMembers(db, params, { department_id: db.command.in([...ids]) }, departments);
   },
   async managers({ keyword = '', current = 1, size = 20 } = {}) {
    const auth = await authorize('read');
@@ -33,21 +72,17 @@ function createDepartmentAdmin({ db, uid, appId }) {
    const regex = new RegExp(keyword.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
    const filters = [
     db.command.or([{ status: 0 }, { status: db.command.exists(false) }]),
-    { account_type: 0, is_deleted: false, is_root: db.command.neq(true) }
+    { account_type: 0, is_deleted: false, ...excludeRoot(db) }
    ];
    if (keyword) filters.push(db.command.or([{ nickname: regex }, { username: new RegExp(regex.source) }, { mobile: regex }]));
    const query = () => db.collection('uni-id-users').where(db.command.and(filters));
    const { total } = await query().count();
    current = Math.min(current, Math.max(1, Math.ceil(total / size)));
-   const { data } = await query().field({ _id: true, nickname: true, username: true, gender: true, role: true, mobile: true, department_id: true }).orderBy('_id', 'asc').skip((current - 1) * size).limit(size).get();
-   const roleIds = [...new Set(data.flatMap(user => user.role || []))].filter(id => id !== 'admin');
-   const roles = roleIds.length ? await ctx.all('uni-id-roles', { role_id: db.command.in(roleIds) }) : [];
-   const names = new Map(roles.map(role => [role.role_id, role.role_name || role.role_id]));
-   names.set('admin', '超级管理员');
+   const { data } = await query().field({ _id: true, nickname: true, username: true, mobile: true, department_id: true }).orderBy('_id', 'asc').skip((current - 1) * size).limit(size).get();
    const departmentIds = [...new Set(data.map(user => user.department_id).filter(Boolean))];
    const departments = departmentIds.length ? await ctx.all(TABLE, { _id: db.command.in(departmentIds) }) : [];
    const departmentNames = new Map(departments.map(department => [department._id, department.name]));
-   return { errCode: 0, data: data.map(user => ({ ...user, department_name: departmentNames.get(user.department_id) || '', role_names: (user.role || []).map(id => names.get(id) || id) })), total, current };
+   return { errCode: 0, data: data.map(({ department_id, mobile, ...user }) => ({ ...user, mobile: maskMobile(mobile), department_name: departmentNames.get(department_id) || '' })), total, current };
   },
   async save(params = {}) {
    const auth = await authorize(params._id ? 'update' : 'create');
@@ -70,7 +105,7 @@ function createDepartmentAdmin({ db, uid, appId }) {
 
    if (manager_uid) {
     const user = one(await db.collection('uni-id-users').doc(manager_uid).get());
-    if (!user || user.is_deleted || !hasManagementIdentity(user) || (user.status || 0) !== 0) fail('负责人必须是正常状态的系统用户');
+    if (!user || user.is_root || user.is_deleted || !hasManagementIdentity(user) || (user.status || 0) !== 0) fail('负责人必须是正常状态的系统用户');
    }
    const data = { name, parent_id, department_code, manager_uid, level, sort: params.sort, enabled: params.enabled, description };
    if (old) {

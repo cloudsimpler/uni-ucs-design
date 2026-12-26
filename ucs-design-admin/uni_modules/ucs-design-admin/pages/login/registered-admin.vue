@@ -1,6 +1,6 @@
 <!-- 注册管理员 -->
 <template>
-	<el-dialog v-model="visible" class="auth-dialog" title="注册超级管理员" :close-on-click-modal="false" :close-on-press-escape="!submitting" :show-close="!submitting" align-center>
+	<el-dialog v-model="visible" class="auth-dialog" title="注册初始管理员" :close-on-click-modal="false" :close-on-press-escape="!submitting" :show-close="!submitting" align-center>
 		<el-form :model="form" :disabled="submitting" label-position="top" @submit.prevent="handleSubmit" ref="formRef">
 			<el-form-item prop="username" label="管理员账号" required
 				:rules="[{required:true,message:'账号不能为空'},{min:5,message:'账号最少为五位字符'}]">
@@ -46,8 +46,7 @@ import manifestJson from '/manifest.json';
 
 	const form = reactive({
 		username: '',
-		password: '',
-		nickname: '超级管理员'
+		password: ''
 	});
 
 	const open = () => {
@@ -73,7 +72,7 @@ import manifestJson from '/manifest.json';
 			if (result?.errCode) throw result;
 				uni.showToast({
 					icon: "none",
-					title: "创建超级管理员成功",
+					title: "创建初始管理员成功",
 					success: () => {
 						emit("change", {
 							isAdmin: false
