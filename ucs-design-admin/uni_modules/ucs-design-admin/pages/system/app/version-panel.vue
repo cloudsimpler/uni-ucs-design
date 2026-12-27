@@ -63,7 +63,7 @@
 			</el-table-column>
 			<el-table-column label="静默更新" width="100" align="center">
 				<template #default="{ row }">
-					<el-tag v-if="row.type === 'wgt'" :type="row.is_silently ? 'success' : 'info'" size="small">
+					<el-tag v-if="row.type === 'wgt'" :type="row.is_silently ? 'success' : 'info'" size="small" disable-transitions>
 						{{ row.is_silently ? '开启' : '关闭' }}
 					</el-tag>
 					<span v-else class="hint">不适用</span>

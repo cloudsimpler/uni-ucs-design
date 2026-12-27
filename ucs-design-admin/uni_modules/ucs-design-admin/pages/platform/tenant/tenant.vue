@@ -46,9 +46,9 @@
 				</el-table-column>
 				<el-table-column label="状态" min-width="100" align="center">
 					<template #default="{ row }">
-						<el-tag v-if="!row.enabled" type="info">停用</el-tag>
-						<el-tag v-else-if="isExpired(row)" type="warning">已到期</el-tag>
-						<el-tag v-else type="success">启用</el-tag>
+						<el-tag :type="!row.enabled ? 'info' : isExpired(row) ? 'warning' : 'success'">
+							{{ !row.enabled ? '停用' : isExpired(row) ? '已到期' : '启用' }}
+						</el-tag>
 					</template>
 				</el-table-column>
 				<el-table-column label="操作" fixed="right" :width="auth.update ? 238 : 160" align="center">
