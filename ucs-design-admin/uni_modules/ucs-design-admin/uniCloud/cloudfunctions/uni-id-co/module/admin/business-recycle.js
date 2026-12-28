@@ -78,7 +78,7 @@ async function validate({ active, actor, db }, kind, row) {
     fail('请先恢复上级目录')
   if (kind === 'tenant') {
     if (row.type !== 'enterprise' || row._id === PLATFORM_TENANT_ID) fail('只允许恢复企业租户')
-    await requireAll('ucsdb-product-packages', '_id', row.product_package_ids)
+    await requireAll('ucsdb-product-packages', 'package_code', row.product_package_codes)
   }
   if (kind === 'role' && row.role_id === adminRole.role_id) fail('系统管理员为内置角色，不可恢复')
   if (kind === 'role' || kind === 'product') {

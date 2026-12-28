@@ -49,7 +49,7 @@ async function resolveTenantScope(db, uid, appId, { user, tenant, packageGrants,
     tenant = await readDoc(db, TENANTS, actor.tenantId)
     packageGrants = undefined
   }
-  if (!tenant || tenant.type !== 'enterprise' || !tenant.enabled || !tenantPackageIds(tenant).length)
+  if (!tenant || tenant.type !== 'enterprise' || !tenant.enabled || !tenantPackageCodes(tenant).length)
     fail('企业租户未启用或尚未分配产品包')
   assertTenantUnexpired(tenant)
   const grants = packageGrants ?? await enterprisePackageGrants(db, tenant)
@@ -57,8 +57,8 @@ async function resolveTenantScope(db, uid, appId, { user, tenant, packageGrants,
   return enterpriseScope(db, actor, tenant, undefined, grants)
 }
 
-function tenantPackageIds(tenant) {
-  return !tenant.is_deleted && Array.isArray(tenant.product_package_ids) ? tenant.product_package_ids : []
+function tenantPackageCodes(tenant) {
+  return !tenant.is_deleted && Array.isArray(tenant.product_package_codes) ? tenant.product_package_codes : []
 }
 
 async function readByIds(db, collection, field, ids) {
@@ -71,12 +71,12 @@ async function readByIds(db, collection, field, ids) {
 }
 
 async function enterprisePackageGrants(db, tenant) {
-  const packageIds = tenantPackageIds(tenant)
-  if (tenant.type !== 'enterprise' || !tenant.enabled || !packageIds.length)
+  const packageCodes = tenantPackageCodes(tenant)
+  if (tenant.type !== 'enterprise' || !tenant.enabled || !packageCodes.length)
     fail('企业租户未启用或尚未分配产品包')
   assertTenantUnexpired(tenant)
-  const products = await readByIds(db, PACKAGES, '_id', packageIds)
-  if (products.length !== new Set(packageIds).size) fail('企业租户的产品包已失效')
+  const products = await readByIds(db, PACKAGES, 'package_code', packageCodes)
+  if (products.length !== new Set(packageCodes).size) fail('企业租户的产品包已失效')
   const menus = await readMenuCatalog(db)
   const { product } = classifyPages(menus)
   const selected = new Set(products.flatMap(row => row.menu_ids || []))
@@ -105,4 +105,4 @@ async function enterpriseScope(db, actor, tenant, sessionId, grants) {
   }
 }
 
-module.exports = { fail, readDoc, ownerOf, tenantWhere, platformActor, tenantPackageIds, readByIds, enterprisePackageGrants, enterpriseScope, resolveTenantScope, tenantExpiry, assertTenantUnexpired, first }
+module.exports = { fail, readDoc, ownerOf, tenantWhere, platformActor, tenantPackageCodes, readByIds, enterprisePackageGrants, enterpriseScope, resolveTenantScope, tenantExpiry, assertTenantUnexpired, first }

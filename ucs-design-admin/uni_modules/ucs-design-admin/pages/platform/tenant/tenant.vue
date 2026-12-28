@@ -67,7 +67,7 @@
 							<template #dropdown>
 								<el-dropdown-menu>
 									<el-dropdown-item v-if="canManage(row) && auth.enter"
-										:disabled="busy || !row.enabled || isExpired(row) || !packageIds(row).length"
+										:disabled="busy || !row.enabled || isExpired(row) || !packageCodes(row).length"
 										@click="enter(row)">进入代管</el-dropdown-item>
 									<el-dropdown-item :disabled="!row.tenant_no" @click="copyLoginUrl(row)">复制登录地址</el-dropdown-item>
 									<el-dropdown-item v-if="canManage(row) && auth.update" divided :disabled="busy"
@@ -138,7 +138,7 @@
 			<el-button type="primary" native-type="submit" form="platform-tenant-form" :loading="busy" :disabled="imageUploading">{{ editorMode === 'create' ? '开通' : '保存' }}</el-button>
 		</template>
 	</AdminDialog>
-	<tenant-package-dialog v-if="packageTenant" :tenant="packageTenant" :editable="!!auth.update" @closed="packageTenant = null" @changed="packageTenant.product_package_ids = $event" />
+	<tenant-package-dialog v-if="packageTenant" :tenant="packageTenant" :editable="!!auth.update" @closed="packageTenant = null" @changed="packageTenant.product_package_codes = $event" />
 </template>
 
 <script setup>
@@ -218,7 +218,7 @@ let clock;
 const hasExpiry = row => row.type === 'enterprise' && Number.isFinite(row.expires_at);
 const isExpired = row => hasExpiry(row) && row.expires_at <= now.value;
 const expiryDate = row => hasExpiry(row) ? new Date(row.expires_at + 8 * 3600000 - 1).toISOString().slice(0, 10) : '';
-const packageIds = row => Array.isArray(row.product_package_ids) ? row.product_package_ids : [];
+const packageCodes = row => Array.isArray(row.product_package_codes) ? row.product_package_codes : [];
 const message = e => describeRequestError(e, '操作失败，请重试').message;
 const resultOf = result => { if (result.errCode) throw result; return result; };
 

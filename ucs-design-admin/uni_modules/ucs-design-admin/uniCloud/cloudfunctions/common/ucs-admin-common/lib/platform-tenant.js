@@ -13,6 +13,7 @@ const platformTenant = {
   tenant_no: PLATFORM_TENANT_ID,
   name: '系统平台',
   type: 'platform',
+  product_package_codes: [],
   enabled: true
 }
 

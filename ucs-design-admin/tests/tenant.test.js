@@ -512,8 +512,8 @@ test('标准业务模板：页面、表单、回收站与独立云对象契约�
 test('登录链接识别有效租户，重新登录链接携带原租户号', async () => {
   const db = memoryDatabase()
   const tenants = db.collection('ucsdb-tenants')
-  await db.collection('ucsdb-product-packages').add({ _id: 'package' })
-  const tenant = { _id: 'tenant-a', tenant_no: '00001', name: '测试企业', type: 'enterprise', enabled: true, product_package_ids: ['package'] }
+  await db.collection('ucsdb-product-packages').add({ _id: 'package', package_code: 'BASE' })
+  const tenant = { _id: 'tenant-a', tenant_no: '00001', name: '测试企业', type: 'enterprise', enabled: true, product_package_codes: ['BASE'] }
   await tenants.add(tenant)
   assert.equal((await resolveEntryTenantInfo(db, '00001')).name, '测试企业')
   assert.equal(await resolveEntryTenant(db, '00001'), tenant._id)
@@ -522,8 +522,8 @@ test('登录链接识别有效租户，重新登录链接携带原租户号', as
   await assert.rejects(resolveEntryTenantInfo(db, '99999'), { errCode: 'TENANT_NOT_FOUND' })
   await tenants.doc(tenant._id).update({ enabled: false })
   await assert.rejects(resolveEntryTenantInfo(db, '00001'), { errCode: 'TENANT_DISABLED' })
-  for (const product_package_ids of [[], ['missing']]) {
-    await tenants.doc(tenant._id).update({ enabled: true, product_package_ids })
+  for (const product_package_codes of [[], ['missing']]) {
+    await tenants.doc(tenant._id).update({ enabled: true, product_package_codes })
     await assert.rejects(resolveEntryTenantInfo(db, '00001'), { errCode: 'TENANT_PACKAGE_UNAVAILABLE' })
     assert.equal((await getLoginTenantInfo(db, '00001')).login_status, 'unavailable')
   }
@@ -557,11 +557,11 @@ test('登录复用签发所需的授权数据，只清理本租户已绑定角�
   const db = memoryDatabase()
   const roles = db.collection('uni-id-roles')
   await db.collection('ucsdb-tenants').add({
-    _id: 'tenant-a', type: 'enterprise', enabled: true, product_package_ids: ['first', 'second']
+    _id: 'tenant-a', type: 'enterprise', enabled: true, product_package_codes: ['FIRST', 'SECOND']
   })
   const packages = db.collection('ucsdb-product-packages')
-  await packages.add({ _id: 'first', menu_ids: ['paused'] })
-  await packages.add({ _id: 'second', menu_ids: ['active'] })
+  await packages.add({ _id: 'first', package_code: 'FIRST', menu_ids: ['paused'] })
+  await packages.add({ _id: 'second', package_code: 'SECOND', menu_ids: ['active'] })
   for (const [menu_id, enable] of [['active', true], ['paused', false], ['removed', true]]) {
     await db.collection('ucsdb-admin-menus').add({ menu_id, enable, menu_type: 1, feature_scope: 'product' })
     await db.collection('uni-id-permissions').add({ menu_id, permission_id: `read-${menu_id}` })
@@ -946,9 +946,9 @@ test('平台角色种子与开通租户使用同一内置角色定义，平台�
 
 test('内置 admin 禁止维护，企业租户仅获得本租户产品权限', async () => {
   const db = memoryDatabase()
-  const tenant = { _id: 'tenant-a', tenant_no: '00001', type: 'enterprise', enabled: true, product_package_ids: ['package'] }
+  const tenant = { _id: 'tenant-a', tenant_no: '00001', type: 'enterprise', enabled: true, product_package_codes: ['BASE'] }
   await db.collection('ucsdb-tenants').add(tenant)
-  await db.collection('ucsdb-product-packages').add({ _id: 'package', menu_ids: ['product', 'platform'] })
+  await db.collection('ucsdb-product-packages').add({ _id: 'package', package_code: 'BASE', menu_ids: ['product', 'platform'] })
   for (const [menu_id, feature_scope] of [['product', 'product'], ['platform', 'platform']]) {
     await db.collection('ucsdb-admin-menus').add({ menu_id, menu_type: 1, feature_scope })
     await db.collection('uni-id-permissions').add({ menu_id, permission_id: `READ_${menu_id}` })
@@ -1277,23 +1277,26 @@ test('签名权限按租户隔离，新的签发读取最新的产品包', async
   assert.equal(packageOptions.pagination.current, 2)
   assert.equal(packageOptions.data.length, 1)
   const filteredOptions = await run('getProductPackageOptions', 'root', { _id: a, keyword: '增值包' })
-  assert.equal(filteredOptions.data[0].package_code, 'A-01')
-  assert.deepEqual(filteredOptions.data.map(item => item._id), [addOn])
-  for (const _id of [a, b]) await run('addTenantPackages', 'root', { _id, product_package_ids: [pkg] })
-  const addedPackages = await run('addTenantPackages', 'root', { _id: a, product_package_ids: [pkg, addOn, addOn] })
+  assert.deepEqual((await db.collection('ucsdb-tenants').doc(a).get()).data[0].product_package_codes, [])
+  await assert.rejects(run('addTenantPackages', 'root', { _id: a, product_package_codes: [pkg] }), { errCode: 'TENANT_INVALID' })
+  await assert.rejects(run('addTenantPackages', 'root', { _id: a, product_package_codes: ['ERP01', 'UNKNOWN'] }), { errCode: 'TENANT_INVALID' })
+  assert.deepEqual((await run('listTenantPackages', 'root', { _id: a })).data, [])
+  assert.deepEqual(filteredOptions.data.map(item => item.package_code), ['A-01'])
+  for (const _id of [a, b]) await run('addTenantPackages', 'root', { _id, product_package_codes: ['ERP01'] })
+  const addedPackages = await run('addTenantPackages', 'root', { _id: a, product_package_codes: ['ERP01', ' a-01 ', 'A-01'] })
   assert.deepEqual((await run('listTenantPackages', 'root', { _id: a })).data.map(row => row.package_code), ['ERP01', 'A-01'])
-  assert.deepEqual(addedPackages.product_package_ids, [pkg, addOn])
-  await assert.rejects(run('addTenantPackages', 'root', { _id: a, product_package_ids: [] }), { errCode: 'TENANT_INVALID' })
+  assert.deepEqual(addedPackages.product_package_codes, ['ERP01', 'A-01'])
+  await assert.rejects(run('addTenantPackages', 'root', { _id: a, product_package_codes: [] }), { errCode: 'TENANT_INVALID' })
   await assert.rejects(run('removeTenantPackage', 'root', { _id: a }), { errCode: 'TENANT_INVALID' })
   const assigned = await run('listTenants', 'root', { keyword: '00001' })
-  assert.deepEqual(assigned.data[0].product_package_ids, [pkg, addOn])
-  assert.deepEqual((await db.collection('ucsdb-tenants').doc(a).get()).data[0].product_package_ids, [pkg, addOn])
+  assert.deepEqual(assigned.data[0].product_package_codes, ['ERP01', 'A-01'])
+  assert.deepEqual((await db.collection('ucsdb-tenants').doc(a).get()).data[0].product_package_codes, ['ERP01', 'A-01'])
   await assert.rejects(run('deleteProductPackage', 'root', { _id: addOn }), { errCode: 'PRODUCT_PACKAGE_IN_USE' })
   const { id: unusedPackage } = await run('saveProductPackage', 'root', { package_code: 'TEMP', name: '待删除产品包' })
   await run('deleteProductPackage', 'root', { _id: unusedPackage })
   assert.equal((await db.collection('ucsdb-product-packages').doc(unusedPackage).get()).data[0].is_deleted, true)
-  await assert.rejects(run('addTenantPackages', 'root', { _id: b, product_package_ids: [unusedPackage] }), { errCode: 'TENANT_INVALID' })
-  assert.deepEqual((await db.collection('ucsdb-tenants').doc(b).get()).data[0].product_package_ids, [pkg])
+  await assert.rejects(run('addTenantPackages', 'root', { _id: b, product_package_codes: ['TEMP'] }), { errCode: 'TENANT_INVALID' })
+  assert.deepEqual((await db.collection('ucsdb-tenants').doc(b).get()).data[0].product_package_codes, ['ERP01'])
   assert.equal(await resolveEntryTenant(db, '00001'), a)
   assert.equal(await resolveEntryTenant(db, '00002'), b)
   for (const tenant_id of [a, b]) {
@@ -1440,9 +1443,9 @@ test('签名权限按租户隔离，新的签发读取最新的产品包', async
   await run('setTenantStatus', 'root', { _id: a, enabled: false })
   await assert.rejects(resolveEntryTenant(db, '00001'), { errCode: 'TENANT_DISABLED' })
   await run('setTenantStatus', 'root', { _id: a, enabled: true })
-  const afterRemoval = await run('removeTenantPackage', 'root', { _id: a, product_package_id: addOn })
-  assert.deepEqual(afterRemoval.product_package_ids, [pkg])
-  assert.deepEqual((await run('listTenantPackages', 'root', { _id: a })).data.map(row => row._id), [pkg])
+  const afterRemoval = await run('removeTenantPackage', 'root', { _id: a, product_package_code: 'A-01' })
+  assert.deepEqual(afterRemoval.product_package_codes, ['ERP01'])
+  assert.deepEqual((await run('listTenantPackages', 'root', { _id: a })).data.map(row => row.package_code), ['ERP01'])
   const third = await run('enterTenantManagement', 'operator', { _id: a })
   assert.deepEqual((await verifyDelegation(actor('operator'), third.delegationToken)).scope.permissions, [])
   const originalPlatform = credentials.get('token-operator')
@@ -1451,9 +1454,9 @@ test('签名权限按租户隔离，新的签发读取最新的产品包', async
   const platformRenewal = actor('operator')
   assert.deepEqual((await authenticateAdmin(platformRenewal)).permissions, [])
   assert.ok(platformRenewal.response.newToken.token)
-  await run('addTenantPackages', 'root', { _id: b, product_package_ids: [operationsPackage] })
-  assert.deepEqual((await run('listTenantPackages', 'root', { _id: b })).data.map(row => row._id), [pkg, operationsPackage])
-  await run('removeTenantPackage', 'root', { _id: b, product_package_id: pkg })
+  await run('addTenantPackages', 'root', { _id: b, product_package_codes: ['OPS1'] })
+  assert.deepEqual((await run('listTenantPackages', 'root', { _id: b })).data.map(row => row.package_code), ['ERP01', 'OPS1'])
+  await run('removeTenantPackage', 'root', { _id: b, product_package_code: 'ERP01' })
   const operationsSession = await run('enterTenantManagement', 'root', { _id: b })
   const rootActor = actor('root')
   credentials.set('token-root', {
@@ -1482,8 +1485,8 @@ test('签名权限按租户隔离，新的签发读取最新的产品包', async
   assert.equal(fromDelegation.auth.create, true)
   for (const [method, params] of [
     ['listTenantPackages', { _id: b }],
-    ['removeTenantPackage', { _id: b, product_package_id: operationsPackage }],
-    ['addTenantPackages', { _id: b, product_package_ids: [pkg] }],
+    ['removeTenantPackage', { _id: b, product_package_code: 'OPS1' }],
+    ['addTenantPackages', { _id: b, product_package_codes: ['ERP01'] }],
     ['setTenantStatus', { _id: b, enabled: false }],
     ['setTenantExpiry', { _id: b, expires_on: null }],
     ['enterTenantManagement', { _id: b }]
@@ -1500,9 +1503,9 @@ test('签名权限按租户隔离，新的签发读取最新的产品包', async
     ...rootActor,
     loginAdminScope: { ...rootActor.loginAdminScope, isAdmin: false, permissions: [tenantRights.update] }
   }
-  await methods.addTenantPackages.call(editor, { _id: editableTenant, product_package_ids: [pkg] })
+  await methods.addTenantPackages.call(editor, { _id: editableTenant, product_package_codes: ['ERP01'] })
   assert.equal((await methods.listTenantPackages.call(readOnlyOperator, { _id: editableTenant })).data.length, 1)
-  await assert.rejects(methods.removeTenantPackage.call(readOnlyOperator, { _id: editableTenant, product_package_id: pkg }))
+  await assert.rejects(methods.removeTenantPackage.call(readOnlyOperator, { _id: editableTenant, product_package_code: 'ERP01' }))
   await assert.rejects(methods.listTenants.call(editor), { errCode: 'TENANT_ACCESS_FORBIDDEN' })
   await methods.setTenantStatus.call(editor, { _id: editableTenant, enabled: false })
   assert.equal((await getLoginTenantInfo(db, '00028')).login_status, 'disabled')
@@ -1522,6 +1525,10 @@ test('签名权限按租户隔离，新的签发读取最新的产品包', async
   }
   const deletedTenants = await recycle.listDeletedRecords.call(operatorContext, { kind: 'tenant' })
   assert.deepEqual(deletedTenants.data.map(row => row._id), [editableTenant])
+  const deletedTenant = db.collection('ucsdb-tenants').doc(editableTenant)
+  await deletedTenant.update({ product_package_codes: ['TEMP'] })
+  await assert.rejects(recycle.restoreRecord.call(operatorContext, { kind: 'tenant', _id: editableTenant }), { errMsg: /关联记录已失效/ })
+  await deletedTenant.update({ product_package_codes: ['ERP01'] })
   await recycle.restoreRecord.call(operatorContext, { kind: 'tenant', _id: editableTenant })
   assert.equal((await getLoginTenantInfo(db, '00028')).login_status, 'disabled')
   await assert.rejects(methods.createTenant.call(readOnlyOperator, { tenant_no: '00003', name: '企业丙' }), {
@@ -1652,7 +1659,7 @@ test('签名权限按租户隔离，新的签发读取最新的产品包', async
     system_name: ' 测试管理平台 ', system_logo: 'cloud://test/tenant-logos/old.png', theme_color: '#f53f3f'
   })
   assert.equal((await getLoginTenantInfo(db, '00019')).login_status, 'unavailable')
-  await run('addTenantPackages', 'root', { _id: datedTenant, product_package_ids: [pkg] })
+  await run('addTenantPackages', 'root', { _id: datedTenant, product_package_codes: ['ERP01'] })
   const expiresAt = Date.parse('2030-12-31T16:00:00Z')
   const tenantDoc = db.collection('ucsdb-tenants').doc(datedTenant)
   assert.equal((await tenantDoc.get()).data[0].expires_at, expiresAt)
@@ -1770,10 +1777,10 @@ test('签名用户代管限制租户和权限，绑定操作者与父会话并�
   for (const permission_id of [read, update, USER_DELEGATION_PERMISSION]) {
     await db.collection('uni-id-permissions').add({ menu_id: 'system_users', permission_id })
   }
-  const { id: packageId } = await db.collection('ucsdb-product-packages').add({
-    menu_ids: ['system_users']
+  await db.collection('ucsdb-product-packages').add({
+    package_code: 'BASE', menu_ids: ['system_users']
   })
-  const tenant = { _id: 'tenant-a', tenant_no: '00001', name: '企业甲', type: 'enterprise', enabled: true, product_package_ids: [packageId] }
+  const tenant = { _id: 'tenant-a', tenant_no: '00001', name: '企业甲', type: 'enterprise', enabled: true, product_package_codes: ['BASE'] }
   await db.collection('ucsdb-tenants').add(tenant)
   await db.collection('ucsdb-tenants').add({ ...tenant, _id: 'tenant-b', tenant_no: '00002' })
 
@@ -2067,10 +2074,10 @@ test('应用归属登录租户，版本访问受所属应用限制', async () =>
   await db.collection('ucsdb-admin-menus').add({ menu_id: 'system_apps', menu_type: 1, feature_scope: 'product', enable: true })
   for (const permission_id of permissions)
     await db.collection('uni-id-permissions').add({ menu_id: 'system_apps', permission_id })
-  const { id: packageId } = await db.collection('ucsdb-product-packages')
-    .add({ menu_ids: ['system_apps'] })
+  await db.collection('ucsdb-product-packages')
+    .add({ package_code: 'BASE', menu_ids: ['system_apps'] })
   const entry = async (tenantId, tenantNo) => {
-    const tenant = { _id: tenantId, tenant_no: tenantNo, type: 'enterprise', enabled: true, product_package_ids: [packageId] }
+    const tenant = { _id: tenantId, tenant_no: tenantNo, type: 'enterprise', enabled: true, product_package_codes: ['BASE'] }
     const actor = { uid: tenantId, name: tenantNo, user: {}, tenantAdmin: true }
     const scope = await enterpriseScope(db, actor, tenant)
     assert.ok(scope.permissions.includes('CREATE_UCSDB_APP_LIST'))

@@ -81,10 +81,10 @@
       "description": "系统用户手机号写入版本号，用于串行处理同一租户内的手机号修改",
       "bsonType": "int"
     },
-    "product_package_ids": {
-      "description": "已分配给租户的产品包文档 ID 列表",
+    "product_package_codes": {
+      "description": "已分配给租户的产品包编码列表",
       "bsonType": "array",
-      "items": { "bsonType": "string", "foreignKey": "ucsdb-product-packages._id" }
+      "items": { "bsonType": "string", "foreignKey": "ucsdb-product-packages.package_code" }
     },
     "create_id": {
       "description": "创建人账号 ID",

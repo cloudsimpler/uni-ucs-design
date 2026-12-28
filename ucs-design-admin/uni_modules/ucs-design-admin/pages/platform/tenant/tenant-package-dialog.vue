@@ -7,7 +7,7 @@
 				<el-button type="primary" :icon="Plus" :disabled="loading || busy || !!error" @click="openPicker">添加产品包</el-button>
 			</div>
 		</div>
-		<el-table v-loading="loading || busy" :data="assigned" row-key="_id" height="100%">
+		<el-table v-loading="loading || busy" :data="assigned" row-key="package_code" height="100%">
 			<template #empty>
 				<ucs-admin-table-empty :loading="loading || busy" :error="error" description="暂未分配产品包" />
 			</template>
@@ -26,13 +26,13 @@
 		placeholder="产品包编码或名称" :loading="packagesLoading" :saving="busy" :confirm-disabled="!packagesReady || !packageDraft.size"
 		:page="packagePage.current" :page-size="packagePage.size" :total="packagePage.count"
 		@search="searchPackages" @update:page="loadPackages" @update:page-size="resizePackages" @confirm="savePackages">
-		<el-table :data="packages" row-key="_id" height="100%"
+		<el-table :data="packages" row-key="package_code" height="100%"
 			:row-class-name="({ row }) => isChecked(row) ? 'is-picked' : ''" @row-click="togglePackage">
 			<template #empty><ucs-admin-table-empty :loading="packagesLoading" :image-size="70" :error="packageError" description="暂无符合条件的产品包" /></template>
 			<el-table-column label="选择" width="70" align="center">
 				<template #default="{ row }">
 					<span @click.stop>
-						<el-checkbox :disabled="assignedIds.has(row._id) || busy" :model-value="isChecked(row)" :aria-label="row.name" @change="togglePackage(row)" />
+						<el-checkbox :disabled="assignedCodes.has(row.package_code) || busy" :model-value="isChecked(row)" :aria-label="row.name" @change="togglePackage(row)" />
 					</span>
 				</template>
 			</el-table-column>
@@ -58,8 +58,8 @@ const emit = defineEmits(['closed', 'changed']);
 const api = importTenantAdmin();
 const visible = ref(true), busy = ref(false), loading = ref(false), error = ref('');
 const assigned = ref([]), packages = ref([]);
-const assignedIds = computed(() => new Set(assigned.value.map(row => row._id)));
-const isChecked = row => assignedIds.value.has(row._id) || packageDraft.value.has(row._id);
+const assignedCodes = computed(() => new Set(assigned.value.map(row => row.package_code)));
+const isChecked = row => assignedCodes.value.has(row.package_code) || packageDraft.value.has(row.package_code);
 const message = e => describeRequestError(e, '操作失败，请重试').message;
 const resultOf = result => { if (result.errCode) throw result; return result; };
 const packagesLoading = ref(false), packagesReady = ref(false);
@@ -126,8 +126,8 @@ function resizePackages(size) {
 }
 
 function togglePackage(row) {
-	if (busy.value || packagesLoading.value || assignedIds.value.has(row._id)) return;
-	if (!packageDraft.value.delete(row._id)) packageDraft.value.add(row._id);
+	if (busy.value || packagesLoading.value || assignedCodes.value.has(row.package_code)) return;
+	if (!packageDraft.value.delete(row.package_code)) packageDraft.value.add(row.package_code);
 }
 
 async function commit(request, success) {
@@ -137,7 +137,7 @@ async function commit(request, success) {
 		const result = resultOf(await request());
 		assigning.value = false;
 		ElMessage.success(success);
-		emit('changed', result.product_package_ids);
+		emit('changed', result.product_package_codes);
 		await refresh();
 	} catch (e) {
 		showOperationError(message(e));
@@ -149,7 +149,7 @@ async function commit(request, success) {
 function savePackages() {
 	if (!packagesReady.value || !assigning.value || !packageDraft.value.size) return;
 	return commit(() => api.addTenantPackages({
-		_id: props.tenant._id, product_package_ids: [...packageDraft.value]
+		_id: props.tenant._id, product_package_codes: [...packageDraft.value]
 	}), '产品包已添加');
 }
 
@@ -160,7 +160,7 @@ async function removePackage(row) {
 		});
 	} catch { return; }
 	return commit(() => api.removeTenantPackage({
-		_id: props.tenant._id, product_package_id: row._id
+		_id: props.tenant._id, product_package_code: row.package_code
 	}), '产品包已移除');
 }
 </script>

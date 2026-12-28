@@ -1,5 +1,5 @@
 const { TENANTS, PACKAGES, PLATFORM_TENANT_ID, platformTenant } = require('ucs-admin-common').platformTenant
-const { fail, first, readDoc, readByIds, tenantPackageIds, tenantExpiry, assertTenantUnexpired } = require('ucs-admin-common').tenantScope
+const { fail, first, readDoc, readByIds, tenantPackageCodes, tenantExpiry, assertTenantUnexpired } = require('ucs-admin-common').tenantScope
 
 async function findEntryTenant(db, tenantNo) {
   if (typeof tenantNo !== 'string' || !/^\d{5}$/.test(tenantNo)) fail('请输入租户号', 'TENANT_INVALID')
@@ -31,8 +31,8 @@ async function assertTenantCanEnter(db, tenant) {
   if (!tenant || tenant.type !== 'enterprise') fail('租户不存在', 'TENANT_NOT_FOUND')
   if (!tenant.enabled) fail('当前租户已停用，请联系平台管理员', 'TENANT_DISABLED')
   assertTenantUnexpired(tenant)
-  const ids = [...new Set(tenantPackageIds(tenant))]
-  if (!ids.length || (await readByIds(db, PACKAGES, '_id', ids)).length !== ids.length) {
+  const codes = [...new Set(tenantPackageCodes(tenant))]
+  if (!codes.length || (await readByIds(db, PACKAGES, 'package_code', codes)).length !== codes.length) {
     fail('当前租户的产品包不可用，请联系平台管理员', 'TENANT_PACKAGE_UNAVAILABLE')
   }
 }
