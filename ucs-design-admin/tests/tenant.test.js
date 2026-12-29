@@ -2615,7 +2615,7 @@ test('默认布局仅渲染默认插槽，保留内部滚动、鉴权和代管�
  async function output(extra = {}) {
   const state = {
    mode: '', title: '忽略标题', scrollable: true, accessLoading: false, pageAllowed: true,
-   store: { delegation: true }, ElScrollbar: scrollbar,
+   store: { delegation: true, topWindowVisible: false }, ElScrollbar: scrollbar,
    usesScrollbar() { return this.scrollable },
    hasHeader() { throw new Error('默认模式不应读取Header配置') },
    hasFooter() { throw new Error('默认模式不应读取Footer配置') },
@@ -2628,8 +2628,26 @@ test('默认布局仅渲染默认插槽，保留内部滚动、鉴权和代管�
   }) }).component('ucs-admin-delegation', marker).component('el-scrollbar', scrollbar).component('el-skeleton', { render: () => Vue.h('span', '加载中') }))
  }
  const content = await output()
+ for (const mode of ['card', 'table', 'split']) {
+  for (const [topWindowVisible, leftWindowVisible] of [[true, true], [true, false], [false, true], [false, false]]) {
+   const html = await output({
+    mode, padding: true, store: { delegation: true, topWindowVisible, leftWindowVisible },
+    hasHeader: () => true, hasFooter: () => false
+   })
+   assert.equal(html.includes('admin-viewport--spaced'), topWindowVisible || leftWindowVisible)
+   assert.equal(html.includes('代管提示'), !topWindowVisible)
+  }
+ }
+ assert.ok(!(await output({ store: { topWindowVisible: true, leftWindowVisible: true } })).includes('admin-viewport--spaced'))
  assert.ok(content.includes('默认内容'))
  assert.ok(content.includes('代管提示'))
+ for (const topWindowVisible of [true, false]) {
+  for (const delegation of [true, false]) {
+   const html = await output({ store: { delegation, topWindowVisible } })
+   assert.equal((html.match(/代管提示/g) || []).length, delegation && !topWindowVisible ? 1 : 0)
+   assert.ok(html.includes('默认内容'))
+  }
+ }
  assert.ok(content.includes('data-scroll'))
  for (const value of ['忽略标题', '不应显示', 'layout-header', 'layout-footer', 'admin-viewport--spaced']) assert.equal(content.includes(value), false)
  const ownScroll = await output({ scrollable: false })

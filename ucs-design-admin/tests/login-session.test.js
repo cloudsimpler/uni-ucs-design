@@ -45,11 +45,53 @@ function browser(overrides = {}) {
   load('common/login-tenant.js', 'loginPath, getLoginRedirectUrl, isTenantNo, getLoginTenantNo')
   load('common/tenant-session.js', 'clearLocalSession, createTenantAdmin')
   load('common/session-errors.js', 'importTenantAdmin, requestResult, describeRequestError, describeLoginError, loginTenantMessages, showLoginError, tableLoadError, withSessionHandling, leaveAdmin, logoutAdmin')
-  load('common/navigation.js', 'loginEntryRoute, loadNavigation')
+  load('common/navigation.js', 'loginEntryRoute, loadNavigation, normalizeMenuRoute, indexMenuPages')
   load('loginPages/login/login.vue', 'entryError, routeOptions, resolveEntry, returnToLogin, options, switchInfo, checkTarget, returnToCurrent, verifiedTenant')
   context.options.tenant_no = '00001'
   return { context, storage, store, api, redirects }
 }
+
+test('侧栏在菜单先返回或登录先跳转时均能激活首页，并同步父级、面包屑和权限变化', async () => {
+  const { reactive, computed, ref, watch, nextTick } = require('vue')
+  for (const menusFirst of [true, false]) {
+    const { context } = browser()
+    const store = reactive({ isLogin: true, isCollapsed: false })
+    const show = path => { store.currentMenuRoute = context.normalizeMenuRoute(path) }
+    show('/login')
+    const source = fs.readFileSync(path.join(__dirname, '../uni_modules/ucs-design-admin/windows/left-window.vue'), 'utf8')
+    const script = source.slice(source.indexOf('const menus ='), source.indexOf('const getCurrentMenus ='))
+    const { menus, menuRef, activeKey, menuIndex } = vm.runInNewContext(script +
+      '\n;({ menus, menuRef, activeKey, menuIndex })', {
+        ...context, store, computed, ref, watch, nextTick, PROFILE_ROUTE: '/profile'
+      })
+    const tree = [
+      { _id: 'index', name: '工作台', menu_type: 1, url: '/' },
+      { _id: 'sys', name: '系统', children: [{ _id: 'users', name: '用户', menu_type: 1, url: 'users?id=2' }] }
+    ]
+    if (menusFirst) menus.value = tree
+    else show('/')
+    await nextTick()
+    assert.equal(activeKey.value, '')
+    menus.value = tree
+    show('/')
+    await nextTick()
+    assert.equal(activeKey.value, 'index')
+    assert.equal(store.breadcrumbMenu.join('/'), '工作台')
+    assert.equal(menuIndex.value.get('index').url, '/home')
+    assert.equal(menuIndex.value.get('users').url, '/users?id=2')
+    show('/users?id=1')
+    await nextTick()
+    const opened = []
+    menuRef.value = { open: key => opened.push(key) }
+    await new Promise(resolve => setImmediate(resolve))
+    assert.deepEqual(opened, ['sys'])
+    assert.equal(store.breadcrumbMenu.join('/'), '系统/用户')
+    menus.value = tree.slice(0, 1)
+    await nextTick()
+    assert.equal(activeKey.value, '')
+    assert.equal(store.breadcrumbMenu.length, 0)
+  }
+})
 
 test('登录错误按入口提示，后台权限和网络错误不受影响', () => {
   const { context: c } = browser()

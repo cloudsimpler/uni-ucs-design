@@ -1,5 +1,5 @@
 <template>
-	<div class="admin-header">
+	<div ref="headerRef" class="admin-header">
 		<div class="header-brand" :class="{ 'is-collapsed': store.isCollapsed }" :style="{ width: sidebarWidth }">
 			<el-skeleton v-if="!brandTenant || brandLogoLoading" class="brand-skeleton" animated role="status" aria-label="正在加载系统品牌">
 				<template #template>
@@ -77,7 +77,7 @@ import UcsAdminDelegation from '../components/ucs-admin-delegation/ucs-admin-del
 	import store, { currentDelegationId, PROFILE_ROUTE } from '../common/store.js';
 	import { useTenantBrand } from '../common/tenant-brand.js';
 	import { useTenantTheme, refreshTenantTheme } from '../common/tenant-theme.js';
-	import { sidebarWidth } from '../common/window-layout.js';
+	import { sidebarWidth, useWindowVisibility } from '../common/window-layout.js';
 	import { resolveUserAvatars } from '../common/avatar.js';
 	import { importTenantAdmin, withSessionHandling, describeRequestError, logoutAdmin, isLoggingOut } from '../common/session-errors.js';
 
@@ -165,6 +165,7 @@ import UcsAdminDelegation from '../components/ucs-admin-delegation/ucs-admin-del
 			uni.showToast({ title: '暂时无法切换全屏，请重试', icon: 'none' });
 		}
 	};
+	const headerRef = useWindowVisibility('topWindowVisible');
 	onMounted(() => {
 		syncFullscreen();
 		document.addEventListener('fullscreenchange', syncFullscreen);

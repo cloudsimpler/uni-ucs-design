@@ -1,5 +1,5 @@
 <template>
-	<div class="admin-sidebar" :class="{ 'is-collapsed': store.isCollapsed }" :style="{ width: sidebarWidth }">
+	<div ref="sidebarRef" class="admin-sidebar" :class="{ 'is-collapsed': store.isCollapsed }" :style="{ width: sidebarWidth }">
 		<el-scrollbar class="sidebar-scrollbar">
 			<div v-if="loading" class="sidebar-state" role="status" aria-label="正在加载菜单">
 				<el-skeleton :rows="store.isCollapsed ? 3 : 6" animated />
@@ -41,62 +41,43 @@
 <script setup>
 import { ElButton, ElIcon, ElMenu, ElScrollbar, ElSkeleton, ElTooltip } from 'element-plus';
 
-import { getCurrentInstance, nextTick, onBeforeMount, onMounted, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeMount, onMounted, onBeforeUnmount, ref, watch } from 'vue';
 import { FolderOpened, Monitor, Warning } from '@element-plus/icons-vue';
-import pagesJson from '@/pages.json';
 import manifestJson from '@/manifest.json';
 import store, { currentDelegationId, PROFILE_ROUTE } from '../common/store.js';
-import { sidebarWidth, syncSidebarWidth } from '../common/window-layout.js';
+import { sidebarWidth, syncSidebarWidth, useWindowVisibility } from '../common/window-layout.js';
 import LeftWindowMenu from './left-window-menu.vue';
-import { MENU_TYPE } from '../common/menu.js';
-import { loadNavigation } from '../common/navigation.js';
+import { loadNavigation, indexMenuPages } from '../common/navigation.js';
 
 // Allocate space before the first menu render, and restore it on window remount.
+const sidebarRef = useWindowVisibility('leftWindowVisible');
 onBeforeMount(syncSidebarWidth);
 watch(sidebarWidth, syncSidebarWidth, { flush: 'sync' });
 const menus = ref([]);
 const loading = ref(false);
 const loadError = ref('');
 const menuRef = ref();
-const activeKey = ref('');
-const openedKeys = ref([]);
-const menuIndex = new Map();
-const instance = getCurrentInstance();
+const route = computed(() => store.currentMenuRoute);
+const menuIndex = computed(() => indexMenuPages(menus.value));
+const selected = computed(() => [...menuIndex.value.values()].find(item => item.path === route.value));
+const activeKey = computed(() => selected.value?.key || '');
+const openedKeys = computed(() => selected.value?.parents || []);
 let requestId = 0;
-const normalizeRoute = (url = '') => {
-	const path = '/' + url.replace(/^\//, '').split(/[?#]/)[0];
-	return path === '/' ? '/' + pagesJson.pages[0].path : path;
-};
-const currentRoute = () => {
-	const hash = window.location.hash.slice(1);
-	if (hash.startsWith('/')) return normalizeRoute(hash);
-	const currentPages = getCurrentPages();
-	return normalizeRoute(currentPages[currentPages.length - 1]?.route || window.location.pathname);
-};
-const indexMenus = (items, parents = [], breadcrumb = []) =>
-	items.map((item) => {
-		const children = Array.isArray(item.children) ? item.children : [];
-		const labels = [...breadcrumb, item.name];
-		const url = item.url === '/' ? '/' + pagesJson.pages[0].path : item.url;
-		menuIndex.set(item._id, { url, parents, breadcrumb: labels, isLeaf: item.menu_type === MENU_TYPE.PAGE });
-		return { ...item, url, children: indexMenus(children, [...parents, item._id], labels) };
-	});
-const syncRoute = async () => {
-	const route = currentRoute();
-	const match = [...menuIndex].find(([, item]) => item.isLeaf && item.url && normalizeRoute(item.url) === route);
-	activeKey.value = match?.[0] || '';
-	openedKeys.value = match?.[1].parents || [];
-	store.breadcrumbMenu = route === PROFILE_ROUTE ? ['个人中心'] : match?.[1].breadcrumb || [];
+
+watch([route, selected, () => store.isLogin], () => {
+	store.breadcrumbMenu = !store.isLogin ? [] : route.value === PROFILE_ROUTE
+		? ['个人中心'] : selected.value?.breadcrumb || [];
+}, { immediate: true });
+
+// 首次加载和收起后重新展开时，等待 ElMenu 及其子项挂载。
+watch([menuRef, selected, () => store.isCollapsed], async ([menu, item, collapsed], _, onCleanup) => {
+	if (!menu || !item?.parents.length || collapsed || loading.value) return;
+	let cancelled = false;
+	onCleanup(() => { cancelled = true; });
 	await nextTick();
-	if (!store.isCollapsed) openedKeys.value.forEach((key) => menuRef.value?.open(key));
-};
-// 应用路由通过 pushState/replaceState 跳转时不会触发 hashchange/popstate。
-// 监听响应式路由，覆盖工作台入口、带查询参数跳转以及同页参数变化。
-watch(
-	() => instance.proxy.$route?.fullPath,
-	() => syncRoute(),
-	{ flush: 'post' }
-);
+	if (!cancelled) menu.open(item.parents[item.parents.length - 1]);
+}, { flush: 'post' });
+
 const getCurrentMenus = async (preserveMenus = false) => {
 	const id = ++requestId;
 	loading.value = loading.value || !preserveMenus || !menus.value.length;
@@ -105,14 +86,10 @@ const getCurrentMenus = async (preserveMenus = false) => {
 		const result = await loadNavigation();
 		if (result.errCode) throw result;
 		if (id !== requestId) return;
-		menuIndex.clear();
-		menus.value = indexMenus(result.data || []);
-		await syncRoute();
+		menus.value = result.data || [];
 	} catch (error) {
 		if (id !== requestId) return;
 		menus.value = [];
-		menuIndex.clear();
-		store.breadcrumbMenu = [];
 		loadError.value = '菜单暂不可用';
 		console.error('菜单加载失败', error);
 	} finally {
@@ -120,11 +97,10 @@ const getCurrentMenus = async (preserveMenus = false) => {
 	}
 };
 const onMenuItemClick = (key) => {
-	const item = menuIndex.get(key);
+	const item = menuIndex.value.get(key);
 	if (!item?.url) return;
 	uni.redirectTo({
-		url: '/' + item.url.replace(/^\//, ''),
-		success: syncRoute,
+		url: item.url,
 		fail: () => {
 			// Element Plus 会先更新内部选中项；失败时恢复为当前页面。
 			menuRef.value?.updateActiveIndex(activeKey.value);
@@ -139,35 +115,23 @@ watch(
 			getCurrentMenus(wasLoggedIn && delegationId === previousDelegationId);
 		} else {
 			requestId++;
+			store.currentMenuRoute = '';
 			menus.value = [];
-			menuIndex.clear();
-			activeKey.value = '';
-			openedKeys.value = [];
-			store.breadcrumbMenu = [];
 			loading.value = false;
-			loadError.value = false;
+			loadError.value = '';
 		}
 	},
 	{ immediate: true }
 );
-watch(
-	() => store.isCollapsed,
-	() => syncRoute()
-);
 onMounted(() => {
 	syncSidebarWidth();
-	window.addEventListener('hashchange', syncRoute);
-	window.addEventListener('popstate', syncRoute);
 	if (!store.isLogin) store.isLogin = Boolean(uniCloud.getCurrentUserInfo().uid);
 });
 onBeforeUnmount(() => {
 	requestId++;
-	window.removeEventListener('hashchange', syncRoute);
-	window.removeEventListener('popstate', syncRoute);
 });
 </script>
 
-<style src="../common/styles/sidebar-menu.css"></style>
 <style scoped>
 /* 侧栏展开时允许主区域收窄，并保持侧栏宽度。 */
 :global(uni-main) {
@@ -190,18 +154,6 @@ onBeforeUnmount(() => {
 .sidebar-scrollbar {
 	flex: 1;
 	min-height: 0;
-}
-.is-collapsed .admin-sidebar-menu {
-	width: 63px;
-	padding: 16px 8px;
-	box-sizing: border-box;
-	--el-menu-base-level-padding: 12px;
-}
-.is-collapsed .admin-sidebar-menu :deep(.el-icon) {
-	margin-right: 0;
-}
-.is-collapsed .admin-sidebar-menu :deep(.el-sub-menu.is-active > .el-sub-menu__title) {
-	background: var(--el-color-primary-light-9);
 }
 .sidebar-footer {
 	flex-shrink: 0;

@@ -8,10 +8,5 @@
 }
 .admin-viewport--spaced {
 	padding: 12px 0 0 12px;
-}
-@media (max-width: 600px) {
-	.admin-viewport--spaced { padding: 8px 0 0 8px; }
-}
-:global(uni-layout:not(.uni-app--showleftwindow):not(.uni-app--showtopwindow) .admin-viewport--spaced) {
-	padding: 0;
+	--admin-panel-border: 1px solid var(--el-border-color-light);
 }

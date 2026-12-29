@@ -1,7 +1,7 @@
 <template>
 	<div ref="layoutRef" class="admin-layout admin-viewport"
-		:class="{ 'admin-viewport--spaced': ['card', 'table', 'split'].includes(mode) }">
-		<ucs-admin-delegation v-if="store.delegation" class="layout-delegation" />
+		:class="{ 'admin-viewport--spaced': (store.topWindowVisible || store.leftWindowVisible) && ['card', 'table', 'split'].includes(mode) }">
+		<ucs-admin-delegation v-if="store.delegation && !store.topWindowVisible" class="layout-delegation" />
 		<div v-if="accessLoading" class="layout-access-state"><el-skeleton :rows="5" animated /></div>
 		<el-scrollbar v-else-if="!pageAllowed" class="layout-access-result" view-class="layout-access-view">
 			<UcsAdminException :icon="result.icon" :title="result.title" :description="result.description"
@@ -92,13 +92,11 @@ import UcsAdminDelegation from '../ucs-admin-delegation/ucs-admin-delegation.vue
 	import { computed, nextTick, onBeforeUnmount, reactive, ref, useSlots, watch } from 'vue';
 	import { onShow } from '@dcloudio/uni-app';
 	import store, { currentDelegationId, PROFILE_ROUTE } from '../../common/store.js';
-	import pagesJson from '@/pages.json';
-	import { loadNavigation, normalizeMenuRoute, allowedMenuRoutes } from '../../common/navigation.js';
+	import { homeRoute, loadNavigation, normalizeMenuRoute, allowedMenuRoutes } from '../../common/navigation.js';
 	import { describeRequestError, requestResult, leaveAdmin, logoutAdmin, isLoggingOut } from '../../common/session-errors.js';
 	import { exitDelegation } from '../../common/tenant-session.js';
 	const accessLoading = ref(true), pageAllowed = ref(false), accessErrorKind = ref(''), firstAllowedRoute = ref('');
 	const goToAllowedPage = () => uni.redirectTo({ url: firstAllowedRoute.value });
-	const homeRoute = normalizeMenuRoute(pagesJson.pages[0].path);
 	const exitingDelegation = ref(false);
 	const leaving = computed(() => exitingDelegation.value || isLoggingOut.value);
 	const reloading = ref(false);
@@ -148,9 +146,9 @@ import UcsAdminDelegation from '../ucs-admin-delegation/ucs-admin-delegation.vue
 		if (!reloading.value) accessErrorKind.value = '';
 		firstAllowedRoute.value = '';
 		try {
-			const home = pagesJson.pages[0].path;
 			const pages = getCurrentPages();
-			const route = normalizeMenuRoute(pages[pages.length - 1]?.route || '', home);
+			const route = normalizeMenuRoute(pages[pages.length - 1]?.route || '');
+			store.currentMenuRoute = route;
 			if (route === PROFILE_ROUTE && uniCloud.getCurrentUserInfo().uid) {
 				pageAllowed.value = true;
 				return;
@@ -158,7 +156,7 @@ import UcsAdminDelegation from '../ucs-admin-delegation/ucs-admin-delegation.vue
 			const result = await loadNavigation(force);
 			if (id !== accessRequestId) return;
 			accessErrorKind.value = '';
-			const routes = allowedMenuRoutes(result.data || [], home);
+			const routes = allowedMenuRoutes(result.data || []);
 			firstAllowedRoute.value = routes.includes(homeRoute) ? homeRoute : routes[0] || '';
 			pageAllowed.value = result.isAdmin || routes.includes(route);
 		} catch (error) {
@@ -273,9 +271,6 @@ import UcsAdminDelegation from '../ucs-admin-delegation/ucs-admin-delegation.vue
 		background: var(--el-bg-color);
 		border-bottom: 1px solid var(--el-border-color-light);
 	}
-	:global(uni-layout.uni-app--showtopwindow .layout-delegation) {
-		display: none;
-	}
 	.layout-access-state { padding: 32px 16px; }
 	.layout-access-result {
 		flex: 1 1 auto;
@@ -306,10 +301,8 @@ import UcsAdminDelegation from '../ucs-admin-delegation/ucs-admin-delegation.vue
 		padding: 11px 16px;
 		box-sizing: border-box;
 		background: var(--el-bg-color);
-		margin-top: 0;
-		border-top: 1px solid var(--el-border-color-light);
-		border-left: 1px solid var(--el-border-color-light);
-		border-right: 1px solid var(--el-border-color-light);
+		border: var(--admin-panel-border, 0);
+		border-bottom: 1px solid var(--el-border-color-light);
 	}
 	.layout-title {
 		min-width: 0;
@@ -337,7 +330,7 @@ import UcsAdminDelegation from '../ucs-admin-delegation/ucs-admin-delegation.vue
 	.layout-panel {
 		min-width: 0;
 		background: var(--el-bg-color);
-		border: 1px solid var(--el-border-color-light);
+		border: var(--admin-panel-border, 0);
 		box-sizing: border-box;
 	}
     .layout-body { flex: 1; min-width: 0; min-height: 0; overflow: hidden; }
@@ -360,8 +353,12 @@ import UcsAdminDelegation from '../ucs-admin-delegation/ucs-admin-delegation.vue
 	}
 	.layout-main { flex-direction: column; }
 	.layout-split > .layout-main > .layout-header {
-		border: 0;
-		border-bottom: 1px solid var(--el-border-color-light);
+		border-width: 0 0 1px;
+	}
+	.layout-header + .layout-panel,
+	.layout-delegation + .layout-panel,
+	.layout-delegation + .layout-flow > .layout-main > :first-child {
+		border-top: 0;
 	}
 	@media (max-width: 760px) {
 		.layout-split { flex-direction: column; }

@@ -21,21 +21,35 @@ export function loadNavigation(force = false) {
 	return cachedRequest;
 }
 
-export function normalizeMenuRoute(url = '', home = '') {
+export const homeRoute = '/' + pagesJson.pages[0].path.replace(/^\//, '');
+
+export function normalizeMenuRoute(url = '') {
 	const path = '/' + url.replace(/^\//, '').split(/[?#]/)[0];
-	return path === '/' ? '/' + home.replace(/^\//, '') : path;
+	return path === '/' ? homeRoute : path;
 }
 
-export function allowedMenuRoutes(tree, home) {
+export function allowedMenuRoutes(tree) {
 	return tree.flatMap(item => item.menu_type === 1 && item.url
-		? [normalizeMenuRoute(item.url, home)] : allowedMenuRoutes(item.children || [], home));
+		? [normalizeMenuRoute(item.url)] : allowedMenuRoutes(item.children || []));
+}
+
+export function indexMenuPages(tree, parents = [], labels = [], index = new Map()) {
+	for (const item of tree) {
+		const breadcrumb = [...labels, item.name];
+		if (item.menu_type === 1 && item.url) {
+			const url = item.url === '/' ? homeRoute : '/' + item.url.replace(/^\//, '');
+			index.set(item._id, { key: item._id, url, path: normalizeMenuRoute(url), parents, breadcrumb });
+		} else if (item.children?.length) {
+			indexMenuPages(item.children, [...parents, item._id], breadcrumb, index);
+		}
+	}
+	return index;
 }
 
 export async function defaultMenuRoute() {
 	const { data } = await loadNavigation();
-	const home = normalizeMenuRoute(pagesJson.pages[0].path);
-	const routes = allowedMenuRoutes(data, home);
-	return routes.includes(home) ? home : routes[0];
+	const routes = allowedMenuRoutes(data);
+	return routes.includes(homeRoute) ? homeRoute : routes[0];
 }
 
 // 登录后菜单为空或请求失败时，由首页布局展示无权限或重试入口。
@@ -48,5 +62,5 @@ export async function loginEntryRoute({ strict = false } = {}) {
 		if (!store.isLogin) return;
 		console.error('加载登录菜单失败', error);
 	}
-	return normalizeMenuRoute(pagesJson.pages[0].path);
+	return homeRoute;
 }

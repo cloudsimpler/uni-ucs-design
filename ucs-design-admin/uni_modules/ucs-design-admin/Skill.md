@@ -34,6 +34,8 @@ description: 在使用 uni_modules/ucs-design-admin 的 uni-app 项目中新增�
 
 ## 初始化与页面布局
 
+- 首页路径由 common/navigation.js 根据 pages.json 首项统一解析。公共布局在页面显示和鉴权时同步 store.currentMenuRoute，侧栏结合已授权菜单计算激活项、父级及面包屑，菜单挂载后再展开父级。登录跳转不手动指定高亮项，未匹配时不默认选中首项。
+
 - 页面保持 Vue 3 script setup 写法，按需引入 Element Plus 组件。使用 [vLoading](common/directives/loading.js) 适配 Vapor 和 VDOM，保留模板中的 `v-loading` 写法。
 - Web 端在注册 Vapor 互操作插件后，通过[公共适配层](common/vapor.js)清理传给 Element Plus 的 class 前缀。VDOM 保持原生传递。该适配依赖 uni-app x 5.41 的内部互操作接口，升级后复核动态类名、弹窗、侧栏与表单尺寸。
 - 仅用于适配 Element Plus 的组件统一命名为 `ucs-admin-el-*`，目录与文件主名一致，组件名使用 `UcsAdminEl*`，页面引用使用 `AdminEl*`。承担布局或业务职责的组件沿用 `ucs-admin-*`。
@@ -56,7 +58,8 @@ description: 在使用 uni_modules/ucs-design-admin 的 uni-app 项目中新增�
 | #footer-right | 自定义替换默认分页 |
 | #header、#footer | 需要完全自定义整个区域时使用 |
 
-- 所有模式保留鉴权、异常、代管提示和可用高度约束。[viewport.css](common/styles/viewport.css) 统一维护高度和外层间距。只有 `card`、`table`、`split` 添加顶部和左侧间距。`padding` 仅控制卡片滚动内容的内边距。
+- 代管状态和退出入口由顶部导航统一展示。仅在代管中且顶部导航不可见时，公共布局才渲染 ucs-admin-delegation。通过 store.topWindowVisible 判断，保留异常页的退出操作。
+- 所有模式保留鉴权、异常和可用高度约束。[viewport.css](common/styles/viewport.css) 统一维护高度和外层间距。仅当顶部或侧边导航可见时，`card`、`table`、`split` 保留顶部和左侧 12px 留白及面板外框。两处导航均隐藏时内容贴边，保留内部间距、滚动和分隔线。代管栏与下方内容之间只保留一条分隔线。`padding` 仅控制卡片滚动内容的内边距。
 - 显式指定模式后，传入非空 `title` 或任一头部插槽才显示 Header，不自动读取菜单名称。Header 和 Footer 固定在滚动区外。
 - 每个区域只保留一个纵向滚动容器。正文和侧栏默认使用 ElScrollbar，表格模式由 ElTable 滚动。内容自行滚动时传 `:scrollable="false"`，可收缩容器设置 `min-height: 0`。无需原生滚动条覆盖样式。
 - 标准列表传 pagination、loading，监听 change。表格 height="100%"，内容区设置可收缩高度。

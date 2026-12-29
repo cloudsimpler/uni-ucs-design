@@ -11,9 +11,12 @@ let store = reactive({
 	menuVersion: 0,
 	accessBlocked: false,
 	delegation: null,
+	topWindowVisible: false,
+	leftWindowVisible: false,
 	userInfoVersion: 0,
 	tenantBrandVersion: 0,
 	// 面包屑菜单
+	currentMenuRoute: '',
 	breadcrumbMenu: []
 });
 
