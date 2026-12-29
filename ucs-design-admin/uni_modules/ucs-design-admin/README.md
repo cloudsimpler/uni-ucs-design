@@ -39,7 +39,7 @@
 3. **配置认证。** 检查 `uni_modules/uni-config-center/uniCloud/cloudfunctions/common/uni-config-center/uni-id/config.json`。新环境使用独立的 `passwordSecret` 和 `tokenSecret`，核对令牌有效期、续期阈值和密码重试限制。已有环境保留原有密钥，避免影响密码校验或已签发令牌。使用手机验证码前配置短信服务和模板。不要把真实密钥写入示例或前端。
 4. **初始化数据库。** 在新空间上传模块数据库目录中的 Schema 和索引，再导入菜单、操作权限和角色的 `*.init_data.json`。应用列表没有独立种子文件，按实际应用配置。管理员账号需单独注册。已有空间先备份并对比差异，避免重复导入或覆盖授权数据。
 5. **部署云端代码。** 上传配置中心、身份模块及框架 `common/` 下所需公共模块，核对 [uni-id-co 依赖](uniCloud/cloudfunctions/uni-id-co/package.json)，再上传 `uni-id-co` 和 `uni-captcha-co` 及依赖。更新公共模块或配置后同步部署使用它们的云对象。
-6. **运行 Web。** 在 HBuilderX 运行到浏览器，使用实际输出的地址。根入口已通过 `app.use(UcsDesignAdmin)` 安装插件。[入口模块](index.js) 在 Web 端加载基础样式与暗色变量，创建应用前解析租户短链，安装时设置 Element Plus 中文语言包。[登录页](loginPages/login/login.vue)关闭顶部和左侧窗口。路由注册、`uniIdRouter.loginPage` 和 [loginPath](common/login-tenant.js) 应指向同一页面。
+6. **运行 Web。** 在 HBuilderX 运行到浏览器，使用实际输出的地址。根入口已通过 `app.use(UcsDesignAdmin)` 安装插件。Web 端由框架插件统一引入 [Admin 样式](common/styles/index.css)，无需在 App.uvue 重复引入。[入口模块](index.js) 在创建应用前解析租户短链，安装时按运行时能力注册 Vapor 互操作插件并设置 Element Plus 中文语言包。[登录页](loginPages/login/login.vue)关闭顶部和左侧窗口。路由注册、`uniIdRouter.loginPage` 和 [loginPath](common/login-tenant.js) 应指向同一页面。
 7. **注册平台管理员。** 首次部署先限制外部访问。打开默认入口或 `/?tenant_no=00000`，在账号登录区点击「注册管理员」。[注册状态接口](uniCloud/cloudfunctions/uni-id-co/module/register/get-admin-registration-status.js) 检查平台是否已有具备 admin 角色的系统账号。已有管理员时入口隐藏，勿通过删除账号重新初始化。
 8. **验证和发布。** 登录后检查菜单、角色和租户管理，验证退出后回到登录页。用普通租户测试菜单范围和数据隔离。通过 HBuilderX 发行 Web，将生成的静态资源部署到目标站点，复测短链、登录、刷新和图片访问。发布前端不会同步云对象、数据库或索引。
 

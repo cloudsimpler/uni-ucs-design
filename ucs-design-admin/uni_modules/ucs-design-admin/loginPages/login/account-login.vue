@@ -7,10 +7,9 @@
 		</div>
 		<el-alert v-if="blockedMessage" :title="blockedMessage" :description="`租户号 ${loginTenant.tenant_no}`" type="warning" show-icon :closable="false" />
 		<template v-else-if="!checkingTenant">
-		<el-tabs v-model="loginMode" class="login-tabs" stretch>
-            <el-tab-pane label="账号密码" name="password" :disabled="loginBusy" />
-            <el-tab-pane label="手机验证码" name="mobile" :disabled="loginBusy" />
-        </el-tabs>
+		<div class="login-tabs">
+			<AdminElTabs v-model="loginMode" :items="loginModes" :disabled="loginBusy" stretch aria-label="登录方式" />
+		</div>
         <el-form v-show="loginMode === 'password'" :model="entryForm" label-position="top" hide-required-asterisk @submit.prevent="handleSubmit" ref="formRef">
 			<el-form-item prop="username" label="账号" :rules="[{required:true,message:'请输入账号',trigger:'blur'}]">
 				<el-input v-model="entryForm.username" :prefix-icon="User" size="large" placeholder="请输入账号"
@@ -51,17 +50,9 @@
 
 <script setup>
 import { loginTenantMessages, showLoginError } from '../../common/session-errors.js';
-import { ElAlert, ElButton, ElCheckbox, ElForm, ElFormItem, ElInput, ElTabs, ElTabPane, ElMessage, vLoading } from 'element-plus';
-import 'element-plus/es/components/alert/style/css.mjs';
-import 'element-plus/es/components/button/style/css.mjs';
-import 'element-plus/es/components/checkbox/style/css.mjs';
-import 'element-plus/es/components/form/style/css.mjs';
-import 'element-plus/es/components/form-item/style/css.mjs';
-import 'element-plus/es/components/tabs/style/css.mjs';
-import 'element-plus/es/components/tab-pane/style/css.mjs';
-import 'element-plus/es/components/input/style/css.mjs';
-import 'element-plus/es/components/loading/style/css.mjs';
-import 'element-plus/es/components/message/style/css.mjs';
+import AdminElTabs from '../../components/ucs-admin-el-tabs/ucs-admin-el-tabs.js';
+import { ElAlert, ElButton, ElCheckbox, ElForm, ElFormItem, ElInput, ElMessage } from 'element-plus';
+import { vLoading } from '@/uni_modules/ucs-design-admin/common/directives/loading.js';
 
 	import { User, Lock, OfficeBuilding } from '@element-plus/icons-vue';
 	const uniIdCo = uniCloud.importObject("uni-id-co", {
@@ -86,6 +77,10 @@ import 'element-plus/es/components/message/style/css.mjs';
 	const checkingTenant = ref(true);
 	let loginBrand = null;
 	const blockedMessage = computed(() => loginTenantMessages[loginTenant.value?.login_status] || '');
+	const loginModes = [
+		{ name: 'password', label: '账号密码' },
+		{ name: 'mobile', label: '手机验证码' }
+	];
 	const loginMode = ref('password');
     const contactBusy = ref(false);
     const contactLoading = reactive({ mobile: false, dialog: false });
@@ -256,7 +251,7 @@ import 'element-plus/es/components/message/style/css.mjs';
 .login-tabs :deep(.el-tabs__header) { margin-bottom: 0; }
 .login-tabs :deep(.el-tabs__content) { display: none; }
 .login-tabs :deep(.el-tabs__item) { height: 48px; font-size: 16px; padding: 0 10px; }
-.login-tabs :deep(.el-tabs__nav-wrap::after) { height: 1px; background: var(--el-border-color-light); }
+.login-tabs :deep(.el-tabs__nav-wrap::after) { height: 1px; }
 .account-login :deep(.el-form-item) { margin-bottom: 28px; }
 .account-login :deep(.el-form-item__label) { font-size: 15px; line-height: 22px; margin-bottom: 10px; color: var(--el-text-color-primary); }
 .account-login :deep(.el-input__wrapper) { min-height: 48px; box-sizing: border-box; border-radius: 5px; padding: 0 15px; background: var(--el-fill-color-blank); }

@@ -35,8 +35,8 @@
 					</div>
 				</div>
 			</div>
-			<el-tabs v-model="activeTab" class="detail-tabs">
-				<el-tab-pane label="基础信息" name="base">
+			<AdminElTabs :items="detailTabs" v-model="activeTab" class="detail-tabs">
+				<template #base>
 					<div class="detail-base-grid">
 						<div class="detail-card">
 							<h3>基本信息</h3>
@@ -64,8 +64,8 @@
 							</dl>
 						</div>
 					</div>
-				</el-tab-pane>
-				<el-tab-pane label="实名认证" name="realname">
+				</template>
+				<template #realname>
 					<div class="detail-card">
 						<h3>实名认证</h3>
 						<dl class="detail-facts">
@@ -87,8 +87,8 @@
 							</div>
 						</dl>
 					</div>
-				</el-tab-pane>
-				<el-tab-pane label="注册环境" name="environment">
+				</template>
+				<template #environment>
 					<div class="detail-card">
 						<h3>注册与登录信息</h3>
 						<dl class="detail-facts detail-facts-grid">
@@ -98,8 +98,8 @@
 							</div>
 						</dl>
 					</div>
-				</el-tab-pane>
-			</el-tabs>
+				</template>
+			</AdminElTabs>
 		</div>
 	</AdminDialog>
 </template>
@@ -108,20 +108,20 @@
 import AdminDialog from "../../../components/ucs-admin-dialog/ucs-admin-dialog.vue";
 import UcsAdminException from '../../../components/ucs-admin-exception/ucs-admin-exception.vue';
 import { importTenantAdmin, describeRequestError } from '../../../common/session-errors.js';
-import { ElAvatar, ElIcon, ElSkeleton, ElTabPane, ElTabs, ElTag, vLoading } from 'element-plus';
-import 'element-plus/es/components/avatar/style/css.mjs';
+import AdminElTabs from '../../../components/ucs-admin-el-tabs/ucs-admin-el-tabs.js';
+import { ElAvatar, ElIcon, ElSkeleton, ElTag } from 'element-plus';
+import { vLoading } from '@/uni_modules/ucs-design-admin/common/directives/loading.js';
 import '../../../common/styles/dialog.css';
-import 'element-plus/es/components/icon/style/css.mjs';
-import 'element-plus/es/components/skeleton/style/css.mjs';
-import 'element-plus/es/components/tab-pane/style/css.mjs';
-import 'element-plus/es/components/tabs/style/css.mjs';
-import 'element-plus/es/components/tag/style/css.mjs';
-import 'element-plus/es/components/loading/style/css.mjs';
 
 import { computed, getCurrentInstance, ref, watch, onBeforeUnmount } from 'vue';
 import { UserFilled, Connection } from '@element-plus/icons-vue';
 import dayjs from 'dayjs';
 import { resolveUserAvatars } from '../../../common/avatar.js';
+const detailTabs = [
+	{ name: 'base', label: '基础信息' },
+	{ name: 'realname', label: '实名认证' },
+	{ name: 'environment', label: '注册环境' }
+];
 const props = defineProps({
 	modelValue: Boolean,
 	customer: Boolean,

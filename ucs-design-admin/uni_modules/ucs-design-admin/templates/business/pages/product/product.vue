@@ -41,16 +41,9 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import dayjs from 'dayjs'
-import { ElButton, ElForm, ElFormItem, ElInput, ElMessage, ElMessageBox, ElTable, ElTableColumn, vLoading } from 'element-plus'
+import { ElButton, ElForm, ElFormItem, ElInput, ElMessage, ElMessageBox, ElTable, ElTableColumn } from 'element-plus'
+import { vLoading } from '@/uni_modules/ucs-design-admin/common/directives/loading.js';
 import { Refresh, Search } from '@element-plus/icons-vue'
-import 'element-plus/es/components/button/style/css.mjs'
-import 'element-plus/es/components/form/style/css.mjs'
-import 'element-plus/es/components/form-item/style/css.mjs'
-import 'element-plus/es/components/input/style/css.mjs'
-import 'element-plus/es/components/loading/style/css.mjs'
-import 'element-plus/es/components/message/style/css.mjs'
-import 'element-plus/es/components/message-box/style/css.mjs'
-import 'element-plus/es/components/table/style/css.mjs'
 import { useListPagination } from '@/uni_modules/ucs-design-admin/common/pagination.js'
 import { importTenantAdmin, describeRequestError, tableLoadError } from '@/uni_modules/ucs-design-admin/common/session-errors.js'
 import { showOperationError } from '@/uni_modules/ucs-design-admin/common/operation-error.js'

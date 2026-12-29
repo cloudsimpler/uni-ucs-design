@@ -40,12 +40,6 @@
 
 <script setup>
 import { ElButton, ElIcon, ElMenu, ElScrollbar, ElSkeleton, ElTooltip } from 'element-plus';
-import 'element-plus/es/components/button/style/css.mjs';
-import 'element-plus/es/components/icon/style/css.mjs';
-import 'element-plus/es/components/menu/style/css.mjs';
-import 'element-plus/es/components/scrollbar/style/css.mjs';
-import 'element-plus/es/components/skeleton/style/css.mjs';
-import 'element-plus/es/components/tooltip/style/css.mjs';
 
 import { getCurrentInstance, nextTick, onBeforeMount, onMounted, onBeforeUnmount, ref, watch } from 'vue';
 import { FolderOpened, Monitor, Warning } from '@element-plus/icons-vue';
@@ -224,8 +218,10 @@ onBeforeUnmount(() => {
 	font-size: 14px;
 	line-height: 20px;
 }
+.version-label { position: relative; top: 1px; }
 .version-info .el-icon,
 .version-info .version-label {
+	color: inherit;
 	font-size: inherit;
 	line-height: inherit;
 }

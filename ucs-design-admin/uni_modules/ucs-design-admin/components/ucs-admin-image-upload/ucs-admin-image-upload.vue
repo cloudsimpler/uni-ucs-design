@@ -44,9 +44,6 @@ import { describeRequestError } from '../../common/session-errors.js';
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
 import { ElIcon, ElImage, ElImageViewer, ElUpload } from 'element-plus';
 import { Delete, Edit, Loading, Plus, ZoomIn } from '@element-plus/icons-vue';
-import 'element-plus/es/components/icon/style/css.mjs';
-import 'element-plus/es/components/image/style/css.mjs';
-import 'element-plus/es/components/upload/style/css.mjs';
 import { uploadAvatarImage } from '../../common/avatar.js';
 import { resolveFileUrls } from '../../common/storage.js';
 

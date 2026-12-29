@@ -51,8 +51,6 @@ import { clearLocalSession } from '../../common/tenant-session.js';
 import { describeLoginError, requestResult, loginTenantMessages } from '../../common/session-errors.js';
 import UcsAdminException from '../../components/ucs-admin-exception/ucs-admin-exception.vue';
 import { ElButton, ElScrollbar } from 'element-plus';
-import 'element-plus/es/components/scrollbar/style/css.mjs';
-import 'element-plus/es/components/button/style/css.mjs';
 import { useTenantBrand } from '../../common/tenant-brand.js';
 import { useTenantTheme } from '../../common/tenant-theme.js';
 

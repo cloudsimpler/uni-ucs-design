@@ -48,9 +48,9 @@ import AdminDialog from "../../../components/ucs-admin-dialog/ucs-admin-dialog.v
 import { importTenantAdmin, describeRequestError, tableLoadError } from '../../../common/session-errors.js';
 import { showOperationError } from '../../../common/operation-error.js';
 import { computed, onMounted, reactive, ref } from 'vue';
-import { ElButton, ElCheckbox, ElMessage, ElMessageBox, ElTable, ElTableColumn, vLoading } from 'element-plus';
+import { ElButton, ElCheckbox, ElMessage, ElMessageBox, ElTable, ElTableColumn } from 'element-plus';
+import { vLoading } from '@/uni_modules/ucs-design-admin/common/directives/loading.js';
 import { Plus } from '@element-plus/icons-vue';
-import 'element-plus/es/components/checkbox/style/css.mjs';
 import { PAGE_SIZE } from '../../../common/pagination.js';
 
 const props = defineProps({ editable: Boolean, tenant: { type: Object, required: true } });

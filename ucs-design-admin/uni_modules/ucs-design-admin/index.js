@@ -1,9 +1,10 @@
 // #ifdef WEB
+import { installElementInterop } from './common/vapor.js';
+import * as Vue from 'vue';
+// Keep :root variables under uni-app x without scoping Element Plus to App.uvue.
+import './common/styles/index.css?componentType=app';
 import { provideGlobalConfig } from 'element-plus';
 import zhCn from 'element-plus/es/locale/lang/zh-cn';
-import 'element-plus/es/components/base/style/css.mjs';
-import 'element-plus/theme-chalk/dark/css-vars.css';
-
 import { normalizeTenantEntry } from './common/login-tenant.js';
 
 // 在创建应用前解析租户短链接，确保首次路由能读取租户号。
@@ -13,6 +14,11 @@ normalizeTenantEntry();
 export default {
 	install(app) {
 		// #ifdef WEB
+		const interop = Reflect.get(Vue, 'vaporInteropPlugin');
+		if (interop) {
+			app.use(interop);
+			installElementInterop(app);
+		}
 		provideGlobalConfig({ locale: zhCn }, app, true);
 		// #endif
 	}

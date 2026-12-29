@@ -50,23 +50,25 @@
 							<div v-if="$slots['footer-left']" class="layout-footer-left">
 								<slot name="footer-left" />
 							</div>
-							<el-scrollbar v-if="hasPagination() || $slots['footer-right']" class="layout-footer-right" height="40px">
-								<slot name="footer-right">
-									<el-pagination
-										v-if="hasPagination()"
-										background
-										:disabled="loading"
-										:page-sizes="pageSizes"
-										:page-size="paginationOptions.size"
-										:current-page="paginationOptions.current"
-										:total="paginationOptions.count"
-										:pager-count="PAGER_COUNT"
-										layout="total, sizes, prev, pager, next, jumper"
-										@update:current-page="onPageChange"
-										@update:page-size="onPageSizeChange"
-									/>
-								</slot>
-							</el-scrollbar>
+							<div v-if="hasPagination() || $slots['footer-right']" class="layout-footer-right">
+								<el-scrollbar height="40px">
+									<slot name="footer-right">
+										<el-pagination
+											v-if="hasPagination()"
+											background
+											:disabled="loading"
+											:page-sizes="pageSizes"
+											:page-size="paginationOptions.size"
+											:current-page="paginationOptions.current"
+											:total="paginationOptions.count"
+											:pager-count="PAGER_COUNT"
+											layout="total, sizes, prev, pager, next, jumper"
+											@update:current-page="onPageChange"
+											@update:page-size="onPageSizeChange"
+										/>
+									</slot>
+								</el-scrollbar>
+							</div>
 						</slot>
 					</div>
 				</div>
@@ -83,14 +85,9 @@
 <script setup>
 import UcsAdminException from '../ucs-admin-exception/ucs-admin-exception.vue';
 import { PAGE_SIZE, PAGE_SIZES, PAGER_COUNT } from '../../common/pagination.js';
-import '../../common/styles/variables.css';
 import '../../common/styles/table.css';
 import { ElButton, ElPagination, ElSkeleton, ElScrollbar } from 'element-plus';
 import UcsAdminDelegation from '../ucs-admin-delegation/ucs-admin-delegation.vue';
-import 'element-plus/es/components/button/style/css.mjs';
-import 'element-plus/es/components/pagination/style/css.mjs';
-import 'element-plus/es/components/skeleton/style/css.mjs';
-import 'element-plus/es/components/scrollbar/style/css.mjs';
 
 	import { computed, nextTick, onBeforeUnmount, reactive, ref, useSlots, watch } from 'vue';
 	import { onShow } from '@dcloudio/uni-app';
@@ -329,6 +326,7 @@ import 'element-plus/es/components/scrollbar/style/css.mjs';
 		flex-wrap: wrap;
 		gap: var(--admin-control-gap);
 	}
+	.layout-header-left > :deep(.el-form--inline > .el-input) { width: var(--admin-search-width); max-width: 100%; }
 	.layout-header-left > :deep(.el-form--inline > .el-form-item) { margin: 0; }
 	.layout-header-left > :deep(.el-form--inline .el-button + .el-button) { margin-left: var(--admin-control-gap); }
 	.layout-header-right {

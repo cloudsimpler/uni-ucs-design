@@ -21,8 +21,6 @@
 import { describeRequestError } from '../../common/session-errors.js';
 import { computed, ref } from 'vue';
 import { ElButton, ElMessage } from 'element-plus';
-import 'element-plus/es/components/button/style/css.mjs';
-import 'element-plus/es/components/message/style/css.mjs';
 import store from '../../common/store.js';
 import { exitDelegation } from '../../common/tenant-session.js';
 

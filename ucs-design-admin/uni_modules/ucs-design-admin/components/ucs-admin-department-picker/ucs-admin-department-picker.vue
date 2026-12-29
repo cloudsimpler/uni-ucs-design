@@ -39,9 +39,7 @@
 <script setup>
 import { computed, ref } from 'vue';
 import { ElRadio, ElTable, ElTableColumn } from 'element-plus';
-import 'element-plus/es/components/table/style/css.mjs';
 import '../../common/styles/tree-table.css';
-import 'element-plus/es/components/radio/style/css.mjs';
 
 const props = defineProps({ modelValue: String, departments: { type: Array, required: true }, disabled: Boolean });
 const emit = defineEmits(['update:modelValue']);

@@ -1,7 +1,5 @@
 import { ref } from 'vue';
 import { ElLoading, ElMessage } from 'element-plus';
-import 'element-plus/es/components/loading/style/css.mjs';
-import 'element-plus/es/components/message/style/css.mjs';
 import { clearLocalSession, createTenantAdmin } from './tenant-session.js';
 import { getLoginRedirectUrl, getLoginTenantNo, rememberLoginTenant, loginPath } from './login-tenant.js';
 

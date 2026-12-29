@@ -45,17 +45,8 @@
 <script setup>
 import { showOperationError } from '../../common/operation-error.js';
 import { ElScrollbar } from 'element-plus';
-import 'element-plus/es/components/scrollbar/style/css.mjs';
 import { computed, reactive, ref, watch } from 'vue';
 import { ElButton, ElForm, ElFormItem, ElInput, ElMessage, ElRadio, ElRadioGroup, ElTag } from 'element-plus';
-import 'element-plus/es/components/button/style/css.mjs';
-import 'element-plus/es/components/form/style/css.mjs';
-import 'element-plus/es/components/form-item/style/css.mjs';
-import 'element-plus/es/components/input/style/css.mjs';
-import 'element-plus/es/components/message/style/css.mjs';
-import 'element-plus/es/components/radio/style/css.mjs';
-import 'element-plus/es/components/radio-group/style/css.mjs';
-import 'element-plus/es/components/tag/style/css.mjs';
 import store from '../../common/store.js';
 const props = defineProps({ profile: { type: Object, required: true } });
 const emit = defineEmits(['saved', 'busy']);

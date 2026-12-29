@@ -24,10 +24,6 @@
 import { ElButton, ElForm, ElFormItem, ElInput } from 'element-plus';
 import { Iphone, Key, OfficeBuilding } from '@element-plus/icons-vue';
 import { ref } from 'vue';
-import 'element-plus/es/components/button/style/css.mjs';
-import 'element-plus/es/components/form/style/css.mjs';
-import 'element-plus/es/components/form-item/style/css.mjs';
-import 'element-plus/es/components/input/style/css.mjs';
 const props = defineProps({
 	inline: Boolean, showTenant: Boolean, tenantNo: String, contact: String, code: String, busy: Boolean, cooldown: Number
 });

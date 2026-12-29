@@ -18,8 +18,6 @@
 <script setup>
 import { ref, onMounted } from 'vue';
 import { ElPagination, ElScrollbar } from 'element-plus';
-import 'element-plus/es/components/pagination/style/css.mjs';
-import 'element-plus/es/components/scrollbar/style/css.mjs';
 import { PAGE_SIZE, PAGER_COUNT } from '../../common/pagination.js';
 const logs = ref([]),
 	page = ref(1),

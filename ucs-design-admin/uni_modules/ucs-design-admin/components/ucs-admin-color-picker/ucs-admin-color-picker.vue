@@ -13,7 +13,6 @@
 
 <script setup>
 import { ElColorPicker } from 'element-plus';
-import 'element-plus/es/components/color-picker/style/css.mjs';
 import { normalizeTenantThemeColor, themePresetColors } from '../../common/tenant-theme.js';
 
 defineProps({

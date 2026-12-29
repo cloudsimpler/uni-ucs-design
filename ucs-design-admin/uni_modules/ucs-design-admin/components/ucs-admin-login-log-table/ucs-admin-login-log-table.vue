@@ -23,10 +23,8 @@
 	</el-table>
 </template>
 <script setup>
-import { ElTable, ElTableColumn, ElTag, vLoading } from 'element-plus';
-import 'element-plus/es/components/table/style/css.mjs';
-import 'element-plus/es/components/tag/style/css.mjs';
-import 'element-plus/es/components/loading/style/css.mjs';
+import { ElTable, ElTableColumn, ElTag } from 'element-plus';
+import { vLoading } from '@/uni_modules/ucs-design-admin/common/directives/loading.js';
 import dayjs from 'dayjs';
 defineProps({ logs: Array, loading: Boolean, fill: Boolean, error: String });
 const formatDate = (value) => (value != null && value !== '' && dayjs(value).isValid() ? dayjs(value).format('YYYY-MM-DD HH:mm:ss') : '');

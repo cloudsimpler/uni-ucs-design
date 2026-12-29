@@ -2411,10 +2411,10 @@ test('角色和部门成员弹窗及角色标签在编译时绑定到实际组�
   for (const [file, name] of [
     ['pages/system/role/role.vue', 'MemberDialog'],
     ['pages/system/department/department.vue', 'MemberDialog'],
-    ['components/ucs-admin-member-dialog/ucs-admin-member-dialog.vue', 'MemberColumns'],
-    ['components/ucs-admin-user-picker/ucs-admin-user-picker.vue', 'MemberColumns'],
+    ['components/ucs-admin-member-dialog/ucs-admin-member-dialog.vue', 'MemberCell'],
+    ['components/ucs-admin-user-picker/ucs-admin-user-picker.vue', 'MemberCell'],
     ['components/ucs-admin-member-dialog/ucs-admin-member-dialog.vue', 'UserPicker'],
-    ['components/ucs-admin-member-dialog/member-columns.vue', 'RoleTags'],
+    ['components/ucs-admin-member-dialog/member-cell.vue', 'RoleTags'],
     ['pages/system/user/user-manager.vue', 'RoleTags']
   ]) {
     const filename = path.resolve(root, '../../..', file)
@@ -2534,6 +2534,7 @@ test('公共弹窗正文使用单个滚动容器，表格直通，底部插槽�
  assert.equal((form.match(/data-scroll/g) || []).length, 1)
  assert.ok(form.indexOf('</article>') < form.indexOf('<footer>'))
  const table = await render({ class: 'admin-form-dialog admin-table-dialog', modelValue: true })
+ assert.match(table, /class="admin-form-dialog admin-table-dialog admin-scroll-dialog"/)
  assert.equal(table.includes('data-scroll'), false)
  assert.ok(table.includes('正文'))
 })
@@ -2637,4 +2638,88 @@ test('默认布局仅渲染默认插槽，保留内部滚动、鉴权和代管�
  const loading = await output({ accessLoading: true })
  assert.equal(loading.includes('默认内容'), false)
  assert.ok(loading.includes('加载中'))
+})
+
+test('v-loading 在普通 Vue 中保留原指令，在 Vapor 中跟踪状态并释放遮罩', async () => {
+ const Vue = require('vue')
+ const filename = path.resolve(root, '../../../common/directives/loading.js')
+ const source = fs.readFileSync(filename, 'utf8').replace(/^import .*$/gm, '').replace('export const', 'const')
+ const calls = []
+ const elementLoading = {
+  mounted(el, binding) { calls.push(['mount', binding.value, binding.modifiers.lock]) },
+  updated(el, binding) { calls.push(['update', binding.value]) },
+  unmounted() { calls.push(['cleanup']) }
+ }
+ const load = runtime => vm.runInNewContext(source + '\nvLoading', { Vue: runtime, elementLoading })
+ assert.equal(load({}), elementLoading)
+ const loading = Vue.ref(true)
+ const directive = load({ watchEffect: Vue.watchEffect, vaporInteropPlugin: {} })
+ const dispose = directive({}, () => loading.value, undefined, { lock: true })
+ await Vue.nextTick()
+ loading.value = false
+ await Vue.nextTick()
+ dispose()
+ loading.value = true
+ await Vue.nextTick()
+ assert.deepEqual(calls, [['mount', true, true], ['update', false], ['cleanup']])
+})
+
+test('Vapor 互操作仅清理 Element Plus 的作用域标记，保留动态属性及组件实例', () => {
+ const file = path.resolve(root, '../../../common/vapor.js')
+ const source = fs.readFileSync(file, 'utf8').replace(/^import .*$/gm, '').replace('export function', 'function')
+ const attrs = { class: '^^admin-form-dialog ^admin-table-dialog plain', title: '^原值' }
+ const instance = { attrs }
+ const install = vm.runInNewContext(source + '\ninstallElementInterop', { getCurrentInstance: () => instance })
+ const mount = component => component
+ const vdom = { mount }
+ install({ _context: {} })
+ install({ _context: { vdom } })
+ const component = { name: 'ElDialog', setup: () => instance.attrs }
+ const adapted = vdom.mount(component, null, { class: 'dialog' })
+ assert.equal(adapted, vdom.mount(component, null, { $: [] }))
+ assert.equal(adapted.setup().class, 'admin-form-dialog admin-table-dialog plain')
+ assert.equal(instance.attrs.title, '^原值')
+ attrs.class = '^changed'
+ assert.equal(instance.attrs.class, 'changed')
+ const local = { name: 'AdminPanel', setup() {} }
+ assert.equal(vdom.mount(local, null, attrs), local)
+ assert.equal(vdom.mount(component, null, {}), component)
+})
+
+test('成员列表和人员选择器直接渲染相同的六个信息列', () => {
+ const dir = path.resolve(root, '../../../components')
+ const source = fs.readFileSync(path.join(dir, 'ucs-admin-member-dialog/member-columns.js'), 'utf8')
+ const columns = vm.runInNewContext(source.replace('export const', 'const') + '\nmemberColumns')
+ assert.deepEqual(Array.from(columns, item => item.label), ['姓名','所属部门','性别','手机号','角色','状态'])
+ for (const name of ['ucs-admin-member-dialog', 'ucs-admin-user-picker']) {
+  const template = fs.readFileSync(path.join(dir, name, name + '.vue'), 'utf8')
+  assert.match(template, /<el-table-column v-for="column in memberColumns"/)
+  assert.match(template, /<MemberCell :field="column.key" :row="row"/)
+ }
+})
+
+test('上级菜单树支持筛选，保留顶级空值并禁选自身、下级及页面', () => {
+ const dir = path.resolve(root, '../../..')
+ const menu = fs.readFileSync(path.join(dir, 'common/menu.js'), 'utf8').replace(/^export /gm, '')
+ const page = fs.readFileSync(path.join(dir, 'pages/platform/menu/menu.vue'), 'utf8')
+ const options = page.slice(page.indexOf('const parentTree ='), page.indexOf('const rules ='))
+ const child = { menu_id: 'child', parent_id: 'self', menu_type: 0, children: [] }
+ const tree = [
+  { menu_id: 'self', menu_type: 0, children: [child] },
+  { menu_id: 'other', name: 'Admin', menu_type: 0, children: [] },
+  { menu_id: 'page', menu_type: 1, children: [] }
+ ]
+ const { parentOptions, matchesParent } = vm.runInNewContext(
+  menu + '\n' + options + '\n;({parentOptions, matchesParent})',
+  { ref: () => ({}), computed: fn => fn(), isDirectory: row => row.menu_type === 0,
+   tree: { value: tree }, rows: { value: [...tree, child] }, editing: { value: true }, form: { menu_id: 'self' } }
+ )
+ const [top] = parentOptions
+ assert.equal(top.menu_id, '')
+ assert.equal(top.children[0].disabled, true)
+ assert.equal(top.children[0].children[0].disabled, true)
+ assert.equal(top.children[1].disabled, false)
+ assert.equal(top.children[2].disabled, true)
+ assert.equal(matchesParent('ad', top.children[1]), true)
+ assert.equal(matchesParent('no match', top.children[1]), false)
 })

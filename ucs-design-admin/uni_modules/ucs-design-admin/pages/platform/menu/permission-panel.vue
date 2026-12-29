@@ -113,17 +113,8 @@ import { importTenantAdmin, describeRequestError, tableLoadError } from '../../.
 import { showOperationError } from '../../../common/operation-error.js';
 import RecycleTools from '../../../components/ucs-admin-recycle-bin/RecycleTools.vue';
 import '../../../common/styles/dialog.css';
-import { ElButton, ElForm, ElFormItem, ElInput, ElInputNumber, ElTable, ElTableColumn, vLoading } from 'element-plus';
-import 'element-plus/es/components/button/style/css.mjs';
-import 'element-plus/es/components/form/style/css.mjs';
-import 'element-plus/es/components/form-item/style/css.mjs';
-import 'element-plus/es/components/input/style/css.mjs';
-import 'element-plus/es/components/input-number/style/css.mjs';
-import 'element-plus/es/components/table/style/css.mjs';
-import 'element-plus/es/components/table-column/style/css.mjs';
-import 'element-plus/es/components/loading/style/css.mjs';
-import 'element-plus/es/components/message/style/css.mjs';
-import 'element-plus/es/components/message-box/style/css.mjs';
+import { ElButton, ElForm, ElFormItem, ElInput, ElInputNumber, ElTable, ElTableColumn } from 'element-plus';
+import { vLoading } from '@/uni_modules/ucs-design-admin/common/directives/loading.js';
 
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';

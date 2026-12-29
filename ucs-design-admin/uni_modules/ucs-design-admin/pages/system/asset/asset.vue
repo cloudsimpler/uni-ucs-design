@@ -133,7 +133,6 @@
 <script setup>
 import AdminDialog from "../../../components/ucs-admin-dialog/ucs-admin-dialog.vue";
 import { ElScrollbar } from 'element-plus';
-import 'element-plus/es/components/scrollbar/style/css.mjs';
 import { importTenantAdmin, describeRequestError, tableLoadError } from '../../../common/session-errors.js';
 import { codePlaceholder, codePattern, codeHint, uppercaseCode } from '../../../common/business-code.js';
 import { showOperationError } from '../../../common/operation-error.js';
@@ -142,25 +141,11 @@ import RecycleTools from '../../../components/ucs-admin-recycle-bin/RecycleTools
 import { PAGE_SIZE } from '../../../common/pagination.js';
 import '../../../common/styles/dialog.css';
 import { computed, onMounted, onBeforeUnmount, reactive, ref } from 'vue';
-import { ElAlert, ElButton, ElCheckbox, ElDescriptions, ElDescriptionsItem, ElDropdown, ElDropdownItem, ElDropdownMenu, ElForm, ElFormItem, ElIcon, ElInput, ElMessage, ElMessageBox, ElOption, ElProgress, ElSelect, ElUpload, vLoading } from 'element-plus';
-import 'element-plus/es/components/checkbox/style/css.mjs';
+import { ElAlert, ElButton, ElCheckbox, ElDescriptions, ElDescriptionsItem, ElDropdown, ElDropdownItem, ElDropdownMenu, ElForm, ElFormItem, ElIcon, ElInput, ElMessage, ElMessageBox, ElOption, ElProgress, ElSelect, ElUpload } from 'element-plus';
+import { vLoading } from '@/uni_modules/ucs-design-admin/common/directives/loading.js';
 import { ArrowDown, ArrowRight, Delete, Document, Folder, Grid, Headset, MoreFilled, Picture, Plus, Refresh, Search, Upload, UploadFilled, VideoPlay } from '@element-plus/icons-vue';
 import { resolveFileUrls } from '../../../common/storage.js';
 import { createVideoCover } from '../../../common/video-cover.js';
-import 'element-plus/es/components/alert/style/css.mjs';
-import 'element-plus/es/components/button/style/css.mjs';
-import 'element-plus/es/components/descriptions/style/css.mjs';
-import 'element-plus/es/components/dropdown/style/css.mjs';
-import 'element-plus/es/components/form/style/css.mjs';
-import 'element-plus/es/components/form-item/style/css.mjs';
-import 'element-plus/es/components/icon/style/css.mjs';
-import 'element-plus/es/components/input/style/css.mjs';
-import 'element-plus/es/components/loading/style/css.mjs';
-import 'element-plus/es/components/message/style/css.mjs';
-import 'element-plus/es/components/message-box/style/css.mjs';
-import 'element-plus/es/components/progress/style/css.mjs';
-import 'element-plus/es/components/select/style/css.mjs';
-import 'element-plus/es/components/upload/style/css.mjs';
 const api = importTenantAdmin();
 const types = { image: '图片', video: '视频', audio: '音频', document: '文档' };
 const fileIcons = { image: Picture, video: VideoPlay, audio: Headset, document: Document };
@@ -455,8 +440,8 @@ onBeforeUnmount(() => { sequence++; groupSequence++; });
 .group-empty { padding: 10px 12px; color: var(--el-text-color-placeholder); font-size: 12px; }
 .asset-main { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .asset-scroll { flex: 1; min-height: 0; }
-.asset-scroll :deep(.asset-scroll-content) { min-height: 100%; padding: 20px; box-sizing: border-box; }
-.asset-empty { min-height: 100%; }
+.asset-scroll :deep(.asset-scroll-content) { display: flex; flex-direction: column; min-height: 100%; padding: 20px; box-sizing: border-box; }
+.asset-empty { flex: 1 0 auto; }
 .asset-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 18px; }
 .asset-card { position: relative; display: flex; flex-direction: column; min-width: 0; border: 1px solid var(--el-border-color-light); border-radius: 8px; overflow: hidden; background: var(--el-bg-color); }
 .asset-card.is-selected { border-color: var(--el-color-primary); }

@@ -70,18 +70,7 @@
 <script setup>
 import { ElAvatar, ElBreadcrumb, ElBreadcrumbItem, ElButton, ElDropdown, ElDropdownItem, ElDropdownMenu, ElIcon, ElMessage, ElMessageBox, ElSkeleton, ElSkeletonItem, ElTooltip } from 'element-plus';
 import { useDesktopApp } from '../common/pwa.js';
-import 'element-plus/es/components/message-box/style/css.mjs';
 import UcsAdminDelegation from '../components/ucs-admin-delegation/ucs-admin-delegation.vue';
-import 'element-plus/es/components/avatar/style/css.mjs';
-import 'element-plus/es/components/breadcrumb/style/css.mjs';
-import 'element-plus/es/components/breadcrumb-item/style/css.mjs';
-import 'element-plus/es/components/button/style/css.mjs';
-import 'element-plus/es/components/dropdown/style/css.mjs';
-import 'element-plus/es/components/dropdown-item/style/css.mjs';
-import 'element-plus/es/components/dropdown-menu/style/css.mjs';
-import 'element-plus/es/components/icon/style/css.mjs';
-import 'element-plus/es/components/skeleton/style/css.mjs';
-import 'element-plus/es/components/tooltip/style/css.mjs';
 
 	import { h, computed, onMounted, onBeforeUnmount, ref, watch } from 'vue';
 	import { ArrowDown, ArrowRight, Expand, Fold, Download, User, SwitchButton, FullScreen, ScaleToOriginal, Moon, Sunny } from '@element-plus/icons-vue';
@@ -249,9 +238,9 @@ import 'element-plus/es/components/tooltip/style/css.mjs';
 	.brand-skeleton { display: flex; align-items: center; gap: 10px; }
 	.brand-logo { width: 32px; height: 32px; flex-shrink: 0; }
 	.brand-name-placeholder { width: 96px; min-width: 0; height: 16px; }
-	.brand-name { min-width: 0; font-size: 16px; font-weight: 600; letter-spacing: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+	.brand-name { color: inherit; min-width: 0; font-size: 16px; font-weight: 600; letter-spacing: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 	.header-navigation { display: flex; align-items: center; gap: 16px; flex: 1; min-width: 0; padding-left: 16px; }
-	.header-breadcrumb { min-width: 0; overflow: hidden; white-space: nowrap; line-height: 20px; }
+	.header-breadcrumb { position: relative; top: 1px; min-width: 0; overflow: hidden; white-space: nowrap; line-height: 20px; }
 	.header-breadcrumb :deep(.el-breadcrumb__inner) { font-weight: 400; }
 	.header-tools { display: flex; align-items: center; gap: 4px; padding: 0 20px 0 16px; flex-shrink: 0; }
 	.header-delegation { max-width: 300px; margin-right: 12px; }
@@ -264,7 +253,7 @@ import 'element-plus/es/components/tooltip/style/css.mjs';
 	.account-name-placeholder { width: 72px; height: 14px; }
 	.account-username-placeholder { width: 44px; height: 10px; }
 	.account-arrow-placeholder { width: 12px; height: 8px; flex-shrink: 0; }
-	.account-trigger { background: transparent; border: 0; border-radius: var(--el-border-radius-base); color: var(--el-text-color-regular); font: inherit; cursor: pointer; }
+	.account-trigger { background: transparent; border: 0; box-shadow: none; border-radius: var(--el-border-radius-base); color: var(--el-text-color-regular); font: inherit; cursor: pointer; }
 	.account-trigger::after { border: 0; }
 	.account-trigger:not(:disabled):hover { background: var(--el-fill-color-light); }
 	.account-trigger:disabled { cursor: default; }

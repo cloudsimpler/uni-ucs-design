@@ -256,24 +256,11 @@ import {
 	ElSwitch,
 	ElTable,
 	ElTableColumn,
-	ElTag,
-	vLoading
+	ElTag
 } from 'element-plus';
+import { vLoading } from '@/uni_modules/ucs-design-admin/common/directives/loading.js';
 import { Search, Refresh } from '@element-plus/icons-vue';
 import { importTenantAdmin, describeRequestError, tableLoadError } from '../../../common/session-errors.js';
-import 'element-plus/es/components/alert/style/css.mjs';
-import 'element-plus/es/components/button/style/css.mjs';
-import 'element-plus/es/components/form/style/css.mjs';
-import 'element-plus/es/components/form-item/style/css.mjs';
-import 'element-plus/es/components/input/style/css.mjs';
-import 'element-plus/es/components/input-number/style/css.mjs';
-import 'element-plus/es/components/message/style/css.mjs';
-import 'element-plus/es/components/message-box/style/css.mjs';
-import 'element-plus/es/components/pagination/style/css.mjs';
-import 'element-plus/es/components/switch/style/css.mjs';
-import 'element-plus/es/components/table/style/css.mjs';
-import 'element-plus/es/components/tag/style/css.mjs';
-import 'element-plus/es/components/loading/style/css.mjs';
 
 const api = importTenantAdmin();
 const types = ref([]),

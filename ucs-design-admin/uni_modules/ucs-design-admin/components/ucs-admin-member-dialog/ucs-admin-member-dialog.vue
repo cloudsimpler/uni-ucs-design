@@ -16,11 +16,15 @@
 			</template>
 			<el-table-column type="index" label="序号" width="60" align="center"
 				:index="index => (pagination.current - 1) * pagination.size + index + 1" />
-			<MemberColumns />
-		<el-table-column v-if="auth.delete" label="操作" width="90" align="center" fixed="right">
-<template #default="{ row }"><el-button type="danger" plain size="small" :disabled="loading || saving" @click="remove(row)">移除</el-button></template>
-</el-table-column>
-</el-table>
+			<el-table-column v-for="column in memberColumns" :key="column.key" v-bind="column">
+				<template #default="{ row }"><MemberCell :field="column.key" :row="row" /></template>
+			</el-table-column>
+			<el-table-column v-if="auth.delete" label="操作" width="90" align="center" fixed="right">
+				<template #default="{ row }">
+					<el-button type="danger" plain size="small" :disabled="loading || saving" @click="remove(row)">移除</el-button>
+				</template>
+			</el-table-column>
+		</el-table>
 		<template #footer>
 <div class="member-footer-left"><el-checkbox v-if="isDepartment && hasChildren" v-model="includeChildren" :disabled="loading || saving" @change="search">包含下级部门</el-checkbox></div>
 			<el-pagination background :current-page="pagination.current" :page-size="pagination.size"
@@ -41,13 +45,12 @@ import UserPicker from '../ucs-admin-user-picker/ucs-admin-user-picker.vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { showOperationError } from '../../common/operation-error.js';
 import { describeRequestError } from '../../common/session-errors.js';
-import MemberColumns from './member-columns.vue';
+import MemberCell from './member-cell.vue';
+import { memberColumns } from './member-columns.js';
 import { ref, onBeforeUnmount } from 'vue';
-import { ElButton, ElCheckbox, ElInput, ElPagination, ElTable, ElTableColumn, vLoading } from 'element-plus';
+import { ElButton, ElCheckbox, ElInput, ElPagination, ElTable, ElTableColumn } from 'element-plus';
+import { vLoading } from '@/uni_modules/ucs-design-admin/common/directives/loading.js';
 import { Search } from '@element-plus/icons-vue';
-import 'element-plus/es/components/avatar/style/css.mjs';
-import 'element-plus/es/components/checkbox/style/css.mjs';
-import 'element-plus/es/components/pagination/style/css.mjs';
 import { useListPagination, PAGE_SIZES, PAGER_COUNT } from '../../common/pagination.js';
 import { importTenantAdmin, tableLoadError } from '../../common/session-errors.js';
 import { resolveUserAvatars } from '../../common/avatar.js';

@@ -237,19 +237,16 @@
 				</el-radio-group>
 			</el-form-item>
 			<el-form-item label="上级菜单" prop="parent_id">
-				<el-tree-select
-					class="menu-parent-select"
-					v-model="form.parent_id"
-					:empty-values="[null, undefined]"
-					placeholder="顶级菜单"
-					:data="parentOptions"
-					:props="{ label: 'name', value: 'menu_id', children: 'children', disabled: 'disabled' }"
-					node-key="menu_id"
-					check-strictly
-					default-expand-all
-					filterable
-					:render-after-expand="false"
-				/>
+				<el-select v-model="form.parent_id" class="menu-parent-select" :empty-values="[null, undefined]"
+					placeholder="顶级菜单" filterable :filter-method="filterParents" @visible-change="filterParents('')">
+					<el-tree ref="parentTree" :data="parentOptions" node-key="menu_id" default-expand-all
+						:render-after-expand="false" :expand-on-click-node="false"
+						:filter-node-method="matchesParent" :props="{ label: 'name' }">
+						<template #default="{ data }">
+							<el-option :label="data.name" :value="data.menu_id" :disabled="data.disabled" class="menu-parent-option" />
+						</template>
+					</el-tree>
+				</el-select>
 			</el-form-item>
 			<el-form-item v-if="isDirectory(form) || form.client_type.includes('pc')" label="PC端图标" prop="icon">
 				<el-select v-model="form.icon" placeholder="选择图标" filterable clearable @visible-change="showIconOptions">
@@ -341,31 +338,9 @@ import { importTenantAdmin, describeRequestError, tableLoadError } from '../../.
 import { showOperationError } from '../../../common/operation-error.js';
 import RecycleTools from '../../../components/ucs-admin-recycle-bin/RecycleTools.vue';
 import '../../../common/styles/dialog.css';
-import { ElAlert, ElButton, ElCheckbox, ElCheckboxGroup, ElForm, ElFormItem, ElIcon, ElImage, ElInput, ElInputNumber, ElOption, ElRadioButton, ElRadioGroup, ElSelect, ElSwitch, ElTable, ElTableColumn, ElTag, ElTreeSelect, ElUpload, vLoading } from 'element-plus';
-import 'element-plus/es/components/alert/style/css.mjs';
-import 'element-plus/es/components/button/style/css.mjs';
-import 'element-plus/es/components/checkbox/style/css.mjs';
-import 'element-plus/es/components/checkbox-group/style/css.mjs';
-import 'element-plus/es/components/form/style/css.mjs';
-import 'element-plus/es/components/form-item/style/css.mjs';
-import 'element-plus/es/components/icon/style/css.mjs';
-import 'element-plus/es/components/image/style/css.mjs';
-import 'element-plus/es/components/input/style/css.mjs';
-import 'element-plus/es/components/input-number/style/css.mjs';
-import 'element-plus/es/components/option/style/css.mjs';
-import 'element-plus/es/components/radio-button/style/css.mjs';
-import 'element-plus/es/components/radio-group/style/css.mjs';
-import 'element-plus/es/components/select/style/css.mjs';
-import 'element-plus/es/components/switch/style/css.mjs';
-import 'element-plus/es/components/table/style/css.mjs';
+import { ElAlert, ElButton, ElCheckbox, ElCheckboxGroup, ElForm, ElFormItem, ElIcon, ElImage, ElInput, ElInputNumber, ElOption, ElRadioButton, ElRadioGroup, ElSelect, ElSwitch, ElTable, ElTableColumn, ElTag, ElTree, ElUpload } from 'element-plus';
+import { vLoading } from '@/uni_modules/ucs-design-admin/common/directives/loading.js';
 import '../../../common/styles/tree-table.css';
-import 'element-plus/es/components/table-column/style/css.mjs';
-import 'element-plus/es/components/tag/style/css.mjs';
-import 'element-plus/es/components/tree-select/style/css.mjs';
-import 'element-plus/es/components/upload/style/css.mjs';
-import 'element-plus/es/components/loading/style/css.mjs';
-import 'element-plus/es/components/message/style/css.mjs';
-import 'element-plus/es/components/message-box/style/css.mjs';
 
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
@@ -503,6 +478,11 @@ const isDirectory = (row) => row.menu_type === MENU_TYPE.DIRECTORY;
 const iconNames = computed(() => Object.keys(icons.value).sort());
 async function showIconOptions(visible) {
 	if (visible) await loadIcons().catch(() => showOperationError('图标加载失败，请重新打开选择器'));
+}
+const parentTree = ref();
+const matchesParent = (keyword, data) => data.name.toLowerCase().includes(keyword.toLowerCase());
+function filterParents(keyword) {
+	parentTree.value?.filter(keyword);
 }
 const parentOptions = computed(() => {
 	const disabled = descendantIds(rows.value, editing.value ? form.menu_id : '');
@@ -846,5 +826,6 @@ onBeforeUnmount(() => {
 :global(.menu-editor-overlay .el-overlay-dialog) {
 	overflow: hidden;
 }
+.menu-parent-option { flex: 1; height: var(--el-tree-node-content-height, 26px); line-height: var(--el-tree-node-content-height, 26px); padding-left: 0; }
 :global(.menu-editor .menu-parent-select) { width: 100%; }
 </style>

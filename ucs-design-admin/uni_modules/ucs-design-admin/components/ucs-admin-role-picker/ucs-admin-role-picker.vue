@@ -44,8 +44,6 @@
 import { useRoleOptions } from '../../common/use-role-options.js';
 import { computed, ref, watch } from 'vue';
 import { ElCheckbox, ElTable, ElTableColumn } from 'element-plus';
-import 'element-plus/es/components/table/style/css.mjs';
-import 'element-plus/es/components/checkbox/style/css.mjs';
 
 const props = defineProps({
 	modelValue: { type: Array, default: () => [] },

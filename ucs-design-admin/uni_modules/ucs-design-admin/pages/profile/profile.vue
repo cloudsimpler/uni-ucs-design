@@ -38,11 +38,6 @@ import UcsAdminException from '../../components/ucs-admin-exception/ucs-admin-ex
 import { ref, watch } from 'vue';
 import { User, Lock, Clock } from '@element-plus/icons-vue';
 import { ElAvatar, ElIcon, ElMenu, ElMenuItem, ElSkeleton } from 'element-plus';
-import 'element-plus/es/components/avatar/style/css.mjs';
-import 'element-plus/es/components/icon/style/css.mjs';
-import 'element-plus/es/components/menu/style/css.mjs';
-import 'element-plus/es/components/menu-item/style/css.mjs';
-import 'element-plus/es/components/skeleton/style/css.mjs';
 import PersonalInfo from './personal-info.vue';
 import AccountSecurity from './account-security.vue';
 import LoginRecord from './login-record.vue';

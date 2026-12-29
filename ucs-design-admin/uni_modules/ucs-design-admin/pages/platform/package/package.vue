@@ -92,9 +92,9 @@ import { codePlaceholder, codePattern, codeHint, uppercaseCode } from '../../../
 import { showOperationError } from '../../../common/operation-error.js';
 import RecycleTools from '../../../components/ucs-admin-recycle-bin/RecycleTools.vue';
 import { computed, onMounted, reactive, ref } from 'vue';
-import { ElAlert, ElButton, ElCheckbox, ElForm, ElFormItem, ElInput, ElMessage, ElMessageBox, ElTable, ElTableColumn, ElTree, vLoading } from 'element-plus';
+import { ElAlert, ElButton, ElCheckbox, ElForm, ElFormItem, ElInput, ElMessage, ElMessageBox, ElTable, ElTableColumn, ElTree } from 'element-plus';
+import { vLoading } from '@/uni_modules/ucs-design-admin/common/directives/loading.js';
 import { Refresh, Search } from '@element-plus/icons-vue';
-import 'element-plus/es/components/tree/style/css.mjs';
 import { menuTree, MENU_TYPE } from '../../../common/menu.js';
 import '../platform-management.css';
 import { usePlatformList } from '../use-platform-list.js';

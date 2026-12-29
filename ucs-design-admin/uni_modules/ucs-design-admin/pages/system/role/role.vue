@@ -1,7 +1,7 @@
 <template>
 	<ucs-admin-layout title="角色管理" mode="table" :loading="loading" :pagination="pagination" @change="changePage">
 		<template #header-left>
-			<el-form class="role-search" @submit.prevent="search">
+			<el-form inline @submit.prevent="search">
 				<el-input
 					v-model="keyword"
 					:prefix-icon="Search"
@@ -176,18 +176,8 @@ import RecycleTools from '../../../components/ucs-admin-recycle-bin/RecycleTools
 import { clearLocalSession } from '../../../common/tenant-session.js';
 import { getLoginRedirectUrl } from '../../../common/login-tenant.js';
 import '../../../common/styles/dialog.css';
-import { ElButton, ElForm, ElFormItem, ElInput, ElTable, ElTableColumn, ElTag, ElTree, vLoading } from 'element-plus';
-import 'element-plus/es/components/button/style/css.mjs';
-import 'element-plus/es/components/form/style/css.mjs';
-import 'element-plus/es/components/form-item/style/css.mjs';
-import 'element-plus/es/components/input/style/css.mjs';
-import 'element-plus/es/components/table/style/css.mjs';
-import 'element-plus/es/components/table-column/style/css.mjs';
-import 'element-plus/es/components/tag/style/css.mjs';
-import 'element-plus/es/components/tree/style/css.mjs';
-import 'element-plus/es/components/loading/style/css.mjs';
-import 'element-plus/es/components/message/style/css.mjs';
-import 'element-plus/es/components/message-box/style/css.mjs';
+import { ElButton, ElForm, ElFormItem, ElInput, ElTable, ElTableColumn, ElTag, ElTree } from 'element-plus';
+import { vLoading } from '@/uni_modules/ucs-design-admin/common/directives/loading.js';
 
 import { useListPagination } from '../../../common/pagination.js';
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
@@ -466,9 +456,6 @@ onBeforeUnmount(() => {
 });
 </script>
 <style scoped>
-.role-search { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; max-width: 100%; }
-.role-search :deep(.el-input) { width: var(--admin-search-width); max-width: 100%; }
-.role-search :deep(.el-button + .el-button) { margin-left: 0; }
 
 .role-actions {
 	display: flex;

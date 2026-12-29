@@ -27,9 +27,6 @@
 
 <script setup>
 import { ElIcon, ElMenuItem, ElSubMenu } from 'element-plus';
-import 'element-plus/es/components/icon/style/css.mjs';
-import 'element-plus/es/components/menu-item/style/css.mjs';
-import 'element-plus/es/components/sub-menu/style/css.mjs';
 
 import LeftWindowMenu from './left-window-menu.vue';
 import AdminIcon from '../components/ucs-admin-icon/ucs-admin-icon.vue';
@@ -39,6 +36,9 @@ defineProps({ data: { type: Array, default: () => [] } });
 
 <style scoped>
 .menu-label {
+	position: relative;
+	top: 1px;
+	line-height: 20px;
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;

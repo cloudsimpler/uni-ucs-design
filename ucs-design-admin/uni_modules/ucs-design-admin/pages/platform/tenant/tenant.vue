@@ -149,14 +149,11 @@ import RecycleTools from '../../../components/ucs-admin-recycle-bin/RecycleTools
 import TenantPackageDialog from './tenant-package-dialog.vue';
 import { PAGE_SIZE } from '../../../common/pagination.js';
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue';
-import { ElButton, ElDatePicker, ElDropdown, ElDropdownItem, ElDropdownMenu, ElIcon, ElForm, ElFormItem, ElInput, ElMessage, ElMessageBox, ElTable, ElTableColumn, ElTag, vLoading } from 'element-plus';
-import 'element-plus/es/components/date-picker/style/css.mjs';
+import { ElButton, ElDatePicker, ElDropdown, ElDropdownItem, ElDropdownMenu, ElIcon, ElForm, ElFormItem, ElInput, ElMessage, ElMessageBox, ElTable, ElTableColumn, ElTag } from 'element-plus';
+import { vLoading } from '@/uni_modules/ucs-design-admin/common/directives/loading.js';
 import manifest from '@/manifest.json';
 import { defaultLogo } from '../../../common/tenant-brand.js';
 import { resolveFileUrls } from '../../../common/storage.js';
-import 'element-plus/es/components/dropdown/style/css.mjs';
-import 'element-plus/es/components/dropdown-menu/style/css.mjs';
-import 'element-plus/es/components/dropdown-item/style/css.mjs';
 import { ArrowDown, Refresh, Search } from '@element-plus/icons-vue';
 import UcsAdminImageUpload from '../../../components/ucs-admin-image-upload/ucs-admin-image-upload.vue';
 import '../platform-management.css';

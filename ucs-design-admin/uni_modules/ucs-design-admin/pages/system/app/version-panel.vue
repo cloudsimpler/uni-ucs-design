@@ -13,15 +13,14 @@
 		@close="$emit('close')"
 	>
 		<div class="admin-table-toolbar">
-			<el-tabs v-model="activePlatform" type="card" class="version-platforms" @tab-change="changePlatform">
-				<el-tab-pane
-					v-for="platform in platforms"
-					:key="platform"
-					:name="platform"
-					:label="platformLabel(platform)"
-					:disabled="busy || editor"
-				/>
-			</el-tabs>
+			<AdminElTabs
+				v-model="activePlatform"
+				:items="platformTabs"
+				:disabled="busy || editor"
+				type="card"
+				class="version-platforms"
+				@tab-change="changePlatform"
+			/>
 			<div class="admin-table-toolbar-actions">
 				<el-button v-if="auth.create" type="primary" :disabled="busy || loading" @click="edit()">
 					新增版本
@@ -264,27 +263,9 @@ import { showOperationError } from '../../../common/operation-error.js';
 import RecycleTools from '../../../components/ucs-admin-recycle-bin/RecycleTools.vue';
 import { PAGE_SIZE, PAGE_SIZES, PAGER_COUNT } from '../../../common/pagination.js';
 import '../../../common/styles/dialog.css';
-import { ElButton, ElDescriptions, ElDescriptionsItem, ElForm, ElFormItem, ElInput, ElPagination, ElProgress, ElRadio, ElRadioGroup, ElSwitch, ElTabPane, ElTable, ElTableColumn, ElTabs, ElTag, ElUpload, vLoading } from 'element-plus';
-import 'element-plus/es/components/button/style/css.mjs';
-import 'element-plus/es/components/descriptions/style/css.mjs';
-import 'element-plus/es/components/descriptions-item/style/css.mjs';
-import 'element-plus/es/components/form/style/css.mjs';
-import 'element-plus/es/components/form-item/style/css.mjs';
-import 'element-plus/es/components/input/style/css.mjs';
-import 'element-plus/es/components/pagination/style/css.mjs';
-import 'element-plus/es/components/progress/style/css.mjs';
-import 'element-plus/es/components/radio/style/css.mjs';
-import 'element-plus/es/components/radio-group/style/css.mjs';
-import 'element-plus/es/components/switch/style/css.mjs';
-import 'element-plus/es/components/tab-pane/style/css.mjs';
-import 'element-plus/es/components/table/style/css.mjs';
-import 'element-plus/es/components/table-column/style/css.mjs';
-import 'element-plus/es/components/tabs/style/css.mjs';
-import 'element-plus/es/components/tag/style/css.mjs';
-import 'element-plus/es/components/upload/style/css.mjs';
-import 'element-plus/es/components/loading/style/css.mjs';
-import 'element-plus/es/components/message/style/css.mjs';
-import 'element-plus/es/components/message-box/style/css.mjs';
+import AdminElTabs from '../../../components/ucs-admin-el-tabs/ucs-admin-el-tabs.js';
+import { ElButton, ElDescriptions, ElDescriptionsItem, ElForm, ElFormItem, ElInput, ElPagination, ElProgress, ElRadio, ElRadioGroup, ElSwitch, ElTable, ElTableColumn, ElTag, ElUpload } from 'element-plus';
+import { vLoading } from '@/uni_modules/ucs-design-admin/common/directives/loading.js';
 
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
@@ -326,6 +307,7 @@ function changePage(value) {
 	load();
 }
 const platformLabel = (platform) => (platform === 'Harmony' ? 'HarmonyOS' : platform);
+const platformTabs = platforms.map(name => ({ name, label: platformLabel(name) }));
 const empty = () => ({
 	_id: '',
 	platform: activePlatform.value,

@@ -57,9 +57,6 @@
 <script setup>
 import { ref, watchPostEffect } from 'vue';
 import { ElInput, ElLink, ElTag, ElTooltip } from 'element-plus';
-import 'element-plus/es/components/link/style/css.mjs';
-import 'element-plus/es/components/tag/style/css.mjs';
-import 'element-plus/es/components/tooltip/style/css.mjs';
 
 const props = defineProps({
 	label: { type: String, required: true },

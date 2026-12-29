@@ -12,8 +12,6 @@
 <script setup>
 import { computed, useAttrs } from 'vue';
 import { ElDialog, ElScrollbar } from 'element-plus';
-import 'element-plus/es/components/dialog/style/css.mjs';
-import 'element-plus/es/components/scrollbar/style/css.mjs';
 defineOptions({ inheritAttrs: false });
 const attrs = useAttrs();
 const tableBody = computed(() => String(attrs.class || '').includes('admin-table-dialog') ||

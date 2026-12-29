@@ -19,9 +19,8 @@
 <script setup>
 import AdminDialog from "../ucs-admin-dialog/ucs-admin-dialog.vue";
 import { describeRequestError } from '../../common/session-errors.js';
-import { ElInputOtp, vLoading } from 'element-plus';
-import 'element-plus/es/components/input-otp/style/css.mjs';
-import 'element-plus/es/components/loading/style/css.mjs';
+import { ElInputOtp } from 'element-plus';
+import { vLoading } from '@/uni_modules/ucs-design-admin/common/directives/loading.js';
 
 	import {
 		ref, nextTick

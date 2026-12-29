@@ -48,13 +48,16 @@
 					</span>
 				</template>
 			</el-table-column>
-			<MemberColumns />
+			<el-table-column v-for="column in memberColumns" :key="column.key" v-bind="column">
+				<template #default="{ row }"><MemberCell :field="column.key" :row="row" /></template>
+			</el-table-column>
 		</el-table>
 	</PickerDialog>
 </template>
 <script setup>
 import PickerDialog from '../ucs-admin-picker-dialog/ucs-admin-picker-dialog.vue';
-import MemberColumns from '../ucs-admin-member-dialog/member-columns.vue';
+import MemberCell from '../ucs-admin-member-dialog/member-cell.vue';
+import { memberColumns } from '../ucs-admin-member-dialog/member-columns.js';
 import { resolveUserAvatars } from '../../common/avatar.js';
 import { tableLoadError } from '../../common/session-errors.js';
 import { PAGE_SIZE } from '../../common/pagination.js';
@@ -66,10 +69,6 @@ import {
 	ElTable,
 	ElTableColumn
 } from 'element-plus';
-import 'element-plus/es/components/checkbox/style/css.mjs';
-import 'element-plus/es/components/message/style/css.mjs';
-import 'element-plus/es/components/radio/style/css.mjs';
-import 'element-plus/es/components/table/style/css.mjs';
 const props = defineProps({
 	modelValue: { type: [String, Array], default: '' },
 	visible: { type: Boolean, default: false },

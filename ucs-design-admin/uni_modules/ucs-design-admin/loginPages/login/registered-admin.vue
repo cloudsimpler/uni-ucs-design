@@ -23,10 +23,6 @@ import AdminDialog from "../../components/ucs-admin-dialog/ucs-admin-dialog.vue"
 import { describeRequestError } from '../../common/session-errors.js';
 import { ElButton, ElForm, ElFormItem, ElInput } from 'element-plus';
 import { Lock, OfficeBuilding, User } from '@element-plus/icons-vue';
-import 'element-plus/es/components/button/style/css.mjs';
-import 'element-plus/es/components/form/style/css.mjs';
-import 'element-plus/es/components/form-item/style/css.mjs';
-import 'element-plus/es/components/input/style/css.mjs';
 import './auth-dialog.css';
 import manifestJson from '/manifest.json';
 

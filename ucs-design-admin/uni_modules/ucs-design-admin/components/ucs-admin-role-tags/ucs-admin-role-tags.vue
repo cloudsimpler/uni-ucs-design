@@ -7,7 +7,6 @@
 
 <script setup>
 import { ElTag } from 'element-plus';
-import 'element-plus/es/components/tag/style/css.mjs';
 
 defineProps({ names: { type: Array, default: () => [] } });
 </script>

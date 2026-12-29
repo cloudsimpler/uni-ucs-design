@@ -28,15 +28,19 @@ description: 在使用 uni_modules/ucs-design-admin 的 uni-app 项目中新增�
 | 人员单选、多选 | [人员选择](components/ucs-admin-user-picker/ucs-admin-user-picker.vue) |
 | 通用选择容器 | [选择弹窗](components/ucs-admin-picker-dialog/ucs-admin-picker-dialog.vue) |
 | 角色和部门选择 | [角色选择](components/ucs-admin-role-picker/ucs-admin-role-picker.vue)、[部门选择](components/ucs-admin-department-picker/ucs-admin-department-picker.vue) |
-| 人员信息与成员维护 | [人员列](components/ucs-admin-member-dialog/member-columns.vue)、[成员弹窗](components/ucs-admin-member-dialog/ucs-admin-member-dialog.vue) |
+| 人员信息与成员维护 | [人员列](components/ucs-admin-member-dialog/member-columns.js)、[人员单元格](components/ucs-admin-member-dialog/member-cell.vue)、[成员弹窗](components/ucs-admin-member-dialog/ucs-admin-member-dialog.vue) |
 | 租户配置与开通 | [租户管理](pages/platform/tenant/tenant.vue) |
 | 数据范围和公共业务能力 | [ucs-admin-common](uniCloud/cloudfunctions/common/ucs-admin-common/README.md) |
 
 ## 初始化与页面布局
 
-- 页面保持 Vue 3 script setup 写法，显式引入使用的 Element Plus 组件、指令和样式，避免运行时无法解析组件。
+- 页面保持 Vue 3 script setup 写法，按需引入 Element Plus 组件。使用 [vLoading](common/directives/loading.js) 适配 Vapor 和 VDOM，保留模板中的 `v-loading` 写法。
+- Web 端在注册 Vapor 互操作插件后，通过[公共适配层](common/vapor.js)清理传给 Element Plus 的 class 前缀。VDOM 保持原生传递。该适配依赖 uni-app x 5.41 的内部互操作接口，升级后复核动态类名、弹窗、侧栏与表单尺寸。
+- 仅用于适配 Element Plus 的组件统一命名为 `ucs-admin-el-*`，目录与文件主名一致，组件名使用 `UcsAdminEl*`，页面引用使用 `AdminEl*`。承担布局或业务职责的组件沿用 `ucs-admin-*`。
+- 登录方式、用户详情和应用版本等页签统一使用 [ucs-admin-el-tabs](components/ucs-admin-el-tabs/ucs-admin-el-tabs.js)。通过 v-model 绑定选中项，items 提供唯一 name 和 label，面板内容使用同名插槽。disabled 控制整体禁用，type、stretch 和 tab-change 等透传给 ElTabs。让 ElTabs 和 ElTabPane 在同一 VDOM 渲染函数中创建，确保 Vapor 下能正确收集面板。
+- 上级菜单使用 ElSelect、ElTree、ElOption 组合，保留目录层级、搜索、顶级空值和禁选规则。回归时检查节点文字、筛选和选中回显。
 - [登录页面](loginPages/login/login.vue)位于 `loginPages/login/`，跳转使用 [loginPath](common/login-tenant.js)，与项目 pages.json 中登录页注册及 uniIdRouter.loginPage 保持一致。
-- 根入口通过 app.use() 安装 [框架插件](index.js)。Element Plus 中文配置、基础和深色样式、租户短链解析仅在 WEB 条件编译区加载，不在各页面重复初始化。
+- 根入口通过 app.use() 安装 [框架插件](index.js)。Web 端统一注册可用的 Vapor 互操作插件、配置中文语言包并解析租户短链。插件通过[全局样式入口](common/styles/index.css) 加载 Element Plus、暗色主题和 Admin 变量。页面仅引入业务样式，避免重复加载组件库样式。
 - 使用 [公共布局](components/ucs-admin-layout/ucs-admin-layout.vue)，复用公共样式 [variables.css](common/styles/variables.css)、[dialog.css](common/styles/dialog.css) 和表格样式，避免页面复制布局内部实现。
 
 | 布局契约 | 用途 |
@@ -90,7 +94,7 @@ description: 在使用 uni_modules/ucs-design-admin 的 uni-app 项目中新增�
 
 - 统一使用 ucs-admin-user-picker。部门负责人单选，部门和角色添加人员多选。组件负责搜索、分页、跨页选择、禁选及数量限制，不负责直接写入成员关系。
 - fetchUsers 接收 keyword/current/size，返回 errCode/data/total/current。其他分页接口由调用方转换，保留服务端纠正后的页码。
-- 共用 member-columns 展示头像和姓名、灰色账号、部门名称和灰色编码、性别、脱敏手机号、角色标签、状态。使用公共头像解析和角色标签组件，姓名用常规字号及字重。
+- 在 ElTable 下直接循环 memberColumns 渲染 ElTableColumn，避免跨 Vapor 组件丢失表格父级。共用 MemberCell 展示头像和姓名、灰色账号、部门名称和灰色编码、性别、脱敏手机号、角色标签、状态。使用公共头像解析和角色标签组件，姓名用常规字号及字重。
 - 选择弹窗仅包含选择列与人员信息列，不提供操作列。成员管理弹窗包含序号、人员信息列及按权限显示的移除操作。
 - 表单选择确认后回填。成员添加传 saving、closeOnConfirm=false，由调用方执行转入确认、添加和关闭；取消确认或提交失败保留选择。
 - 候选和成员列表通过 [member-list.js](uniCloud/cloudfunctions/uni-id-co/module/admin/member-list.js) 的 presentMembers 批量补全部门及角色名称，不逐人查询。仅返回展示所需字段。

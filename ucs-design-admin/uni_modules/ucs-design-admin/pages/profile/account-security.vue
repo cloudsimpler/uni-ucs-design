@@ -55,8 +55,6 @@ import AdminDialog from "../../components/ucs-admin-dialog/ucs-admin-dialog.vue"
 import { computed, ref } from 'vue';
 import { Iphone, Lock } from '@element-plus/icons-vue';
 import { ElButton, ElIcon } from 'element-plus';
-import 'element-plus/es/components/button/style/css.mjs';
-import 'element-plus/es/components/icon/style/css.mjs';
 import '../../common/styles/dialog.css';
 import ThirdPartyAuth from './third-party-auth.vue';
 import ChangePassword from './change-password.vue';

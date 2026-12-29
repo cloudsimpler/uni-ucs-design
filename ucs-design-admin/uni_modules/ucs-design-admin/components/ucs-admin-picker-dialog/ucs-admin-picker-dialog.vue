@@ -57,15 +57,11 @@
 <script setup>
 import AdminDialog from "../ucs-admin-dialog/ucs-admin-dialog.vue";
 import { ref, watch } from 'vue';
-import { ElButton, ElInput, ElPagination, ElScrollbar, vLoading } from 'element-plus';
+import { ElButton, ElInput, ElPagination, ElScrollbar } from 'element-plus';
+import { vLoading } from '@/uni_modules/ucs-design-admin/common/directives/loading.js';
 import { Search } from '@element-plus/icons-vue';
 import { PAGE_SIZES, PAGER_COUNT } from '../../common/pagination.js';
 import '../../common/styles/dialog.css';
-import 'element-plus/es/components/button/style/css.mjs';
-import 'element-plus/es/components/input/style/css.mjs';
-import 'element-plus/es/components/loading/style/css.mjs';
-import 'element-plus/es/components/pagination/style/css.mjs';
-import 'element-plus/es/components/scrollbar/style/css.mjs';
 
 const props = defineProps({
 	modelValue: Boolean,

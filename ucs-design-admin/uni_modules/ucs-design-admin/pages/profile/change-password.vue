@@ -47,12 +47,6 @@
 import { showOperationError } from '../../common/operation-error.js';
 import { computed, reactive, ref, watch } from 'vue';
 import { ElButton, ElForm, ElFormItem, ElInput, ElMessage, ElText } from 'element-plus';
-import 'element-plus/es/components/button/style/css.mjs';
-import 'element-plus/es/components/form/style/css.mjs';
-import 'element-plus/es/components/form-item/style/css.mjs';
-import 'element-plus/es/components/input/style/css.mjs';
-import 'element-plus/es/components/message/style/css.mjs';
-import 'element-plus/es/components/text/style/css.mjs';
 import { clearLocalSession } from '../../common/tenant-session.js';
 import { getLoginRedirectUrl, rememberLoginTenant } from '../../common/login-tenant.js';
 import { call } from './profile-api.js';

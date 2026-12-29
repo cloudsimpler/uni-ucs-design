@@ -45,11 +45,6 @@
 import { showOperationError } from '../../common/operation-error.js';
 import { nextTick, onBeforeUnmount, ref, reactive, watch } from 'vue';
 import { ElButton, ElForm, ElFormItem, ElInput, ElMessage } from 'element-plus';
-import 'element-plus/es/components/button/style/css.mjs';
-import 'element-plus/es/components/form/style/css.mjs';
-import 'element-plus/es/components/form-item/style/css.mjs';
-import 'element-plus/es/components/input/style/css.mjs';
-import 'element-plus/es/components/message/style/css.mjs';
 import { call } from './profile-api.js';
 import { describeRequestError } from '../../common/session-errors.js';
 const props = defineProps({ mobile: String });
