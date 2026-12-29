@@ -128,7 +128,7 @@
 			<el-form-item v-else label-width="0">
 				<div class="permission-field">
 					<text class="hint">
-						勾选页面或操作会自动勾选查询。取消查询或页面会清除该页面全部操作，代管权限需单独勾选。
+						勾选目录或页面会全选可授权的操作（含代管）。单选操作会补齐查询，取消查询会清除该页授权。
 					</text>
 					<text v-if="!treeLoading && !treeError && unavailableGrantCount" class="hint">
 						有 {{ unavailableGrantCount }} 项授权未显示在当前列表。{{ !readOnly && (auth.isAdmin || auth.packageAdministrator) ? '保存时会自动移除。' : '' }}
@@ -137,25 +137,28 @@
 						v-loading="treeLoading"
 						:aria-busy="treeLoading"
 						:key="treeVersion"
-						ref="treeRef"
 						:data="permissionTree"
 						node-key="key"
-						:props="{ label: 'label', children: 'children', disabled: nodeDisabled }"
-						show-checkbox
-						check-strictly
 						:expand-on-click-node="false"
 						class="authorization-tree"
-						@check="onAuthorizationCheck"
 					>
 						<template #empty>
 							<el-button v-if="!treeLoading && treeError" link type="primary" @click="loadAuthorization">菜单权限加载失败，点击重试</el-button>
 							<span v-else-if="!treeLoading">暂无菜单，请先在菜单管理中添加</span>
 						</template>
 						<template #default="{ data }">
-							<span class="tree-node">
-								<span>{{ data.label }}</span>
-								<small v-if="data.permission_id">{{ data.permission_id }}</small>
-							</span>
+							<el-checkbox
+								:model-value="states.get(data.key)?.checked"
+								:indeterminate="states.get(data.key)?.partial"
+								:disabled="saving || treeLoading || readOnly || data.disabled"
+								@click.stop
+								@change="toggleNode(data, $event)"
+							>
+								<span class="tree-node">
+									<span>{{ data.label }}</span>
+									<small v-if="data.permissionId">{{ data.permissionId }}</small>
+								</span>
+							</el-checkbox>
 						</template>
 					</el-tree>
 				</div>
@@ -176,52 +179,15 @@ import RecycleTools from '../../../components/ucs-admin-recycle-bin/RecycleTools
 import { clearLocalSession } from '../../../common/tenant-session.js';
 import { getLoginRedirectUrl } from '../../../common/login-tenant.js';
 import '../../../common/styles/dialog.css';
-import { ElButton, ElForm, ElFormItem, ElInput, ElTable, ElTableColumn, ElTag, ElTree } from 'element-plus';
+import { ElButton, ElCheckbox, ElForm, ElFormItem, ElInput, ElTable, ElTableColumn, ElTag, ElTree } from 'element-plus';
 import { vLoading } from '@/uni_modules/ucs-design-admin/common/directives/loading.js';
 
 import { useListPagination } from '../../../common/pagination.js';
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { Refresh, Search } from '@element-plus/icons-vue';
-import { menuTree } from '../../../common/menu.js';
+import { useAuthorizationTree } from '../../../common/authorization-tree.js';
 import store from '../../../common/store.js';
-function canGrantPage(menu, auth) {
-	return auth.isAdmin || (auth.menu_ids?.includes(menu.menu_id) &&
-		(!menu.readPermission || auth.permission?.includes(menu.readPermission)));
-}
-function authorizationTree(menus, permissions, auth = { isAdmin: true, permission: [] }) {
-	const grouped = new Map();
-	const pages = new Map(menus.map(menu => [menu.menu_id, menu]));
-	for (const permission of [...permissions].sort(
-		(a, b) => (a.sort || 0) - (b.sort || 0) || a.permission_id.localeCompare(b.permission_id)
-	)) {
-		const id = pages.has(permission.menu_id) ? permission.menu_id : '';
-		if (!grouped.has(id)) grouped.set(id, []);
-		grouped.get(id).push({
-			key: 'permission:' + permission.permission_id,
-			label: permission.permission_name,
-			permission_id: permission.permission_id,
-			isLeaf: true,
-			ownerMenu: id,
-			disabled: !auth.isAdmin && (!auth.permission?.includes(permission.permission_id) || (id && !canGrantPage(pages.get(id), auth)))
-		});
-	}
-	const visit = (nodes) =>
-		nodes
-			.map((menu) => ({
-				key: 'menu:' + menu.menu_id,
-				menu_id: menu.menu_id,
-				isPage: menu.menu_type === 1,
-				label: menu.name,
-				disabled: menu.menu_type === 1 && !canGrantPage(menu, auth),
-				children: [...visit(menu.children), ...(grouped.get(menu.menu_id) || [])]
-			}));
-	const result = visit(menuTree(menus));
-	if (grouped.has(''))
-		result.push({ key: 'group:invalid', label: '归属异常权限（需修正所属页面）', children: grouped.get('') });
-	return result;
-}
-
 const api = importTenantAdmin();
 const rows = ref([]),
 	menus = ref([]),
@@ -233,8 +199,7 @@ const rows = ref([]),
 	visible = ref(false),
 	readOnly = ref(false),
 	permissionMode = ref(false),
-	formRef = ref(),
-	treeRef = ref();
+	formRef = ref();
 const { keyword, appliedKeyword, pagination, search, changePage, listParams, syncPage } = useListPagination(load);
 const empty = () => ({ _id: '', role_id: '', role_name: '', comment: '', menu_ids: [], permission: [] });
 const form = reactive(empty());
@@ -252,8 +217,7 @@ const unavailableGrantCount = computed(() =>
 );
 const treeVersion = ref(0), treeLoading = ref(false), treeError = ref('');
 let treeEpoch = 0;
-const permissionTree = computed(() => authorizationTree(menus.value, permissions.value, auth.value));
-const nodeDisabled = (node) => saving.value || treeLoading.value || readOnly.value || node.disabled;
+const { permissionTree, states, toggleNode, restoreDependencies } = useAuthorizationTree(menus, form, permissions, auth);
 const rules = {
 	role_name: [{ required: true, whitespace: true, message: '请输入角色名称', trigger: 'blur' }],
 	role_id: [
@@ -294,12 +258,11 @@ async function edit(row, viewOnly = false, permissionsOnly = false) {
 	permissionMode.value = permissionsOnly;
 	treeLoading.value = permissionsOnly;
 	treeEpoch++;
-    if (permissionsOnly) {
-        treeVersion.value++;
-        menus.value = [];
-        permissions.value = [];
-        treeError.value = '';
-    }
+	if (permissionsOnly) {
+		menus.value = [];
+		permissions.value = [];
+		treeError.value = '';
+	}
 	readOnly.value = viewOnly;
 	Object.assign(form, empty(), row ? { ...row, menu_ids: [...(row.menu_ids || [])], permission: [...(row.permission || [])] } : {});
 	visible.value = true;
@@ -311,27 +274,6 @@ function editPermissions(row) {
 	return edit(row, !auth.value.update, true);
 }
 watch(visible, value => { if (!value) treeEpoch++; });
-function mergeAuthorization(result) {
-	menus.value = result.menus;
-	permissions.value = result.permissions;
-	const menuIds = new Set(form.menu_ids), permissionIds = new Set(form.permission);
-	const owners = new Set(permissions.value.filter(p => permissionIds.has(p.permission_id)).map(p => p.menu_id));
-	for (const menu of menus.value) {
-		if (menu.menu_type !== 1 || !canGrantPage(menu, auth.value)) continue;
-		if (!menuIds.has(menu.menu_id) && !owners.has(menu.menu_id)) continue;
-		menuIds.add(menu.menu_id);
-		if (menu.readPermission) permissionIds.add(menu.readPermission);
-	}
-	form.menu_ids = [...menuIds];
-	form.permission = [...permissionIds];
-}
-function findAuthorizationNode(key, nodes = permissionTree.value) {
-	for (const node of nodes) {
-		if (node.key === key) return node;
-		const child = findAuthorizationNode(key, node.children || []);
-		if (child) return child;
-	}
-}
 async function loadAuthorization() {
 	const epoch = ++treeEpoch;
 	treeLoading.value = true;
@@ -341,71 +283,15 @@ async function loadAuthorization() {
 		if (epoch !== treeEpoch || !visible.value) return;
 		auth.value = result.auth;
 		readOnly.value = !auth.value.update;
-		mergeAuthorization(result);
+		menus.value = result.menus;
+		permissions.value = result.permissions;
+		restoreDependencies();
 		treeVersion.value++;
-		await nextTick();
-		if (epoch === treeEpoch) refreshTreeChecks();
 	} catch (e) {
 		if (epoch === treeEpoch) treeError.value = message(e);
 	} finally {
 		if (epoch === treeEpoch) treeLoading.value = false;
 	}
-}
-function onAuthorizationCheck(node, state) {
-	if (saving.value || treeLoading.value || readOnly.value) { refreshTreeChecks(); return; }
-	syncPermissions(findAuthorizationNode(node.key) || node, state);
-}
-function refreshTreeChecks() {
-	if (!treeRef.value) return;
-	treeRef.value.setCheckedKeys([...form.menu_ids.map(id => 'menu:' + id), ...form.permission.map(id => 'permission:' + id)]);
-	const visit = node => {
-		if (node.disabled) return { total: 0, selected: 0 };
-		if (node.permission_id) return { total: 1, selected: Number(form.permission.includes(node.permission_id)) };
-		const children = (node.children || []).map(visit);
-		const total = node.isPage ? 1 : children.reduce((sum, child) => sum + child.total, 0);
-		const selected = node.isPage ? Number(form.menu_ids.includes(node.menu_id)) : children.reduce((sum, child) => sum + child.selected, 0);
-		const treeNode = treeRef.value.getNode(node.key);
-		if (treeNode) {
-			treeNode.checked = total > 0 && selected === total;
-			treeNode.indeterminate = selected > 0 && !treeNode.checked;
-		}
-		return { total, selected };
-	};
-	permissionTree.value.forEach(visit);
-}
-function syncPermissions(node, state) {
-	const selected = state.checkedKeys.includes(node.key);
-	const menuIds = new Set(form.menu_ids), permissionIds = new Set(form.permission);
-	const selectPage = (id, checked) => {
-		const menu = menus.value.find(item => item.menu_id === id);
-		if (!menu || !canGrantPage(menu, auth.value)) return;
-		if (checked) {
-			menuIds.add(id);
-			if (menu.readPermission) permissionIds.add(menu.readPermission);
-		}
-		else {
-			menuIds.delete(id);
-			permissions.value.filter(item => item.menu_id === id).forEach(item => permissionIds.delete(item.permission_id));
-		}
-	};
-	const toggle = data => {
-		if (data.disabled) return;
-		if (data.isPage) selectPage(data.menu_id, selected);
-		else if (data.permission_id) {
-			if (selected) {
-				permissionIds.add(data.permission_id);
-				if (data.ownerMenu) selectPage(data.ownerMenu, true);
-			} else {
-				permissionIds.delete(data.permission_id);
-				if (menus.value.some(menu => menu.menu_id === data.ownerMenu && menu.readPermission === data.permission_id))
-					selectPage(data.ownerMenu, false);
-			}
-		} else (data.children || []).filter(child => !child.permission_id).forEach(toggle);
-	};
-	toggle(node);
-	form.menu_ids = [...menuIds];
-	form.permission = [...permissionIds];
-	refreshTreeChecks();
 }
 async function save() {
 	if (saving.value || readOnly.value || treeLoading.value || treeError.value || !(await formRef.value.validate().catch(() => false))) return;
@@ -497,10 +383,6 @@ onBeforeUnmount(() => {
 }
 .authorization-tree :deep(.el-tree-node__content) {
 	min-height: 32px;
-}
-:global(.role-editor .authorization-tree .el-tree-node__content > .el-checkbox) {
-	margin-right: 8px;
-	flex-shrink: 0;
 }
 :global(.role-editor-overlay .el-overlay-dialog) {
 	overflow: hidden;

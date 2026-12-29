@@ -1007,7 +1007,44 @@ test('菜单操作权限定义复用菜单增删查改，编辑不能新增或�
   assert.equal((await editor.listPermissions({ menu_id })).data.length, 0)
 })
 
-test('页面授权联动查询并独立控制代管，云端拒绝缺少查询的角色', async () => {
+function authorizationTestTree(menus, form, permissions, auth) {
+  const { ref, computed } = require('vue')
+  const source = ['menu', 'authorization-tree'].map(name =>
+    fs.readFileSync(path.resolve(root, '../../../common/' + name + '.js'), 'utf8')
+      .replace(/^import .*$/gm, '').replace(/^export /gm, '')).join('\n')
+  const useTree = vm.runInNewContext(source + '\nuseAuthorizationTree', { computed })
+  return useTree(ref(menus), form, permissions && ref(permissions), auth && ref(auth))
+}
+
+test('角色目录只联动可授予项，租户产品全选和半选只改变页面范围', () => {
+  const menus = [{ menu_id: 'dir', menu_type: 0 }, ...['a', 'b', 'c'].map(menu_id =>
+    ({ menu_id, parent_id: 'dir', menu_type: 1 }))]
+  const { reactive } = require('vue')
+  const role = reactive({ menu_ids: [], permission: [] })
+  const t = authorizationTestTree(menus, role, ['custom', 'locked'].map(permission_id =>
+    ({ permission_id, menu_id: 'a' })), { menu_ids: ['a', 'b'], permission: ['custom'] })
+  const dir = t.permissionTree.value[0]
+  t.toggleNode(dir, true)
+  assert.deepEqual([...role.menu_ids], ['a', 'b'])
+  assert.deepEqual([...role.permission], ['custom'])
+  assert.equal(t.states.value.get(dir.key).checked, true)
+  t.toggleNode(dir.children[0], false)
+  assert.equal(t.states.value.get(dir.key).partial, true)
+  t.toggleNode(dir, false)
+  assert.equal(role.menu_ids.length + role.permission.length, 0)
+  const product = reactive({ menu_ids: ['b'] })
+  const p = authorizationTestTree(menus, product)
+  const parent = p.permissionTree.value[0]
+  assert.ok(p.states.value.get(parent.key).partial)
+  p.toggleNode(parent, true)
+  assert.deepEqual([...product.menu_ids].sort(), ['a', 'b', 'c'])
+  assert.equal(p.states.value.get(parent.key).checked, true)
+  assert.equal(product.permission, undefined)
+  p.toggleNode(parent, false)
+  assert.equal(product.menu_ids.length, 0)
+})
+
+test('角色全选包含代管，单项补齐查询，云端拒绝缺少查询的角色', async () => {
   const db = memoryDatabase()
   const menu_id = 'system_users'
   await db.collection('ucsdb-admin-menus').add({ menu_id, name: '系统用户', menu_type: 1, feature_scope: 'product' })
@@ -1023,31 +1060,27 @@ test('页面授权联动查询并独立控制代管，云端拒绝缺少查询�
   await assert.rejects(admin.saveRole({ ...payload, permission: [delegate] }), { errMsg: /查询权限/ })
   const result = await admin.getRoleAuthorization()
   assert.equal(result.menus[0].readPermission, read)
-  const compiler = require('vue/compiler-sfc')
-  const filename = path.resolve(root, '../../../pages/system/role/role.vue')
-  const { descriptor } = compiler.parse(fs.readFileSync(filename, 'utf8'), { filename })
-  const script = compiler.compileScript(descriptor, { id: 'role', genDefaultAs: 'component' })
-  const component = vm.runInNewContext(script.content.replace(/^import .*$/gm, '') + '\ncomponent', {
-    ...require('vue'), importTenantAdmin: () => ({}), useListPagination: () => ({}), usePaginationProps: () => ({}), menuTree: vm.runInNewContext(fs.readFileSync(path.resolve(root, '../../../common/menu.js'), 'utf8')
-      .replace(/^export /gm, '') + '\nmenuTree'),
-    onMounted() {}, onBeforeUnmount() {}, AdminDialog: {}, RecycleTools: {}, MemberDialog: {}, store: {}
-  })
-  const page = component.setup({}, { expose() {} })
-  page.auth.value = result.auth
-  page.mergeAuthorization(result)
-  const click = (key, selected) => page.syncPermissions(page.findAuthorizationNode(key), { checkedKeys: selected ? [key] : [] })
-  click('menu:' + menu_id, true)
-  assert.deepEqual([...page.form.permission], [read])
-  click('permission:UPDATE_UNI_ID_USERS', true)
-  assert.deepEqual([...page.form.permission], [read, 'UPDATE_UNI_ID_USERS'])
-  click('permission:' + read, false)
-  assert.equal(page.form.permission.length + page.form.menu_ids.length, 0)
-  click('permission:' + delegate, true)
-  assert.deepEqual([...page.form.menu_ids], [menu_id])
-  assert.deepEqual([...page.form.permission].sort(), [read, delegate].sort())
-  await admin.saveRole({ ...payload, permission: [...page.form.permission] })
-  click('menu:' + menu_id, false)
-  assert.equal(page.form.permission.length, 0)
+  const form = require('vue').reactive({ menu_ids: [menu_id], permission: [] })
+  const tree = authorizationTestTree(result.menus, form, result.permissions, result.auth)
+  tree.restoreDependencies()
+  const page = tree.permissionTree.value[0]
+  const click = (id, checked) => tree.toggleNode(page.children.find(p => p.permissionId === id), checked)
+  assert.equal(tree.states.value.get(page.key).partial, true)
+  assert.deepEqual([...form.permission], [read])
+  tree.toggleNode(page, true)
+  assert.deepEqual([...form.permission].sort(), result.permissions.map(p => p.permission_id).sort())
+  assert.equal(tree.states.value.get(page.key).checked, true)
+  click('UPDATE_UNI_ID_USERS', false)
+  assert.equal(tree.states.value.get(page.key).partial, true)
+  assert.ok(form.permission.includes(delegate))
+  click(read, false)
+  assert.equal(form.permission.length + form.menu_ids.length, 0)
+  click(delegate, true)
+  assert.deepEqual([...form.menu_ids], [menu_id])
+  assert.deepEqual([...form.permission].sort(), [read, delegate].sort())
+  await admin.saveRole({ ...payload, permission: [...form.permission] })
+  tree.toggleNode(page, false)
+  assert.equal(form.permission.length, 0)
 })
 
 test('初始菜单和权限完整，全部初始化记录显式标记为正常', () => {

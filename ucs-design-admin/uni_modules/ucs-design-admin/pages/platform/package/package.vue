@@ -55,7 +55,6 @@
 				<el-tree
 					:key="treeVersion"
 					:data="permissionTree"
-					:props="{ label: 'name' }"
 					node-key="key"
 					class="package-menu-tree"
 					aria-label="可分配页面"
@@ -67,12 +66,12 @@
 					</template>
 					<template #default="{ data }">
 						<el-checkbox
-							:model-value="isChecked(data)"
-							:indeterminate="data.menu_type === MENU_TYPE.DIRECTORY && !isChecked(data) && data.keys.some(key => checkedKeys.has(key))"
-							:disabled="saving || !auth.update"
+							:model-value="states.get(data.key)?.checked"
+							:indeterminate="states.get(data.key)?.partial"
+							:disabled="saving || loadingAuthorization || !auth.update || data.disabled"
 							@click.stop
 							@change="toggleNode(data, $event)"
-						>{{ data.name }}</el-checkbox>
+						>{{ data.label }}</el-checkbox>
 					</template>
 				</el-tree>
 			</div>
@@ -95,7 +94,8 @@ import { computed, onMounted, reactive, ref } from 'vue';
 import { ElAlert, ElButton, ElCheckbox, ElForm, ElFormItem, ElInput, ElMessage, ElMessageBox, ElTable, ElTableColumn, ElTree } from 'element-plus';
 import { vLoading } from '@/uni_modules/ucs-design-admin/common/directives/loading.js';
 import { Refresh, Search } from '@element-plus/icons-vue';
-import { menuTree, MENU_TYPE } from '../../../common/menu.js';
+import { useAuthorizationTree } from '../../../common/authorization-tree.js';
+import { MENU_TYPE } from '../../../common/menu.js';
 import '../platform-management.css';
 import { usePlatformList } from '../use-platform-list.js';
 
@@ -110,29 +110,8 @@ let selectedMenus = new Set();
 const editingPermissions = ref(false);
 const draft = reactive({ _id: '', package_code: '', name: '', remark: '' });
 const treeVersion = ref(0);
-const checkedKeys = ref(new Set());
-const menuKey = id => 'menu:' + id;
-const permissionTree = computed(() => {
-	const visit = nodes => nodes.map(node => {
-		const key = menuKey(node.menu_id);
-		const isPage = node.menu_type === MENU_TYPE.PAGE;
-		const children = isPage ? [] : visit(node.children);
-		return { ...node, key, children, keys: isPage ? [key] : children.flatMap(child => child.keys) };
-	});
-	return visit(menuTree(menus.value));
-});
-const isChecked = node => node.menu_type === MENU_TYPE.DIRECTORY
-	? node.keys.length > 0 && node.keys.every(key => checkedKeys.value.has(key))
-	: checkedKeys.value.has(node.key);
-
-function toggleNode(node, checked) {
-	const next = new Set(checkedKeys.value);
-	for (const key of node.keys) {
-		if (checked) next.add(key);
-		else next.delete(key);
-	}
-	checkedKeys.value = next;
-}
+const selection = reactive({ menu_ids: [] });
+const { permissionTree, states, toggleNode } = useAuthorizationTree(menus, selection);
 const message = e => describeRequestError(e, '操作失败，请重试').message;
 
 function open(row, permissionsOnly = false) {
@@ -153,15 +132,14 @@ async function loadAuthorization() {
 	authorizationLoaded.value = false;
 	loadingAuthorization.value = true;
 	menus.value = [];
-	checkedKeys.value = new Set();
+	selection.menu_ids = [];
 	try {
 		const result = await api.getProductPackageAuthorization();
 		if (id !== authorizationRequest) return;
 		if (result.errCode) throw result;
 		menus.value = result.menus;
-		checkedKeys.value = new Set(menus.value
-			.filter(menu => menu.menu_type === MENU_TYPE.PAGE && selectedMenus.has(menu.menu_id))
-			.map(menu => menuKey(menu.menu_id)));
+		selection.menu_ids = menus.value.filter(menu => menu.menu_type === MENU_TYPE.PAGE && selectedMenus.has(menu.menu_id))
+			.map(menu => menu.menu_id);
 		treeVersion.value++;
 		authorizationLoaded.value = true;
 	} catch (e) {
@@ -185,9 +163,7 @@ async function save() {
 			fields.package_code = draft.package_code;
 		}
 		if (editingPermissions.value) {
-			const menu_ids = menus.value.filter(node => node.menu_type === MENU_TYPE.PAGE && checkedKeys.value.has(menuKey(node.menu_id)))
-				.map(node => node.menu_id);
-			fields = { _id, menu_ids };
+			fields = { _id, menu_ids: selection.menu_ids };
 		}
 		const result = await api.saveProductPackage(fields);
 		if (result.errCode) throw result;
