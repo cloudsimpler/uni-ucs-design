@@ -20,5 +20,5 @@ defineProps({ names: { type: Array, default: () => [] } });
 }
 .role-tags .el-tag { max-width: 100%; }
 .role-tags :deep(.el-tag__content) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.empty { color: var(--el-text-color-secondary); font-size: 12px; }
+.empty { color: var(--el-text-color-secondary); font-size: var(--el-font-size-base); }
 </style>

@@ -12,7 +12,7 @@
 		<el-table-column prop="ip" label="IP" min-width="140" />
 		<el-table-column label="结果" width="90">
 			<template #default="{ row }">
-				<el-tag :type="row.state === 1 ? 'success' : 'danger'" size="small">
+				<el-tag :type="row.state === 1 ? 'success' : 'danger'">
 					{{ row.state === 1 ? '成功' : '失败' }}
 				</el-tag>
 			</template>

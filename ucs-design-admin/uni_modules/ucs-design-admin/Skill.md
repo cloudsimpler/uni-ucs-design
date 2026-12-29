@@ -37,6 +37,7 @@ description: 在使用 uni_modules/ucs-design-admin 的 uni-app 项目中新增�
 - 页面保持 Vue 3 script setup 写法，按需引入 Element Plus 组件。使用 [vLoading](common/directives/loading.js) 适配 Vapor 和 VDOM，保留模板中的 `v-loading` 写法。
 - Web 端在注册 Vapor 互操作插件后，通过[公共适配层](common/vapor.js)清理传给 Element Plus 的 class 前缀。VDOM 保持原生传递。该适配依赖 uni-app x 5.41 的内部互操作接口，升级后复核动态类名、弹窗、侧栏与表单尺寸。
 - 仅用于适配 Element Plus 的组件统一命名为 `ucs-admin-el-*`，目录与文件主名一致，组件名使用 `UcsAdminEl*`，页面引用使用 `AdminEl*`。承担布局或业务职责的组件沿用 `ucs-admin-*`。
+- 详情描述列表使用 [ucs-admin-el-descriptions](components/ucs-admin-el-descriptions/ucs-admin-el-descriptions.js)，通过 items 传入 label、value 和原生条目属性。需要自定义内容时指定唯一 name 并提供同名插槽，未指定 name 时以 label 为键。由页面计算条件字段，公共组件透传 column、border、label-width 等属性。
 - 登录方式、用户详情和应用版本等页签统一使用 [ucs-admin-el-tabs](components/ucs-admin-el-tabs/ucs-admin-el-tabs.js)。通过 v-model 绑定选中项，items 提供唯一 name 和 label，面板内容使用同名插槽。disabled 控制整体禁用，type、stretch 和 tab-change 等透传给 ElTabs。让 ElTabs 和 ElTabPane 在同一 VDOM 渲染函数中创建，确保 Vapor 下能正确收集面板。
 - 上级菜单使用 ElSelect、ElTree、ElOption 组合，保留目录层级、搜索、顶级空值和禁选规则。回归时检查节点文字、筛选和选中回显。
 - [登录页面](loginPages/login/login.vue)位于 `loginPages/login/`，跳转使用 [loginPath](common/login-tenant.js)，与项目 pages.json 中登录页注册及 uniIdRouter.loginPage 保持一致。
@@ -111,6 +112,11 @@ description: 在使用 uni_modules/ucs-design-admin 的 uni-app 项目中新增�
 - 部门和角色添加人员不设置固定提交人数上限；公共人员选择组件保留可选 limit，按具体业务需要传入。批量提交验证租户、系统用户身份、初始管理员和关联变化，事务失败回滚。完成后刷新名单和人数。
 - 人数列显示“人数”，值带“人”，0人保持灰色并可点击。角色人数按角色和用户去重，各角色人数之和不代表用户总数。
 
+## 状态标签
+
+- 页面、弹窗和回收站的主要业务状态使用 ElTag 默认尺寸，省略 size，不覆盖高度、字号和内边距。列表与详情共用状态判断、文案和颜色，保留可操作的开关。
+- 本人、角色、菜单类型、所属分组已删除等辅助标识使用 size="small"。版本静默更新的“不适用”属于主要状态。
+
 ## 空字段、图片与素材
 
 - 普通可选字段、备注、日期为空时留白，移除横杠、冗余 fallback 和空占位元素。保留“未配置”“未分配”“未分组”等业务状态及 0、0人、false 等有效值。日期显式判断空值，合法时间戳 0 正常格式化。
@@ -118,7 +124,8 @@ description: 在使用 uni_modules/ucs-design-admin 的 uni-app 项目中新增�
 - 空列表禁用全选，部分选中显示半选，加载和删除期间禁用相关操作。选中卡片仅保留主题边框，不加阴影。
 - 素材预览区域使用普通容器处理鼠标点击。卡片标题完整换行，长文件名允许断行；卡片同排等高，操作区靠左、靠底部。复用现有间距，不额外分割按钮区域。
 - 分组信息的复制操作使用 group_code，显示“复制分组编码”，不要复制文档 ID 冒充编码。
-- 业务图片复用 ucs-admin-image-upload，按用途指定目录。保存永久文件标识，通过 [storage.js](common/storage.js) 批量解析预览地址，上传期间禁止表单提交。
+- 表单单图使用 [ucs-admin-image-upload](components/ucs-admin-image-upload/ucs-admin-image-upload.vue)。由 [storage.js](common/storage.js) 上传并解析预览地址，v-model 只保存永久 fileID。上传期间禁止提交，按原业务配置大小上限、移除权限和提示。
+- 应用图标（app-icons）、菜单 App 端图标（menu-icons）和系统用户头像（user-avatar）随表单保存。菜单在临时地址不可用时允许本地预览。社区用户头像同用 user-avatar，编辑时通过 beforeCommit 接收 { fileID, previewUrl }，校验权限并立即保存，失败时抛错保留旧值。公共组件不调用用户接口。
 - 字典图标使用 dict-icons，不提供素材库选择，不自动登记素材或维护引用关系。素材模块保留分组、回收站和租户隔离，删除时不扫描无关业务表。
 - 公共回收站复用 [ucs-admin-recycle-bin](components/ucs-admin-recycle-bin/ucs-admin-recycle-bin.vue)。删除审计当前使用 delete_id/delete_name/delete_date，不把尚未实施的用户名快照视为已有字段。
 

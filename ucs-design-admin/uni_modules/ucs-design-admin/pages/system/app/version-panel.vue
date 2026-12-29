@@ -48,24 +48,17 @@
 			</el-table-column>
 			<el-table-column label="发布状态" width="100" align="center">
 				<template #default="{ row }">
-					<el-tag :type="row.stable_publish ? 'success' : 'info'">
-						{{ row.stable_publish ? '已发布' : '未发布' }}
-					</el-tag>
+					<VersionStatus :row="row" field="status" />
 				</template>
 			</el-table-column>
 			<el-table-column label="强制更新" width="100" align="center">
 				<template #default="{ row }">
-					<el-tag :type="row.is_mandatory ? 'warning' : 'info'" size="small">
-						{{ row.is_mandatory ? '开启' : '关闭' }}
-					</el-tag>
+					<VersionStatus :row="row" field="mandatory" />
 				</template>
 			</el-table-column>
 			<el-table-column label="静默更新" width="100" align="center">
 				<template #default="{ row }">
-					<el-tag v-if="row.type === 'wgt'" :type="row.is_silently ? 'success' : 'info'" size="small" disable-transitions>
-						{{ row.is_silently ? '开启' : '关闭' }}
-					</el-tag>
-					<span v-else class="hint">不适用</span>
+					<VersionStatus :row="row" field="silent" />
 				</template>
 			</el-table-column>
 			<el-table-column label="上传时间" width="170" align="center">
@@ -134,37 +127,13 @@
 		:close-on-click-modal="false"
 		@close="detail = null"
 	>
-		<el-descriptions :column="1" :label-style="{ width: '110px' }">
-			<el-descriptions-item label="应用">{{ app.name }}</el-descriptions-item>
-			<el-descriptions-item label="发布平台">
-				{{ detail.platform?.map(platformLabel).join(' / ') || detail.uni_platform || '' }}
-			</el-descriptions-item>
-			<el-descriptions-item label="版本号">{{ detail.version }}</el-descriptions-item>
-			<el-descriptions-item label="包类型">
-				{{ detail.type === 'wgt' ? 'WGT 资源包' : '原生安装包' }}
-			</el-descriptions-item>
-			<el-descriptions-item label="发布状态">
-				<el-tag :type="detail.stable_publish ? 'success' : 'info'" size="small">
-					{{ detail.stable_publish ? '已发布' : '未发布' }}
-				</el-tag>
-			</el-descriptions-item>
-			<el-descriptions-item label="更新内容">
-				<span class="version-detail-text">{{ detail.contents || '' }}</span>
-			</el-descriptions-item>
-			<el-descriptions-item
-				:label="detail.type === 'wgt' || detail.platform?.includes('Android') ? '下载链接' : '应用商店链接'"
-			>
-				<span class="version-detail-text">{{ detail.downloadUrl || detail.url || '' }}</span>
-			</el-descriptions-item>
-			<el-descriptions-item v-if="detail.type === 'wgt'" label="最低原生版本">
-				{{ detail.min_uni_version || '' }}
-			</el-descriptions-item>
-			<el-descriptions-item label="强制更新">{{ detail.is_mandatory ? '开启' : '关闭' }}</el-descriptions-item>
-			<el-descriptions-item label="静默更新">
-				{{ detail.type === 'wgt' ? (detail.is_silently ? '开启' : '关闭') : '不适用' }}
-			</el-descriptions-item>
-			<el-descriptions-item label="上传时间">{{ formatTime(detail.create_date) }}</el-descriptions-item>
-		</el-descriptions>
+		<AdminElDescriptions :items="versionItems" :column="1" label-width="110px">
+			<template #status><VersionStatus :row="detail" field="status" /></template>
+			<template #mandatory><VersionStatus :row="detail" field="mandatory" /></template>
+			<template #silent><VersionStatus :row="detail" field="silent" /></template>
+			<template #contents><span class="version-detail-text">{{ detail.contents }}</span></template>
+			<template #link><span class="version-detail-text">{{ detail.downloadUrl || detail.url }}</span></template>
+		</AdminElDescriptions>
 	</AdminDialog>
 	<AdminDialog
 		v-model="editor"
@@ -257,6 +226,8 @@
 </template>
 
 <script setup>
+import VersionStatus from './version-status.js';
+import AdminElDescriptions from '../../../components/ucs-admin-el-descriptions/ucs-admin-el-descriptions.js';
 import AdminDialog from "../../../components/ucs-admin-dialog/ucs-admin-dialog.vue";
 import { importTenantAdmin, describeRequestError, tableLoadError } from '../../../common/session-errors.js';
 import { showOperationError } from '../../../common/operation-error.js';
@@ -264,7 +235,7 @@ import RecycleTools from '../../../components/ucs-admin-recycle-bin/RecycleTools
 import { PAGE_SIZE, PAGE_SIZES, PAGER_COUNT } from '../../../common/pagination.js';
 import '../../../common/styles/dialog.css';
 import AdminElTabs from '../../../components/ucs-admin-el-tabs/ucs-admin-el-tabs.js';
-import { ElButton, ElDescriptions, ElDescriptionsItem, ElForm, ElFormItem, ElInput, ElPagination, ElProgress, ElRadio, ElRadioGroup, ElSwitch, ElTable, ElTableColumn, ElTag, ElUpload } from 'element-plus';
+import { ElButton, ElForm, ElFormItem, ElInput, ElPagination, ElProgress, ElRadio, ElRadioGroup, ElSwitch, ElTable, ElTableColumn, ElUpload } from 'element-plus';
 import { vLoading } from '@/uni_modules/ucs-design-admin/common/directives/loading.js';
 
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
@@ -307,6 +278,27 @@ function changePage(value) {
 	load();
 }
 const platformLabel = (platform) => (platform === 'Harmony' ? 'HarmonyOS' : platform);
+const versionItems = computed(() => {
+	const row = detail.value;
+	if (!row) return [];
+	const wgt = row.type === 'wgt';
+	const items = [
+		{ label: '应用', value: props.app.name },
+		{ label: '发布平台', value: row.platform?.map(platformLabel).join(' / ') || row.uni_platform },
+		{ label: '版本号', value: row.version },
+		{ label: '包类型', value: wgt ? 'WGT 资源包' : '原生安装包' },
+		{ label: '发布状态', name: 'status' },
+		{ label: '更新内容', name: 'contents' },
+		{ label: wgt || row.platform?.includes('Android') ? '下载链接' : '应用商店链接', name: 'link' }
+	];
+	if (wgt) items.push({ label: '最低原生版本', value: row.min_uni_version });
+	items.push(
+		{ label: '强制更新', name: 'mandatory' },
+		{ label: '静默更新', name: 'silent' },
+		{ label: '上传时间', value: formatTime(row.create_date) }
+	);
+	return items;
+});
 const platformTabs = platforms.map(name => ({ name, label: platformLabel(name) }));
 const empty = () => ({
 	_id: '',

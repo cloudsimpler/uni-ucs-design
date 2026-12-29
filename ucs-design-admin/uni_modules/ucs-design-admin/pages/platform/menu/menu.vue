@@ -273,42 +273,12 @@
 				</div>
 			</el-form-item>
 			<el-form-item v-if="isDirectory(form) || form.client_type.includes('app')" label="App端图标">
-				<div class="field">
-					<div class="app-icon-upload">
-						<el-upload
-							class="app-icon-uploader"
-							ref="appIconUploadRef"
-							accept="image/jpeg,image/png,image/webp"
-							:show-file-list="false"
-							:disabled="saving || iconUploading"
-							:before-upload="beforeAppIconUpload"
-							:http-request="uploadAppIcon"
-							:on-success="clearIconUploadFiles"
-							:on-error="iconUploadFailed"
-						>
-							<div
-								class="app-icon-trigger"
-								:class="{ 'is-uploading': iconUploading }"
-								:aria-label="form.app_icon ? '更换图标' : '上传图标'"
-								:aria-busy="iconUploading"
-							>
-								<el-image v-if="form.app_icon" :src="appIconPreview" fit="contain" class="app-icon-preview">
-									<template #error><span class="hint">预览不可用</span></template>
-								</el-image>
-								<div v-else class="app-icon-placeholder">
-									<el-icon :size="24"><Plus /></el-icon>
-									<text>上传图标</text>
-								</div>
-								<div v-if="iconUploading" class="app-icon-mask">
-									<el-icon class="is-loading"><Loading /></el-icon>
-									<text>上传中</text>
-								</div>
-								<div v-else-if="form.app_icon" class="app-icon-replace">更换图标</div>
-							</div>
-						</el-upload>
-					</div>
-					<text class="hint">支持 JPG、PNG、WebP，保存菜单后生效。</text>
-				</div>
+				<ucs-admin-image-upload
+					v-if="editorVisible" v-model="form.app_icon" label="图标" directory="menu-icons"
+					:width="96" :max-size-mb="null" :removable="false" :disabled="saving || editorLoading"
+					local-preview-fallback hint="支持 JPG、PNG、WebP，保存菜单后生效。"
+					@uploading-change="iconUploading = $event" @error="$event && showOperationError($event)"
+				/>
 			</el-form-item>
 			<el-form-item
 				v-if="form.menu_type === MENU_TYPE.PAGE && form.client_type.includes('app')"
@@ -333,12 +303,13 @@
 </template>
 
 <script setup>
+import UcsAdminImageUpload from '../../../components/ucs-admin-image-upload/ucs-admin-image-upload.vue';
 import AdminDialog from "../../../components/ucs-admin-dialog/ucs-admin-dialog.vue";
 import { importTenantAdmin, describeRequestError, tableLoadError } from '../../../common/session-errors.js';
 import { showOperationError } from '../../../common/operation-error.js';
 import RecycleTools from '../../../components/ucs-admin-recycle-bin/RecycleTools.vue';
 import '../../../common/styles/dialog.css';
-import { ElAlert, ElButton, ElCheckbox, ElCheckboxGroup, ElForm, ElFormItem, ElIcon, ElImage, ElInput, ElInputNumber, ElOption, ElRadioButton, ElRadioGroup, ElSelect, ElSwitch, ElTable, ElTableColumn, ElTag, ElTree, ElUpload } from 'element-plus';
+import { ElAlert, ElButton, ElCheckbox, ElCheckboxGroup, ElForm, ElFormItem, ElIcon, ElInput, ElInputNumber, ElOption, ElRadioButton, ElRadioGroup, ElSelect, ElSwitch, ElTable, ElTableColumn, ElTag, ElTree } from 'element-plus';
 import { vLoading } from '@/uni_modules/ucs-design-admin/common/directives/loading.js';
 import '../../../common/styles/tree-table.css';
 
@@ -346,7 +317,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'v
 import { ElMessage, ElMessageBox } from 'element-plus';
 import AdminIcon from '../../../components/ucs-admin-icon/ucs-admin-icon.vue';
 import { availableIcons as icons, loadIcons } from '../../../common/icons.js';
-import { Plus, Refresh, Search, Loading } from '@element-plus/icons-vue';
+import { Refresh, Search } from '@element-plus/icons-vue';
 import store from '../../../common/store.js';
 import {
 	MENU_TYPE,
@@ -401,73 +372,8 @@ const emptyForm = () => ({
 	enable: true
 });
 const form = reactive(emptyForm());
-const iconUploading = ref(false),
-	appIconPreview = ref('');
+const iconUploading = ref(false);
 let editorSession = 0;
-async function resolveAppIcon(fileID) {
-	if (/^https?:\/\//i.test(fileID || '')) return fileID;
-	if (!/^cloud:\/\//i.test(fileID || '')) return '';
-	try {
-		const result = await uniCloud.getTempFileURL({ fileList: [fileID] });
-		return result.fileList?.find((item) => item.fileID === fileID)?.tempFileURL || '';
-	} catch {
-		return '';
-	}
-}
-const appIconUploadRef = ref();
-let localIconUrl = '';
-function releaseLocalIcon() {
-	if (localIconUrl) URL.revokeObjectURL(localIconUrl);
-	localIconUrl = '';
-}
-function clearIconUploadFiles() {
-	appIconUploadRef.value?.clearFiles();
-}
-function iconUploadFailed(error) {
-	clearIconUploadFiles();
-	showOperationError(message(error));
-}
-function beforeAppIconUpload(file) {
-	if (saving.value || iconUploading.value || !editorVisible.value) return false;
-	if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || !file.size) {
-		showOperationError('请选择有效的 JPG、PNG 或 WebP 图片');
-		return false;
-	}
-	return true;
-}
-async function uploadAppIcon({ file, onProgress }) {
-	const session = editorSession;
-	iconUploading.value = true;
-	const filePath = URL.createObjectURL(file);
-	let retained = false;
-	try {
-		const ext = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' }[file.type];
-		await uni.getImageInfo({ src: filePath });
-		const result = await uniCloud.uploadFile({
-			filePath,
-			cloudPath: `menu-icons/${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`,
-			cloudPathAsRealPath: true,
-			fileType: 'image',
-			onUploadProgress: ({ loaded, total }) =>
-				onProgress({ percent: total ? Math.min(99, Math.round((loaded * 100) / total)) : 0 })
-		});
-		if (!/^(https?:\/\/|cloud:\/\/)[^\s<>]+$/i.test(result.fileID || '')) throw new Error('上传未返回有效的图片地址');
-		const preview = await resolveAppIcon(result.fileID);
-		if (session === editorSession && editorVisible.value) {
-			releaseLocalIcon();
-			form.app_icon = result.fileID;
-			appIconPreview.value = preview || filePath;
-			if (!preview) {
-				localIconUrl = filePath;
-				retained = true;
-			}
-		}
-		return result;
-	} finally {
-		if (!retained) URL.revokeObjectURL(filePath);
-		iconUploading.value = false;
-	}
-}
 const tree = computed(() => menuTree(rows.value));
 const rootRows = computed(() => filterTree(tree.value, appliedKeyword.value));
 const hasInvalidType = computed(() =>
@@ -575,8 +481,6 @@ function search() {
 }
 async function openEditor(row, parent = '') {
 	const session = ++editorSession;
-	releaseLocalIcon();
-	appIconPreview.value = '';
 	editing.value = Boolean(row);
 	originalUrl.value = row?.url || '';
 	Object.assign(
@@ -616,9 +520,6 @@ async function openEditor(row, parent = '') {
 	} finally {
 		if (session === editorSession) editorLoading.value = false;
 	}
-	const icon = form.app_icon;
-	const preview = await resolveAppIcon(icon);
-	if (session === editorSession && form.app_icon === icon) appIconPreview.value = preview;
 }
 function changeType(value) {
 	if (value === MENU_TYPE.DIRECTORY) {
@@ -698,74 +599,17 @@ async function remove(row) {
 }
 onMounted(load);
 onBeforeUnmount(() => {
-	releaseLocalIcon();
 	requestId++;
 	editorSession++;
 });
 </script>
 
 <style scoped>
-.client-tags,
-.app-icon-upload {
-	display: flex;
-	align-items: center;
-	gap: 8px;
-}
 .client-tags {
-	justify-content: center;
-}
-.app-icon-uploader :deep(.el-upload) {
-	border: 1px dashed var(--el-border-color);
-	border-radius: 6px;
-	overflow: hidden;
-	transition: border-color 0.2s;
-}
-.app-icon-uploader :deep(.el-upload:hover),
-.app-icon-uploader :deep(.el-upload:focus-visible) {
-	border-color: var(--el-color-primary);
-}
-.app-icon-trigger {
-	position: relative;
-	width: 96px;
-	height: 96px;
-	line-height: 1.5;
-}
-.app-icon-preview {
-	width: 100%;
-	height: 100%;
-	display: block;
-}
-.app-icon-placeholder,
-.app-icon-mask {
 	display: flex;
-	flex-direction: column;
 	align-items: center;
 	justify-content: center;
-	gap: 6px;
-	width: 100%;
-	height: 100%;
-	font-size: 12px;
-}
-.app-icon-placeholder {
-	color: var(--el-text-color-secondary);
-}
-.app-icon-replace,
-.app-icon-mask {
-	position: absolute;
-	inset: auto 0 0;
-	background: var(--el-overlay-color-light);
-	color: #fff;
-	font-size: 12px;
-	text-align: center;
-}
-.app-icon-replace {
-	padding: 4px 0;
-}
-.app-icon-mask {
-	inset: 0;
-}
-.is-uploading {
-	cursor: wait;
+	gap: 8px;
 }
 .menu-search :deep(.el-input) {
 	width: 230px;

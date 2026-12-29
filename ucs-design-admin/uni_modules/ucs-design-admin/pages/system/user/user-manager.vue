@@ -267,49 +267,15 @@
 						<el-input v-model.trim="form.mobile" :placeholder="isEmployee ? '请输入手机号' : '请输入手机号（选填）'" maxlength="11" />
 					</el-form-item>
 					<el-form-item label="头像" class="user-avatar-field">
-						<template v-if="!customer">
-							<ucs-admin-image-upload v-if="editorVisible" v-model="form.avatar" label="头像" directory="user-avatar"
-								fit="cover" :initial-preview="form.avatarPreview" :max-size-mb="null" :disabled="saving || readOnly"
-								@uploading-change="avatarUploading = $event" @error="avatarError = $event" />
-							<text v-if="avatarError" class="user-avatar-error">{{ avatarError }}</text>
-						</template>
-						<div v-else class="user-profile-strip">
-							<el-upload
-								ref="avatarUploadRef"
-								class="user-avatar-uploader"
-								accept="image/jpeg,image/png,image/webp"
-								:show-file-list="false"
-								:disabled="saving || readOnly || avatarUploading"
-								:before-upload="beforeAvatarUpload"
-								:http-request="uploadUserAvatar"
-								:on-success="clearAvatarFiles"
-								:on-error="avatarUploadFailed"
-							>
-								<div
-									class="user-avatar-trigger"
-									:aria-label="form.avatar ? '更换头像' : '上传头像'"
-									:aria-busy="avatarUploading"
-								>
-									<el-image v-if="form.avatar" :src="form.avatarPreview" fit="cover" class="user-avatar-preview">
-										<template #error><span class="user-field-help">预览不可用</span></template>
-									</el-image>
-									<div v-else class="user-avatar-placeholder">
-										<el-icon :size="24"><Plus /></el-icon>
-										<text>上传头像</text>
-									</div>
-									<div v-if="avatarUploading" class="user-avatar-mask">
-										<el-icon class="is-loading"><Loading /></el-icon>
-										<text>上传中</text>
-									</div>
-									<div v-else-if="form.avatar && !readOnly" class="user-avatar-replace">更换头像</div>
-								</div>
-							</el-upload>
-							<div class="user-profile-caption">
-								<text class="user-field-help">支持 JPG、PNG、WebP 图片{{ editingId ? '，上传后立即保存' : '' }}</text>
-								<el-progress v-if="avatarUploading" :percentage="avatarProgress" :stroke-width="4" />
-								<text v-if="avatarError" class="user-avatar-error">{{ avatarError }}</text>
-							</div>
-						</div>
+						<ucs-admin-image-upload
+							v-if="editorVisible" v-model="form.avatar" label="头像" directory="user-avatar"
+							fit="cover" :initial-preview="form.avatarPreview" :max-size-mb="null" :removable="!customer"
+							:disabled="saving || readOnly || !(editingId ? canWrite : canCreate)"
+							:before-commit="customer && editingId ? saveCustomerAvatar : undefined"
+							:hint="customer && editingId ? '支持 JPG、PNG、WebP 图片，上传后立即保存。' : ''"
+							@uploading-change="avatarUploading = $event" @error="avatarError = $event"
+						/>
+						<span v-if="avatarError" class="user-avatar-error">{{ avatarError }}</span>
 					</el-form-item>
 				</div>
 			</div>
@@ -445,17 +411,17 @@ import { clearLocalSession, exitDelegation, setDelegation } from '../../../commo
 import { getLoginRedirectUrl } from '../../../common/login-tenant.js';
 import { defaultMenuRoute } from '../../../common/navigation.js';
 import '../../../common/styles/dialog.css';
-import { ElAlert, ElAvatar, ElButton, ElButtonGroup, ElCheckbox, ElCheckboxGroup, ElDropdown, ElDropdownItem, ElDropdownMenu, ElForm, ElFormItem, ElIcon, ElImage, ElInput, ElPagination, ElProgress, ElRadio, ElRadioButton, ElRadioGroup, ElTable, ElTableColumn, ElTag, ElUpload } from 'element-plus';
+import { ElAlert, ElAvatar, ElButton, ElButtonGroup, ElCheckbox, ElCheckboxGroup, ElDropdown, ElDropdownItem, ElDropdownMenu, ElForm, ElFormItem, ElIcon, ElInput, ElPagination, ElRadio, ElRadioButton, ElRadioGroup, ElTable, ElTableColumn, ElTag } from 'element-plus';
 import { vLoading } from '@/uni_modules/ucs-design-admin/common/directives/loading.js';
 
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
-import { Delete, Plus, Refresh, Search, ArrowDown, Loading, Check, CopyDocument } from '@element-plus/icons-vue';
+import { Delete, Refresh, Search, ArrowDown, Check, CopyDocument } from '@element-plus/icons-vue';
 import dayjs from 'dayjs';
 import manifest from '@/manifest.json';
 import UserRecycleBin from '../../../components/ucs-admin-recycle-bin/ucs-admin-recycle-bin.vue';
 import UserDetail from './user-detail.vue';
-import { uploadAvatarImage, resolveUserAvatars } from '../../../common/avatar.js';
+import { resolveUserAvatars } from '../../../common/avatar.js';
 import UcsAdminImageUpload from '../../../components/ucs-admin-image-upload/ucs-admin-image-upload.vue';
 import store from '@/uni_modules/ucs-design-admin/common/store.js';
 
@@ -696,69 +662,28 @@ const passwordRules = [
 ];
 const validateNickname = (rule, value, callback) =>
 	callback(value && (value.includes('@') || /^\d+$/.test(value)) ? new Error(nameLabel.value + '不能包含 @ 或为纯数字') : undefined);
-const avatarUploading = ref(false),
-	avatarProgress = ref(0),
-	avatarError = ref('');
-const avatarUploadRef = ref();
-const clearAvatarFiles = () => avatarUploadRef.value?.clearFiles();
-const avatarUploadFailed = (error) => {
-	clearAvatarFiles();
-	if (!disposed) avatarError.value = message(error);
-};
-const beforeAvatarUpload = (file) => {
-	if (saving.value || readOnly.value || avatarUploading.value || disposed || !editorVisible.value) return false;
-	avatarError.value = '';
-	if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || !file.size) {
-		avatarError.value = '请选择有效的 JPG、PNG 或 WebP 图片';
-		return false;
-	}
-	return true;
-};
-const uploadUserAvatar = async ({ file, onProgress }) => {
-	const currentForm = form.value;
-	const targetUid = editingId.value;
-	avatarUploading.value = true;
-	avatarProgress.value = 0;
-	avatarError.value = '';
-	const filePath = URL.createObjectURL(file);
-	let uploaded = false;
+const avatarUploading = ref(false), avatarError = ref('');
+async function saveCustomerAvatar({ fileID, previewUrl }) {
+	const uid = editingId.value;
+	if (!props.customer || !uid || readOnly.value || !canWrite.value || !editorVisible.value || disposed)
+		throw new Error('当前无法修改头像');
 	try {
-		const avatar = await uploadAvatarImage(
-			{ path: filePath, type: file.type, size: file.size },
-			{
-				storage: uniCloud,
-				checkImage: (src) => uni.getImageInfo({ src }),
-				onProgress: (value) => {
-					avatarProgress.value = value;
-					onProgress({ percent: value });
-				}
-			}
-		);
-		uploaded = true;
-		if (targetUid) {
-			await call('updateUser', { uid: targetUid, avatar: avatar.avatar });
-			if (targetUid === uniCloud.getCurrentUserInfo().uid) store.userInfoVersion++;
-		}
-		if (!disposed) {
-			if (form.value === currentForm) {
-				Object.assign(form.value, avatar);
-				if (targetUid) Object.assign(original.value, avatar);
-			}
-			if (targetUid) {
-				const row = users.value.find((user) => user._id === targetUid);
-				if (row) Object.assign(row, avatar);
-				detailRef.value?.updateAvatar(targetUid, avatar);
-				ElMessage.success('头像已更新');
-			}
-		}
-		return avatar;
-	} catch (e) {
-		throw new Error((uploaded ? '图片已上传，头像保存失败：' : '头像上传失败：') + message(e));
-	} finally {
-		URL.revokeObjectURL(filePath);
-		avatarUploading.value = false;
+		await call('updateUser', { uid, avatar: fileID });
+	} catch (error) {
+		throw new Error('图片已上传，头像保存失败：' + message(error));
 	}
-};
+	if (uid === uniCloud.getCurrentUserInfo().uid) store.userInfoVersion++;
+	if (disposed) return;
+	const avatar = { avatar: fileID, avatarPreview: previewUrl };
+	if (editingId.value === uid) {
+		form.value.avatarPreview = previewUrl;
+		Object.assign(original.value, avatar);
+	}
+	const row = users.value.find(user => user._id === uid);
+	if (row) Object.assign(row, avatar);
+	detailRef.value?.updateAvatar(uid, avatar);
+	ElMessage.success('头像已更新');
+}
 const confirmInitialPassword = (rule, value, callback) =>
 	callback(value === form.value.password ? undefined : new Error('两次密码不一致'));
 const openEditor = async (row, detail = false) => {
@@ -1154,76 +1079,6 @@ const resetPassword = async () => {
 	letter-spacing: 3px;
 	overflow-wrap: anywhere;
 	user-select: all;
-}
-.user-profile-strip {
-	display: flex;
-	flex-direction: column;
-	gap: 8px;
-	width: 100%;
-	min-width: 0;
-	align-items: flex-start;
-}
-.user-avatar-uploader {
-	flex-shrink: 0;
-}
-.user-avatar-uploader :deep(.el-upload) {
-	border: 1px dashed var(--el-border-color);
-	border-radius: 6px;
-	overflow: hidden;
-	background: var(--el-bg-color);
-	transition: border-color 0.2s;
-}
-.user-avatar-uploader :deep(.el-upload:hover),
-.user-avatar-uploader :deep(.el-upload:focus-visible) {
-	border-color: var(--el-color-primary);
-}
-.user-avatar-trigger {
-	position: relative;
-	width: 96px;
-	height: 96px;
-	line-height: 1.5;
-}
-.user-avatar-preview {
-	display: block;
-	width: 100%;
-	height: 100%;
-}
-.user-avatar-placeholder,
-.user-avatar-mask {
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	justify-content: center;
-	gap: 6px;
-	width: 100%;
-	height: 100%;
-	font-size: 12px;
-}
-.user-avatar-placeholder {
-	color: var(--el-text-color-secondary);
-}
-.user-avatar-replace,
-.user-avatar-mask {
-	position: absolute;
-	inset: auto 0 0;
-	background: var(--el-overlay-color-light);
-	color: #fff;
-	font-size: 12px;
-	text-align: center;
-}
-.user-avatar-replace {
-	padding: 4px 0;
-}
-.user-avatar-mask {
-	inset: 0;
-	cursor: wait;
-}
-.user-profile-caption {
-	width: 100%;
-	min-width: 0;
-}
-.user-profile-caption .user-field-help {
-	margin-top: 0;
 }
 .user-editor-section + .user-editor-section {
 	margin-top: 28px;

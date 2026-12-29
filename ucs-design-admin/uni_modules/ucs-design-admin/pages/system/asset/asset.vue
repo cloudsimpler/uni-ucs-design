@@ -92,12 +92,9 @@
   </template>
  </AdminDialog>
  <AdminDialog v-model="groupInfoVisible" title="分组信息" width="520px" align-center class="asset-dialog admin-form-dialog">
-  <el-descriptions v-if="groupInfo" :column="1" border class="group-info">
-   <el-descriptions-item label="分组名称">{{ groupInfo.name }}</el-descriptions-item>
-   <el-descriptions-item label="分组编码">{{ groupInfo.group_code }}</el-descriptions-item>
-   <el-descriptions-item label="分组 ID"><span class="group-id">{{ groupInfo._id }}</span></el-descriptions-item>
-   <el-descriptions-item label="创建时间">{{ groupInfo.create_date != null ? dateLabel(groupInfo.create_date, true) : '' }}</el-descriptions-item>
-  </el-descriptions>
+  <AdminElDescriptions v-if="groupInfo" :items="groupItems" :column="1" border class="group-info">
+   <template #id><span class="group-id">{{ groupInfo._id }}</span></template>
+  </AdminElDescriptions>
   <template #footer><el-button type="primary" :disabled="!groupInfo?.group_code" @click="copyGroupCode">复制分组编码</el-button></template>
  </AdminDialog>
  <AdminDialog v-model="uploadVisible" title="上传素材" width="600px" align-center :close-on-click-modal="false" :close-on-press-escape="!uploading" :show-close="!uploading" class="asset-dialog admin-form-dialog">
@@ -123,7 +120,14 @@
  <AdminDialog v-model="previewVisible" title="素材详情" width="760px" align-center class="asset-dialog admin-form-dialog" @closed="selected = null">
   <template v-if="selected">
    <div class="preview-content"><img v-if="selected.type === 'image'" :src="urls[selected.file_id]" :alt="selected.name" /><video v-else-if="selected.type === 'video'" :src="urls[selected.file_id]" :poster="urls[selected.cover_file_id]" controls /><audio v-else-if="selected.type === 'audio'" :src="urls[selected.file_id]" controls /><el-icon v-else :size="64"><Document /></el-icon></div>
-   <el-descriptions :column="1" border class="asset-detail-info"><el-descriptions-item label="fileID"><div class="file-id-row"><span class="file-id-value">{{ selected.file_id }}</span><el-button link type="primary" @click="copyId(selected)">复制</el-button></div></el-descriptions-item><el-descriptions-item label="素材名称">{{ selected.name }}</el-descriptions-item><el-descriptions-item label="文件类型">{{ selected.ext.toUpperCase() }}</el-descriptions-item><el-descriptions-item label="文件大小">{{ sizeLabel(selected.size) }}</el-descriptions-item><el-descriptions-item v-if="selected.type === 'image' && resolution(selected)" label="分辨率">{{ resolution(selected) }}</el-descriptions-item><el-descriptions-item label="所属分组">{{ groups.find(item => item._id === selected.group_id)?.name || types[selected.type] }}</el-descriptions-item><el-descriptions-item v-if="selected.create_name" label="上传人">{{ selected.create_name }}</el-descriptions-item><el-descriptions-item label="上传时间">{{ dateLabel(selected.create_date, true) }}</el-descriptions-item></el-descriptions>
+   <AdminElDescriptions :items="assetItems" :column="1" border class="asset-detail-info">
+    <template #fileId>
+     <div class="file-id-row">
+      <span class="file-id-value">{{ selected.file_id }}</span>
+      <el-button link type="primary" @click="copyId(selected)">复制</el-button>
+     </div>
+    </template>
+   </AdminElDescriptions>
 
   </template>
   <template #footer><el-button :loading="copyingAddress" :disabled="!selected" @click="copyAddress(selected)">复制临时地址</el-button><el-button type="primary" :loading="downloading" @click="downloadFile(selected)">下载文件</el-button></template>
@@ -131,6 +135,7 @@
 </template>
 
 <script setup>
+import AdminElDescriptions from '../../../components/ucs-admin-el-descriptions/ucs-admin-el-descriptions.js';
 import AdminDialog from "../../../components/ucs-admin-dialog/ucs-admin-dialog.vue";
 import { ElScrollbar } from 'element-plus';
 import { importTenantAdmin, describeRequestError, tableLoadError } from '../../../common/session-errors.js';
@@ -141,7 +146,7 @@ import RecycleTools from '../../../components/ucs-admin-recycle-bin/RecycleTools
 import { PAGE_SIZE } from '../../../common/pagination.js';
 import '../../../common/styles/dialog.css';
 import { computed, onMounted, onBeforeUnmount, reactive, ref } from 'vue';
-import { ElAlert, ElButton, ElCheckbox, ElDescriptions, ElDescriptionsItem, ElDropdown, ElDropdownItem, ElDropdownMenu, ElForm, ElFormItem, ElIcon, ElInput, ElMessage, ElMessageBox, ElOption, ElProgress, ElSelect, ElUpload } from 'element-plus';
+import { ElAlert, ElButton, ElCheckbox, ElDropdown, ElDropdownItem, ElDropdownMenu, ElForm, ElFormItem, ElIcon, ElInput, ElMessage, ElMessageBox, ElOption, ElProgress, ElSelect, ElUpload } from 'element-plus';
 import { vLoading } from '@/uni_modules/ucs-design-admin/common/directives/loading.js';
 import { ArrowDown, ArrowRight, Delete, Document, Folder, Grid, Headset, MoreFilled, Picture, Plus, Refresh, Search, Upload, UploadFilled, VideoPlay } from '@element-plus/icons-vue';
 import { resolveFileUrls } from '../../../common/storage.js';
@@ -169,10 +174,34 @@ const groupInfoVisible = ref(false), groupInfo = ref(null);
 const message = e => describeRequestError(e, '操作失败，请重试').message;
 const call = async (method, params) => { const result = await api[method](params); if (result.errCode) throw result; return result; };
 const sizeLabel = bytes => bytes < 1024 * 1024 ? `${(bytes / 1024).toFixed(1)} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
-function resolution(row) {
- return row.width > 0 && row.height > 0 ? `${row.width} × ${row.height} px` : '';
-}
 const dateLabel = (time, full = false) => new Date(time).toLocaleString('zh-CN', full ? {} : { year: 'numeric', month: '2-digit', day: '2-digit' });
+const groupItems = computed(() => {
+ const group = groupInfo.value;
+ if (!group) return [];
+ return [
+  { label: '分组名称', value: group.name },
+  { label: '分组编码', value: group.group_code },
+  { label: '分组 ID', name: 'id' },
+  { label: '创建时间', value: group.create_date != null ? dateLabel(group.create_date, true) : '' }
+ ];
+});
+const assetItems = computed(() => {
+ const row = selected.value;
+ if (!row) return [];
+ const items = [
+  { label: 'fileID', name: 'fileId' },
+  { label: '素材名称', value: row.name },
+  { label: '文件类型', value: row.ext.toUpperCase() },
+  { label: '文件大小', value: sizeLabel(row.size) }
+ ];
+ if (row.type === 'image' && row.width > 0 && row.height > 0) {
+  items.push({ label: '分辨率', value: `${row.width} × ${row.height} px` });
+ }
+ items.push({ label: '所属分组', value: groups.value.find(item => item._id === row.group_id)?.name || types[row.type] });
+ if (row.create_name) items.push({ label: '上传人', value: row.create_name });
+ items.push({ label: '上传时间', value: dateLabel(row.create_date, true) });
+ return items;
+});
 let sequence = 0;
 async function load() {
  const current = ++sequence; loading.value = true; error.value = '';

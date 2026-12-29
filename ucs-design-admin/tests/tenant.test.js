@@ -2556,14 +2556,14 @@ test('菜单新增直接默认0且不查询，编辑仅请求当前菜单权限'
  const code = source.slice(source.indexOf('async function openEditor('), source.indexOf('function changeType('))
  const calls = []
  const ctx = {
-  editorSession: 0, releaseLocalIcon() {}, emptyForm: () => ({ sort: 0, menu_type: 0, app_icon: '' }),
+  editorSession: 0, emptyForm: () => ({ sort: 0, menu_type: 0, app_icon: '' }),
   MENU_TYPE: { DIRECTORY: 0, PAGE: 1 }, MENU_TYPE_OPTIONS: [{ value: 0 }, { value: 1 }], menuClients: () => ['pc'],
   form: {}, auth: {}, permissions: { value: [{ menu_id: 'other', permission_id: 'READ_other' }] },
   nextTick: async () => {}, formRef: { value: null }, check: value => value,
   api: { listMenus: async params => { calls.push(params); return { permissions: [{ menu_id: 'target', permission_id: 'READ_target' }], auth: {} } } },
-  resolveAppIcon: async () => '', showOperationError(e) { throw e }, message: e => e
+  showOperationError(e) { throw e }, message: e => e
  }
- for (const name of ['appIconPreview', 'editing', 'originalUrl', 'editorReady', 'editorLoading', 'editorVisible']) ctx[name] = { value: '' }
+ for (const name of ['editing', 'originalUrl', 'editorReady', 'editorLoading', 'editorVisible']) ctx[name] = { value: '' }
  const open = vm.runInNewContext(code + '\nopenEditor', ctx)
  await open(undefined, 'parent')
  assert.equal(ctx.form.sort, 0)

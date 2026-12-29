@@ -18,7 +18,7 @@
 					<div class="detail-profile-info">
 						<div class="detail-user-heading">
 							<h2>{{ user.nickname || user.username || '未设置' + nameLabel }}</h2>
-							<el-tag :type="status.type" size="small">{{ status.label }}</el-tag>
+							<el-tag :type="status.type">{{ status.label }}</el-tag>
 						</div>
 						<dl class="detail-facts">
 							<div>
@@ -56,7 +56,7 @@
 										{{ item.name }}：
 									</dt>
 									<dd>
-										<el-tag :type="item.bound ? 'success' : 'info'" size="small">
+										<el-tag :type="item.bound ? 'success' : 'info'">
 											{{ item.bound ? '已绑定' : '未绑定' }}
 										</el-tag>
 									</dd>

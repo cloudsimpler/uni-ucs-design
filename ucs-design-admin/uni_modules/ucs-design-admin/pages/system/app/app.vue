@@ -34,14 +34,7 @@
 					</el-avatar>
 				</template>
 			</el-table-column>
-			<el-table-column label="应用名称" min-width="190" align="center">
-				<template #default="{ row }">
-					<div class="app-name">
-						<span>{{ row.name }}</span>
-						<el-tag v-if="row.appid === currentAppId" size="small">当前应用</el-tag>
-					</div>
-				</template>
-			</el-table-column>
+			<el-table-column prop="name" label="应用名称" min-width="190" align="center" />
 			<el-table-column prop="appid" label="AppID" min-width="210" align="center" show-overflow-tooltip />
 			<el-table-column label="应用类型" width="130" align="center">
 				<template #default="{ row }">{{ row.app_type === 1 ? 'uni-app x' : 'uni-app' }}</template>
@@ -111,36 +104,13 @@
 			@submit.prevent="save"
 		>
 			<el-form-item label="应用图标">
-				<div class="icon-field">
-					<el-upload
-						ref="uploadRef"
-						class="app-uploader"
-						accept="image/jpeg,image/png,image/webp"
-						:show-file-list="false"
-						:disabled="saving || uploading"
-						:before-upload="beforeUpload"
-						:http-request="uploadIcon"
-						:on-success="clearUpload"
-						:on-error="uploadFailed"
-					>
-						<div class="icon-trigger" :aria-label="form.icon_url ? '更换图标' : '上传图标'" :aria-busy="uploading">
-							<el-image v-if="form.icon_url" :src="iconPreview" fit="contain" class="icon-preview">
-								<template #error><span class="hint">预览不可用</span></template>
-							</el-image>
-							<div v-else class="icon-placeholder">
-								<el-icon :size="24"><Plus /></el-icon>
-								<text>上传图标</text>
-							</div>
-							<div v-if="uploading" class="icon-mask">
-								<el-icon class="is-loading"><Loading /></el-icon>
-								<text>上传中</text>
-							</div>
-							<div v-else-if="form.icon_url" class="icon-replace">更换图标</div>
-						</div>
-					</el-upload>
-					<text class="hint">支持 JPG、PNG、WebP，保存应用后生效。</text>
-					<text v-if="uploadError" class="upload-error">{{ uploadError }}</text>
-				</div>
+				<ucs-admin-image-upload
+					v-if="visible" v-model="form.icon_url" label="图标" directory="app-icons"
+					:width="96" :max-size-mb="null" :removable="false" :disabled="busy"
+					:initial-preview="previews[form.icon_url]" hint="支持 JPG、PNG、WebP，保存应用后生效。"
+					@uploading-change="uploading = $event" @error="uploadError = $event"
+				/>
+				<span v-if="uploadError" class="upload-error">{{ uploadError }}</span>
 			</el-form-item>
 			<el-form-item label="应用名称" prop="name">
 				<el-input v-model.trim="form.name" maxlength="80" placeholder="请输入应用名称" />
@@ -181,19 +151,21 @@
 </template>
 
 <script setup>
+import { resolveFileUrls } from '../../../common/storage.js';
+import UcsAdminImageUpload from '../../../components/ucs-admin-image-upload/ucs-admin-image-upload.vue';
 import AdminDialog from "../../../components/ucs-admin-dialog/ucs-admin-dialog.vue";
 import { importTenantAdmin, describeRequestError, tableLoadError } from '../../../common/session-errors.js';
 import { showOperationError } from '../../../common/operation-error.js';
 import RecycleTools from '../../../components/ucs-admin-recycle-bin/RecycleTools.vue';
 import { useListPagination } from '../../../common/pagination.js';
 import '../../../common/styles/dialog.css';
-import { ElAvatar, ElButton, ElForm, ElFormItem, ElIcon, ElImage, ElInput, ElRadio, ElRadioGroup, ElTable, ElTableColumn, ElTag, ElUpload } from 'element-plus';
+import { ElAvatar, ElButton, ElForm, ElFormItem, ElIcon, ElInput, ElRadio, ElRadioGroup, ElTable, ElTableColumn } from 'element-plus';
 import { vLoading } from '@/uni_modules/ucs-design-admin/common/directives/loading.js';
 
 import VersionPanel from './version-panel.vue';
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
-import { Grid, Plus, Refresh, Search, Loading } from '@element-plus/icons-vue';
+import { Grid, Refresh, Search } from '@element-plus/icons-vue';
 const api = importTenantAdmin();
 const versionApp = ref(null);
 const rows = ref([]),
@@ -208,8 +180,6 @@ const visible = ref(false),
 	formRef = ref();
 const uploading = ref(false),
 	uploadError = ref(''),
-	uploadRef = ref(),
-	iconPreview = ref(''),
 	previews = ref({});
 const emptyForm = () => ({ _id: '', appid: '', name: '', app_type: 0, icon_url: '', description: '' });
 const form = reactive(emptyForm());
@@ -230,19 +200,6 @@ const call = async (method, params) => {
 };
 let requestId = 0,
 	editorSession = 0;
-async function imageUrls(ids) {
-	const urls = Object.fromEntries(ids.filter((id) => /^https?:\/\//i.test(id || '')).map((id) => [id, id]));
-	const cloudIds = [...new Set(ids.filter((id) => /^cloud:\/\//i.test(id || '')))];
-	if (cloudIds.length) {
-		try {
-			const result = await uniCloud.getTempFileURL({ fileList: cloudIds });
-			for (const item of result.fileList || []) if (item.tempFileURL) urls[item.fileID] = item.tempFileURL;
-		} catch {
-			/* 图标加载失败时仍可管理应用资料。 */
-		}
-	}
-	return urls;
-}
 async function load() {
 	const id = ++requestId;
 	loading.value = true;
@@ -254,8 +211,8 @@ async function load() {
 		rows.value = result.data || [];
 		Object.assign(auth, result.auth);
 		currentAppId.value = result.currentAppId;
-		const urls = await imageUrls(rows.value.map((row) => row.icon_url));
-		if (id === requestId) previews.value = urls;
+		const urls = await resolveFileUrls(rows.value.map((row) => row.icon_url), uniCloud);
+		if (id === requestId) previews.value = Object.fromEntries(urls);
 	} catch (e) {
 		if (id === requestId) {
 			error.value = tableLoadError(e);
@@ -272,53 +229,10 @@ async function edit(row) {
 	const defaults = emptyForm();
 	Object.assign(form, defaults);
 	if (row) for (const key of Object.keys(defaults)) if (row[key] != null) form[key] = row[key];
-	iconPreview.value = previews.value[form.icon_url] || '';
 	uploadError.value = '';
 	visible.value = true;
 	await nextTick();
 	if (session === editorSession) formRef.value?.clearValidate();
-}
-const clearUpload = () => uploadRef.value?.clearFiles();
-const uploadFailed = (e) => {
-	clearUpload();
-	uploadError.value = message(e);
-};
-function beforeUpload(file) {
-	if (busy.value || !visible.value) return false;
-	uploadError.value = '';
-	if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || !file.size) {
-		uploadError.value = '请选择有效的 JPG、PNG 或 WebP 图片';
-		return false;
-	}
-	return true;
-}
-async function uploadIcon({ file, onProgress }) {
-	const session = editorSession;
-	uploading.value = true;
-	const filePath = URL.createObjectURL(file);
-	try {
-		await uni.getImageInfo({ src: filePath });
-		const ext = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' }[file.type];
-		const result = await uniCloud.uploadFile({
-			filePath,
-			cloudPath: `app-icons/${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`,
-			cloudPathAsRealPath: true,
-			fileType: 'image',
-			onUploadProgress: ({ loaded, total }) =>
-				onProgress({ percent: total ? Math.min(99, Math.round((loaded * 100) / total)) : 0 })
-		});
-		if (!/^(https?:\/\/|cloud:\/\/)[^\s<>]+$/i.test(result.fileID || '')) throw new Error('上传未返回有效的图片地址');
-		const urls = await imageUrls([result.fileID]);
-		if (!urls[result.fileID]) throw new Error('图标已上传，但预览加载失败，请重试');
-		if (session === editorSession && visible.value) {
-			form.icon_url = result.fileID;
-			iconPreview.value = urls[result.fileID];
-		}
-		return result;
-	} finally {
-		URL.revokeObjectURL(filePath);
-		uploading.value = false;
-	}
 }
 async function save() {
 	if (busy.value || !(await formRef.value.validate().catch(() => false))) return;
@@ -363,7 +277,6 @@ onBeforeUnmount(() => {
 .app-search :deep(.el-input) {
 	width: var(--admin-search-width);
 }
-.app-name,
 .app-actions {
 	display: flex;
 	align-items: center;
@@ -374,8 +287,7 @@ onBeforeUnmount(() => {
 .app-actions :deep(.el-button + .el-button) {
 	margin-left: 0;
 }
-.field,
-.icon-field {
+.field {
 	display: flex;
 	flex-direction: column;
 	align-items: flex-start;
@@ -391,55 +303,6 @@ onBeforeUnmount(() => {
 .upload-error {
 	font-size: 12px;
 	color: var(--el-color-danger);
-}
-.app-uploader :deep(.el-upload) {
-	border: 1px dashed var(--el-border-color);
-	border-radius: 6px;
-	overflow: hidden;
-}
-.app-uploader :deep(.el-upload:hover),
-.app-uploader :deep(.el-upload:focus-visible) {
-	border-color: var(--el-color-primary);
-}
-.icon-trigger {
-	position: relative;
-	width: 96px;
-	height: 96px;
-	line-height: 1.5;
-}
-.icon-preview {
-	width: 100%;
-	height: 100%;
-	display: block;
-}
-.icon-placeholder,
-.icon-mask {
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	justify-content: center;
-	gap: 6px;
-	width: 100%;
-	height: 100%;
-	font-size: 12px;
-}
-.icon-placeholder {
-	color: var(--el-text-color-secondary);
-}
-.icon-replace,
-.icon-mask {
-	position: absolute;
-	inset: auto 0 0;
-	background: var(--el-overlay-color-light);
-	color: #fff;
-	font-size: 12px;
-	text-align: center;
-}
-.icon-replace {
-	padding: 4px 0;
-}
-.icon-mask {
-	inset: 0;
 }
 :global(.app-editor-overlay .el-overlay-dialog) {
 	overflow: hidden;

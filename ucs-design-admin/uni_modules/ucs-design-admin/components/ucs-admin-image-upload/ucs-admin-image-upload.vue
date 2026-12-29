@@ -24,18 +24,19 @@
 						<span>上传{{ label }}</span>
 					</span>
 				</el-upload>
-				<button v-if="modelValue && !uploadDisabled" type="button" class="image-action remove-image"
+				<button v-if="removable && modelValue && !uploadDisabled" type="button" class="image-action remove-image"
 					:aria-label="'删除' + label" title="删除图片" @click="remove">
 					<el-icon aria-hidden="true"><Delete /></el-icon>
 				</button>
 			</div>
 			<div v-if="uploading" class="upload-progress" role="status">
 				<el-icon class="is-loading" aria-hidden="true"><Loading /></el-icon>
-				<span class="visually-hidden">上传中</span>
+				<span class="progress-label">上传中 {{ progress }}%</span>
 			</div>
 		</div>
 		<el-image-viewer v-if="viewerVisible && previewUrl" :url-list="[previewUrl]" teleported @close="viewerVisible = false" />
-		<span class="image-upload-hint">支持 JPG、PNG、WebP{{ maxSizeMb == null ? '。' : `，最大 ${maxSizeMb} MB。` }}</span>
+		<span v-if="hint" class="image-upload-hint">{{ hint }}</span>
+		<span v-else class="image-upload-hint">支持 JPG、PNG、WebP{{ maxSizeMb == null ? '。' : `，最大 ${maxSizeMb} MB。` }}</span>
 	</div>
 </template>
 
@@ -44,8 +45,7 @@ import { describeRequestError } from '../../common/session-errors.js';
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
 import { ElIcon, ElImage, ElImageViewer, ElUpload } from 'element-plus';
 import { Delete, Edit, Loading, Plus, ZoomIn } from '@element-plus/icons-vue';
-import { uploadAvatarImage } from '../../common/avatar.js';
-import { resolveFileUrls } from '../../common/storage.js';
+import { acceptedImageTypes, uploadImage, resolveFileUrls } from '../../common/storage.js';
 
 const props = defineProps({
 	modelValue: { type: String, default: '' },
@@ -56,10 +56,14 @@ const props = defineProps({
 	maxSizeMb: { type: Number, default: 2 },
 	fit: { type: String, default: 'contain' },
 	initialPreview: { type: String, default: '' },
+	hint: String,
+	removable: { type: Boolean, default: true },
+	beforeCommit: Function,
+	localPreviewFallback: Boolean,
 	disabled: Boolean
 });
 const emit = defineEmits(['update:modelValue', 'uploading-change', 'error']);
-const acceptedImageTypes = ['image/jpeg', 'image/png', 'image/webp'];
+const progress = ref(0);
 const viewerVisible = ref(false);
 const cardStyle = computed(() => ({
 	width: /^\d+(\.\d+)?$/.test(props.width) ? props.width + 'px' : props.width,
@@ -74,11 +78,17 @@ const uploading = ref(false);
 const uploadDisabled = computed(() => props.disabled || uploading.value);
 let modelRevision = 0;
 let disposed = false;
+let localPreview = '';
+function releasePreview() {
+	if (localPreview) URL.revokeObjectURL(localPreview);
+	localPreview = '';
+}
 
 watch(() => props.modelValue, async (file, _previous, onCleanup) => {
 	viewerVisible.value = false;
 	modelRevision++;
 	if (file === preview.value?.file) return;
+	releasePreview();
 	preview.value = null;
 	if (!file) return;
 	let active = true;
@@ -102,23 +112,31 @@ function beforeUpload(file) {
 async function upload({ file, onProgress }) {
 	const filePath = URL.createObjectURL(file);
 	const revision = modelRevision;
+	progress.value = 0;
 	uploading.value = true;
 	emit('uploading-change', true);
 	try {
-		const result = await uploadAvatarImage({ path: filePath, type: file.type, size: file.size }, {
+		const result = await uploadImage({ path: filePath, type: file.type, size: file.size }, {
 			storage: uniCloud,
 			checkImage: src => uni.getImageInfo({ src }),
-			onProgress: percent => onProgress({ percent }),
+			onProgress: percent => {
+				progress.value = percent;
+				onProgress({ percent });
+			},
 			directory: props.directory
 		});
-		if (!disposed && modelRevision === revision) {
-			preview.value = { file: result.avatar, url: result.avatarPreview };
-			emit('update:modelValue', result.avatar);
-		}
+		if (disposed || modelRevision !== revision) return;
+		if (!result.previewUrl && !props.localPreviewFallback) throw new Error('图片已上传，但预览地址获取失败，请重试');
+		if (props.beforeCommit) await props.beforeCommit(result);
+		if (disposed || modelRevision !== revision) return;
+		releasePreview();
+		if (!result.previewUrl) localPreview = filePath;
+		preview.value = { file: result.fileID, url: result.previewUrl || localPreview };
+		emit('update:modelValue', result.fileID);
 	} catch (error) {
 		if (!disposed && modelRevision === revision) throw error;
 	} finally {
-		URL.revokeObjectURL(filePath);
+		if (filePath !== localPreview) URL.revokeObjectURL(filePath);
 		uploading.value = false;
 		if (!disposed) emit('uploading-change', false);
 	}
@@ -143,6 +161,7 @@ async function remove() {
 
 onBeforeUnmount(() => {
 	disposed = true;
+	releasePreview();
 	if (uploading.value) emit('uploading-change', false);
 });
 </script>
@@ -271,6 +290,9 @@ onBeforeUnmount(() => {
 	background: rgb(0 0 0 / 32%);
 	color: #fff;
 	font-size: 22px;
+}
+.progress-label {
+	font-size: 12px;
 }
 .visually-hidden {
 	position: absolute;

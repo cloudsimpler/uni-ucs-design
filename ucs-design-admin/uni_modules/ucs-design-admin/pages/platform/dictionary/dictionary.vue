@@ -123,7 +123,7 @@
 			<el-table-column prop="sort" label="排序" width="80" align="center" />
 			<el-table-column label="状态" width="90" align="center">
 				<template #default="{ row }">
-					<el-tag :type="row.enabled ? 'success' : 'info'" size="small">{{ row.enabled ? '启用' : '停用' }}</el-tag>
+					<el-tag :type="row.enabled ? 'success' : 'info'">{{ row.enabled ? '启用' : '停用' }}</el-tag>
 				</template>
 			</el-table-column>
 			<el-table-column v-if="auth.update || auth.delete" label="操作" width="160" align="center" fixed="right">
