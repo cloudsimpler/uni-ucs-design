@@ -35,13 +35,13 @@
 	font-size: 12px;
 	margin-right: 0;
 }
-:is(.admin-sidebar-menu, .admin-sidebar-menu-popup) .el-sub-menu.is-active > .el-sub-menu__title {
+:is(.admin-sidebar-menu, .admin-sidebar-menu-popup) .el-sub-menu.is-active > .el-sub-menu__title,
+:is(.admin-sidebar-menu, .admin-sidebar-menu-popup) .el-menu-item.is-active {
 	color: var(--el-color-primary);
 }
-:is(.admin-sidebar-menu, .admin-sidebar-menu-popup) .el-menu-item.is-active,
-.admin-sidebar-menu.el-menu--collapse .el-sub-menu.is-active > .el-sub-menu__title {
+:is(.admin-sidebar-menu .el-menu, .admin-sidebar-menu-popup, .admin-sidebar-menu.el-menu--collapse) .el-menu-item.is-active,
+.admin-sidebar-menu.el-menu--collapse > .el-sub-menu.is-active > .el-sub-menu__title {
 	background-color: var(--el-color-primary-light-9);
-	color: var(--el-color-primary);
 	font-weight: 500;
 }
 :is(.admin-sidebar-menu, .admin-sidebar-menu-popup) :is(.el-menu-item, .el-sub-menu__title):focus-visible {
