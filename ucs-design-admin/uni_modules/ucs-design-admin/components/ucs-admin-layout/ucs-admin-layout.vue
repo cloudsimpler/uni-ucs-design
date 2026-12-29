@@ -134,7 +134,6 @@ import UcsAdminDelegation from '../ucs-admin-delegation/ucs-admin-delegation.vue
 		try {
 			const pages = getCurrentPages();
 			const route = normalizeMenuRoute(pages[pages.length - 1]?.route || '');
-			store.currentMenuRoute = route;
 			if (route === PROFILE_ROUTE && uniCloud.getCurrentUserInfo().uid) {
 				pageAllowed.value = true;
 				return;

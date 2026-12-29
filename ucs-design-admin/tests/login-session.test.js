@@ -45,7 +45,7 @@ function browser(overrides = {}) {
   load('common/login-tenant.js', 'loginPath, getLoginRedirectUrl, isTenantNo, getLoginTenantNo')
   load('common/tenant-session.js', 'clearLocalSession, createTenantAdmin')
   load('common/session-errors.js', 'importTenantAdmin, requestResult, describeRequestError, describeLoginError, loginTenantMessages, showLoginError, tableLoadError, withSessionHandling, leaveAdmin, logoutAdmin')
-  load('common/navigation.js', 'loginEntryRoute, loadNavigation, normalizeMenuRoute, indexMenuPages')
+  load('common/navigation.js', 'loginEntryRoute, loadNavigation, normalizeMenuRoute, indexMenuPages, syncMenuRoute')
   load('loginPages/login/login.vue', 'entryError, routeOptions, resolveEntry, returnToLogin, options, switchInfo, checkTarget, returnToCurrent, verifiedTenant')
   context.options.tenant_no = '00001'
   return { context, storage, store, api, redirects }
@@ -54,10 +54,19 @@ function browser(overrides = {}) {
 test('侧栏在菜单先返回或登录先跳转时均能激活首页，并同步父级、面包屑和权限变化', async () => {
   const { reactive, computed, ref, watch, nextTick } = require('vue')
   for (const menusFirst of [true, false]) {
-    const { context } = browser()
     const store = reactive({ isLogin: true, isCollapsed: false })
-    const show = path => { store.currentMenuRoute = context.normalizeMenuRoute(path) }
-    show('/login')
+    const { context } = browser({ store })
+    let after, dispose
+    const router = {
+      currentRoute: ref({ path: '/login', matched: menusFirst ? [{}] : [] }),
+      afterEach(fn) { after = fn; return () => { after = null } }
+    }
+    context.syncMenuRoute({
+      ...(menusFirst ? { router } : { config: { globalProperties: { $router: router } } }),
+      onUnmount(fn) { dispose = fn }
+    })
+    assert.equal(store.currentMenuRoute, menusFirst ? '/login' : undefined)
+    const show = path => after({ path })
     const source = fs.readFileSync(path.join(__dirname, '../uni_modules/ucs-design-admin/windows/left-window.vue'), 'utf8')
     const script = source.slice(source.indexOf('const menus ='), source.indexOf('const getCurrentMenus ='))
     const { menus, menuRef, activeKey, menuIndex } = vm.runInNewContext(script +
@@ -86,10 +95,16 @@ test('侧栏在菜单先返回或登录先跳转时均能激活首页，并同�
     await new Promise(resolve => setImmediate(resolve))
     assert.deepEqual(opened, ['sys'])
     assert.equal(store.breadcrumbMenu.join('/'), '系统/用户')
+    after({ path: '/' }, null, { type: 4 })
+    await nextTick()
+    assert.equal(activeKey.value, 'users')
+    assert.equal(store.breadcrumbMenu.join('/'), '系统/用户')
     menus.value = tree.slice(0, 1)
     await nextTick()
     assert.equal(activeKey.value, '')
     assert.equal(store.breadcrumbMenu.length, 0)
+    dispose()
+    assert.equal(after, null)
   }
 })
 

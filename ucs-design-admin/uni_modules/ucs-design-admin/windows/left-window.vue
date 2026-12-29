@@ -115,7 +115,6 @@ watch(
 			getCurrentMenus(wasLoggedIn && delegationId === previousDelegationId);
 		} else {
 			requestId++;
-			store.currentMenuRoute = '';
 			menus.value = [];
 			loading.value = false;
 			loadError.value = '';

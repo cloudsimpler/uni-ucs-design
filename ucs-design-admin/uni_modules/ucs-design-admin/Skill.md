@@ -34,7 +34,7 @@ description: 在使用 uni_modules/ucs-design-admin 的 uni-app 项目中新增�
 
 ## 初始化与页面布局
 
-- 首页路径由 common/navigation.js 根据 pages.json 首项统一解析。公共布局在页面显示和鉴权时同步 store.currentMenuRoute，侧栏结合已授权菜单计算激活项、父级及面包屑，菜单挂载后再展开父级。登录跳转不手动指定高亮项，未匹配时不默认选中首项。
+- Web 插件通过 [syncMenuRoute](common/navigation.js) 同步首次已匹配的路由和后续成功导航到 store.currentMenuRoute，取消或失败的导航保留原路由。首页按 pages.json 首项解析。侧栏结合已授权菜单计算激活项、父级及面包屑，菜单挂载后再展开父级。未匹配时不默认选中首项。未使用 ucs-admin-layout 的页面也能同步菜单，但不会执行该布局内的页面权限校验。登录和业务页面无需手动设置高亮项。
 
 - 页面保持 Vue 3 script setup 写法，按需引入 Element Plus 组件。使用 [vLoading](common/directives/loading.js) 适配 Vapor 和 VDOM，保留模板中的 `v-loading` 写法。
 - Web 端在注册 Vapor 互操作插件后，通过[公共适配层](common/vapor.js)清理传给 Element Plus 的 class 前缀。VDOM 保持原生传递。该适配依赖 uni-app x 5.41 的内部互操作接口，升级后复核动态类名、弹窗、侧栏与表单尺寸。

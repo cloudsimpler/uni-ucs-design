@@ -28,6 +28,19 @@ export function normalizeMenuRoute(url = '') {
 	return path === '/' ? homeRoute : path;
 }
 
+export function syncMenuRoute(app) {
+	const router = app.router || app.config.globalProperties.$router;
+	if (!router) return;
+	const update = (to, from, failure) => {
+		if (!failure) store.currentMenuRoute = normalizeMenuRoute(to.path);
+	};
+	const stop = router.afterEach(update);
+	app.onUnmount?.(stop);
+	// 首次导航可能已完成，也可能仍处于未匹配的初始状态。
+	const current = router.currentRoute.value;
+	if (current.matched.length) update(current);
+}
+
 export function allowedMenuRoutes(tree) {
 	return tree.flatMap(item => item.menu_type === 1 && item.url
 		? [normalizeMenuRoute(item.url)] : allowedMenuRoutes(item.children || []));
