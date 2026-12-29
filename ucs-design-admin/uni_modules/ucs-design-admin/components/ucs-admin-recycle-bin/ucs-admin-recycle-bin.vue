@@ -55,9 +55,7 @@
 			</el-table-column>
 		</el-table>
 		<template #footer>
-			<el-pagination background :current-page="page.current" :page-size="page.size" :total="page.count"
-				:pager-count="PAGER_COUNT" :page-sizes="PAGE_SIZES" layout="total, sizes, prev, pager, next" :disabled="saving || loading"
-				@update:current-page="load" @update:page-size="size => load(1, size)" />
+			<el-pagination v-bind="paginationProps" />
 		</template>
 	</AdminDialog>
 </template>
@@ -67,10 +65,10 @@ import AdminDialog from "../ucs-admin-dialog/ucs-admin-dialog.vue";
 import { importTenantAdmin, describeRequestError, tableLoadError } from '../../common/session-errors.js';
 import { showOperationError } from '../../common/operation-error.js';
 import { computed, onMounted, reactive, ref } from 'vue';
-import { ElButton, ElMessage, ElMessageBox, ElPagination, ElTable, ElTableColumn, ElTag, ElTooltip } from 'element-plus';
+import { ElButton, ElPagination, ElMessage, ElMessageBox, ElTable, ElTableColumn, ElTag, ElTooltip } from 'element-plus';
 import { vLoading } from '@/uni_modules/ucs-design-admin/common/directives/loading.js';
 import dayjs from 'dayjs';
-import { PAGE_SIZE, PAGE_SIZES, PAGER_COUNT } from '../../common/pagination.js';
+import { PAGE_SIZE, usePaginationProps, PAGINATION_LAYOUT } from '../../common/pagination.js';
 import '../../common/styles/dialog.css';
 
 const assetTypes = { image: '图片', video: '视频', audio: '音频', document: '文档', file: '文件' };
@@ -131,10 +129,14 @@ async function restore(row) {
 	}
 }
 onMounted(load);
+
+const paginationProps = usePaginationProps(() => ({
+	...page, loading: saving.value || loading.value,
+	layout: PAGINATION_LAYOUT.DEFAULT
+}), ({ current, size }) => load(current, size));
 </script>
 
 <style scoped>
-:deep(.el-pagination__sizes) { width: 128px; flex-shrink: 0; }
 .asset-group { display: flex; align-items: center; gap: 6px; }
 .group-code, .asset-group > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .asset-group .el-tag { flex-shrink: 0; }

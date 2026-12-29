@@ -2,23 +2,14 @@
 	<div class="profile-panel">
 		<div class="profile-scroll"><ucs-admin-login-log-table fill :logs="logs" :loading="loadingLogs" :error="logsError" /></div>
 		<footer class="profile-footer">
-			<el-scrollbar height="40px" class="profile-pagination"><el-pagination
-				background
-				:current-page="page"
-				:page-size="PAGE_SIZE"
-				:total="total"
-				:pager-count="PAGER_COUNT"
-				layout="total, prev, pager, next"
-				:disabled="loadingLogs"
-				@current-change="loadLogs"
-			/></el-scrollbar>
+			<el-pagination v-bind="paginationProps" />
 		</footer>
 	</div>
 </template>
 <script setup>
+import { ElPagination } from 'element-plus';
 import { ref, onMounted } from 'vue';
-import { ElPagination, ElScrollbar } from 'element-plus';
-import { PAGE_SIZE, PAGER_COUNT } from '../../common/pagination.js';
+import { PAGE_SIZE, usePaginationProps, PAGINATION_LAYOUT } from '../../common/pagination.js';
 const logs = ref([]),
 	page = ref(1),
 	total = ref(0),
@@ -44,10 +35,10 @@ async function loadLogs(current) {
 }
 import { call } from './profile-api.js';
 import { tableLoadError } from '../../common/session-errors.js';
+
+const paginationProps = usePaginationProps(() => ({
+	current: page.value, count: total.value, loading: loadingLogs.value,
+	layout: PAGINATION_LAYOUT.SIMPLE
+}), ({ current }) => loadLogs(current));
 </script>
 <style scoped src="./panel.css"></style>
-<style scoped>
-.el-pagination {
-	margin-left: auto;
-}
-</style>

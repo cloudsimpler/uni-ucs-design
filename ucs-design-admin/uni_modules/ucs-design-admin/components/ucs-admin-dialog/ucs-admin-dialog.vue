@@ -4,7 +4,7 @@
    <slot :name="name" v-bind="slotProps || {}" />
   </template>
   <slot v-if="tableBody" />
-  <ElScrollbar v-else class="dialog-scrollbar" max-height="calc(var(--admin-dialog-form-max-height, 85dvh) - 112px)">
+  <ElScrollbar v-else class="dialog-scrollbar" max-height="calc(var(--admin-dialog-form-max-height, 85dvh) - 2 * var(--admin-bar-height))">
    <div class="dialog-scroll-content"><slot /></div>
   </ElScrollbar>
  </ElDialog>

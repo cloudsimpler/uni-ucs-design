@@ -103,16 +103,7 @@
 			</el-table-column>
 		</el-table>
 		<template #footer>
-			<el-pagination :pager-count="PAGER_COUNT"
-				:current-page="page"
-				:page-size="pageSize"
-				:page-sizes="PAGE_SIZES"
-				@update:page-size="changePageSize"
-				:total="total"
-				:disabled="loading || busy"
-				@update:current-page="changePage"
-				background layout="total, sizes, prev, pager, next, jumper"
-			/>
+			<el-pagination v-bind="paginationProps" />
 		</template>
 	</AdminDialog>
 	<AdminDialog
@@ -232,10 +223,10 @@ import AdminDialog from "../../../components/ucs-admin-dialog/ucs-admin-dialog.v
 import { importTenantAdmin, describeRequestError, tableLoadError } from '../../../common/session-errors.js';
 import { showOperationError } from '../../../common/operation-error.js';
 import RecycleTools from '../../../components/ucs-admin-recycle-bin/RecycleTools.vue';
-import { PAGE_SIZE, PAGE_SIZES, PAGER_COUNT } from '../../../common/pagination.js';
+import { PAGE_SIZE, usePaginationProps, PAGINATION_LAYOUT } from '../../../common/pagination.js';
 import '../../../common/styles/dialog.css';
 import AdminElTabs from '../../../components/ucs-admin-el-tabs/ucs-admin-el-tabs.js';
-import { ElButton, ElForm, ElFormItem, ElInput, ElPagination, ElProgress, ElRadio, ElRadioGroup, ElSwitch, ElTable, ElTableColumn, ElUpload } from 'element-plus';
+import { ElButton, ElPagination, ElForm, ElFormItem, ElInput, ElProgress, ElRadio, ElRadioGroup, ElSwitch, ElTable, ElTableColumn, ElUpload } from 'element-plus';
 import { vLoading } from '@/uni_modules/ucs-design-admin/common/directives/loading.js';
 
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
@@ -268,13 +259,9 @@ function changePlatform() {
 	page.value = 1;
 	load();
 }
-function changePageSize(value) {
- if (pageSize.value === value) return;
- pageSize.value = value; page.value = 1; load();
-}
-function changePage(value) {
-	if (page.value === value) return;
-	page.value = value;
+function changePage({ current, size }) {
+	page.value = current;
+	pageSize.value = size;
 	load();
 }
 const platformLabel = (platform) => (platform === 'Harmony' ? 'HarmonyOS' : platform);
@@ -522,6 +509,11 @@ onBeforeUnmount(() => {
 	request++;
 	disposed = true;
 });
+
+const paginationProps = usePaginationProps(() => ({
+	current: page.value, size: pageSize.value, count: total.value, loading: loading.value || busy.value,
+	layout: PAGINATION_LAYOUT.DEFAULT
+}), changePage);
 </script>
 
 <style scoped>

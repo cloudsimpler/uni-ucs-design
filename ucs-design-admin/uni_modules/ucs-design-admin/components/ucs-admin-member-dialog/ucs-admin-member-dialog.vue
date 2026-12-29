@@ -27,11 +27,7 @@
 		</el-table>
 		<template #footer>
 <div class="member-footer-left"><el-checkbox v-if="isDepartment && hasChildren" v-model="includeChildren" :disabled="loading || saving" @change="search">包含下级部门</el-checkbox></div>
-			<el-pagination background :current-page="pagination.current" :page-size="pagination.size"
-				:page-sizes="PAGE_SIZES" :pager-count="PAGER_COUNT" :total="pagination.count"
-				layout="total, sizes, prev, pager, next" :disabled="loading"
-				@update:current-page="current => changePage({ current, size: pagination.size })"
-				@update:page-size="size => changePage({ current: 1, size })" />
+			<el-pagination v-bind="paginationProps" />
 		</template>
 	</AdminDialog>
 <UserPicker v-if="pickerOpen" :visible="pickerOpen" title="添加人员" multiple
@@ -48,10 +44,10 @@ import { describeRequestError } from '../../common/session-errors.js';
 import MemberCell from './member-cell.vue';
 import { memberColumns } from './member-columns.js';
 import { ref, onBeforeUnmount } from 'vue';
-import { ElButton, ElCheckbox, ElInput, ElPagination, ElTable, ElTableColumn } from 'element-plus';
+import { ElButton, ElPagination, ElCheckbox, ElInput, ElTable, ElTableColumn } from 'element-plus';
 import { vLoading } from '@/uni_modules/ucs-design-admin/common/directives/loading.js';
 import { Search } from '@element-plus/icons-vue';
-import { useListPagination, PAGE_SIZES, PAGER_COUNT } from '../../common/pagination.js';
+import { useListPagination, usePaginationProps, PAGINATION_LAYOUT } from '../../common/pagination.js';
 import { importTenantAdmin, tableLoadError } from '../../common/session-errors.js';
 import { resolveUserAvatars } from '../../common/avatar.js';
 
@@ -135,6 +131,11 @@ async function load() {
 }
 onBeforeUnmount(() => { request++; });
 load();
+
+const paginationProps = usePaginationProps(() => ({
+	...pagination, loading: loading.value,
+	layout: PAGINATION_LAYOUT.DEFAULT
+}), changePage);
 </script>
 
 <style scoped>

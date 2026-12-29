@@ -12,7 +12,7 @@
 		:close-on-press-escape="!saving"
 		@update:model-value="emit('update:modelValue', $event)"
 	>
-		<div v-if="searchable" class="picker-search" :inert="saving">
+		<div v-if="searchable" class="admin-table-toolbar picker-search" :inert="saving">
 			<el-input
 				v-model="keyword"
 				:disabled="loading || saving"
@@ -30,22 +30,10 @@
 			<slot />
 		</div>
 		<template #footer>
-			<el-scrollbar v-if="pageSize || $slots.summary" class="picker-summary" height="40px">
-				<el-pagination
-					v-if="pageSize"
-					background
-					:current-page="page"
-					:page-size="pageSize"
-					:page-sizes="PAGE_SIZES"
-					:pager-count="PAGER_COUNT"
-					:total="total"
-					:disabled="loading || saving"
-					layout="total, sizes, prev, pager, next"
-					@update:current-page="emit('update:page', $event)"
-					@update:page-size="emit('update:pageSize', $event)"
-				/>
-				<slot v-else name="summary" />
-			</el-scrollbar>
+			<div v-if="$slots.summary" class="picker-summary">
+				<slot name="summary" />
+			</div>
+			<el-pagination v-else-if="pageSize" class="picker-summary" v-bind="paginationProps" />
 			<div class="picker-actions">
 				<el-button :disabled="saving" @click="emit('update:modelValue', false)">取消</el-button>
 				<el-button type="primary" :loading="saving" :disabled="loading || confirmDisabled" @click="emit('confirm')">确认选择</el-button>
@@ -57,10 +45,10 @@
 <script setup>
 import AdminDialog from "../ucs-admin-dialog/ucs-admin-dialog.vue";
 import { ref, watch } from 'vue';
-import { ElButton, ElInput, ElPagination, ElScrollbar } from 'element-plus';
+import { usePaginationProps, PAGINATION_LAYOUT } from '../../common/pagination.js';
+import { ElButton, ElPagination, ElInput } from 'element-plus';
 import { vLoading } from '@/uni_modules/ucs-design-admin/common/directives/loading.js';
 import { Search } from '@element-plus/icons-vue';
-import { PAGE_SIZES, PAGER_COUNT } from '../../common/pagination.js';
 import '../../common/styles/dialog.css';
 
 const props = defineProps({
@@ -84,6 +72,10 @@ watch(
 		if (open) keyword.value = '';
 	}
 );
+function onPaginationChange({ current, size }) {
+	if (size !== props.pageSize) emit('update:pageSize', size);
+	else emit('update:page', current);
+}
 function search() {
 	if (props.loading || props.saving) return;
 	emit('search', keyword.value.trim());
@@ -92,15 +84,14 @@ function reset() {
 	keyword.value = '';
 	search();
 }
+
+const paginationProps = usePaginationProps(() => ({
+	current: props.page, size: props.pageSize, count: props.total, loading: props.loading || props.saving,
+	layout: PAGINATION_LAYOUT.DEFAULT
+}), onPaginationChange);
 </script>
 
 <style>
-.admin-picker-dialog .picker-search {
-	display: flex;
-	align-items: center;
-	gap: var(--admin-control-gap);
-	padding: 12px var(--admin-dialog-inset);
-}
 .admin-picker-dialog .picker-search .el-input {
 	max-width: 260px;
 	min-width: 0;
@@ -131,21 +122,10 @@ function reset() {
 	cursor: not-allowed;
 	color: var(--el-text-color-placeholder);
 }
-.admin-picker-dialog .el-dialog__footer {
-	align-items: center;
-}
 .admin-picker-dialog .picker-summary {
 	margin-right: auto;
-	max-width: 100%;
-	overflow: hidden;
-}
-.admin-picker-dialog .el-pagination__sizes {
-	flex-shrink: 0;
 }
 @media (max-width: 480px) {
-	.admin-picker-dialog .picker-search {
-		flex-wrap: wrap;
-	}
 	.admin-picker-dialog .picker-search .el-input {
 		max-width: 100%;
 	}

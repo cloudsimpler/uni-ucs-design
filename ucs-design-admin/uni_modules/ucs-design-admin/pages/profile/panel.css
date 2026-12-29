@@ -19,9 +19,10 @@
 	display: flex;
 	align-items: center;
 	justify-content: flex-end;
+	flex-wrap: wrap;
 	flex: none;
-	min-height: 56px;
-	padding: 11px 16px;
+	min-height: var(--admin-bar-height);
+	padding: 11px var(--admin-bar-inset);
 	box-sizing: border-box;
 	border-top: 1px solid var(--el-border-color-light);
 	overflow: hidden;
@@ -30,9 +31,4 @@
 	.profile-fields {
 		padding: 16px 8px;
 	}
-	.profile-footer {
-		padding-inline: 8px;
-	}
 }
-
-.profile-pagination { max-width: 100%; }

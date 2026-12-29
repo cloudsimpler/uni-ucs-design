@@ -46,30 +46,16 @@
                         <slot />
                     </component>
 					<div class="layout-footer">
-						<slot name="footer">
+						<slot v-if="$slots.footer" name="footer" />
+						<template v-else>
 							<div v-if="$slots['footer-left']" class="layout-footer-left">
 								<slot name="footer-left" />
 							</div>
 							<div v-if="hasPagination() || $slots['footer-right']" class="layout-footer-right">
-								<el-scrollbar height="40px">
-									<slot name="footer-right">
-										<el-pagination
-											v-if="hasPagination()"
-											background
-											:disabled="loading"
-											:page-sizes="pageSizes"
-											:page-size="paginationOptions.size"
-											:current-page="paginationOptions.current"
-											:total="paginationOptions.count"
-											:pager-count="PAGER_COUNT"
-											layout="total, sizes, prev, pager, next, jumper"
-											@update:current-page="onPageChange"
-											@update:page-size="onPageSizeChange"
-										/>
-									</slot>
-								</el-scrollbar>
+								<slot v-if="$slots['footer-right']" name="footer-right" />
+								<el-pagination v-else v-bind="paginationProps" />
 							</div>
-						</slot>
+						</template>
 					</div>
 				</div>
                 <component v-else :is="usesScrollbar() ? ElScrollbar : 'div'" class="layout-body"
@@ -84,12 +70,12 @@
 
 <script setup>
 import UcsAdminException from '../ucs-admin-exception/ucs-admin-exception.vue';
-import { PAGE_SIZE, PAGE_SIZES, PAGER_COUNT } from '../../common/pagination.js';
+import { PAGE_SIZE, PAGE_SIZES, usePaginationProps } from '../../common/pagination.js';
 import '../../common/styles/table.css';
 import { ElButton, ElPagination, ElSkeleton, ElScrollbar } from 'element-plus';
 import UcsAdminDelegation from '../ucs-admin-delegation/ucs-admin-delegation.vue';
 
-	import { computed, nextTick, onBeforeUnmount, reactive, ref, useSlots, watch } from 'vue';
+	import { computed, onBeforeUnmount, ref, useSlots, watch } from 'vue';
 	import { onShow } from '@dcloudio/uni-app';
 	import store, { currentDelegationId, PROFILE_ROUTE } from '../../common/store.js';
 	import { homeRoute, loadNavigation, normalizeMenuRoute, allowedMenuRoutes } from '../../common/navigation.js';
@@ -215,18 +201,6 @@ import UcsAdminDelegation from '../ucs-admin-delegation/ucs-admin-delegation.vue
 	}
 
 	const layoutRef = ref(null);
-	const paginationOptions = reactive({ current: 1, size: PAGE_SIZE, count: 0 });
-	watch(
-		() => props.mode ? [props.pagination.current, props.pagination.size, props.pagination.count, props.total] : [],
-		([current, size, count, total]) => {
-			Object.assign(paginationOptions, {
-				current: current ?? 1,
-				size: size ?? PAGE_SIZE,
-				count: count ?? total ?? 0
-			});
-		},
-		{ immediate: true }
-	);
 
 	// 仅滚动当前布局内的表格，避免影响其他页面或弹窗中的表格。
 	const scrollToTop = () => {
@@ -235,31 +209,14 @@ import UcsAdminDelegation from '../ucs-admin-delegation/ucs-admin-delegation.vue
 		if (scroller) scroller.scrollTop = 0;
 	};
 
-	let changePending = false;
-	let resettingPage = false;
-	const notifyPaginationChange = () => {
-		if (changePending) return;
-		changePending = true;
-		// 修改每页条数可能同时触发页码校正，合并为一次完整的分页通知。
-		nextTick(() => {
-			changePending = false;
-			resettingPage = false;
-			emit('change', { ...paginationOptions });
-			scrollToTop();
-		});
-	};
-	const onPageChange = (current) => {
-		if (resettingPage || current === paginationOptions.current) return;
-		paginationOptions.current = current;
-		notifyPaginationChange();
-	};
-	const onPageSizeChange = (size) => {
-		if (size === paginationOptions.size) return;
-		resettingPage = true;
-		paginationOptions.size = size;
-		paginationOptions.current = 1;
-		notifyPaginationChange();
-	};
+	function onPaginationChange(page) {
+		emit('change', page);
+		scrollToTop();
+	}
+
+	const paginationProps = usePaginationProps(() => ({
+		...props.pagination, count: props.pagination.count ?? props.total, pageSizes: props.pageSizes, loading: props.loading
+	}), onPaginationChange);
 </script>
 
 <style scoped src="../../common/styles/viewport.css"></style>
@@ -267,7 +224,7 @@ import UcsAdminDelegation from '../ucs-admin-delegation/ucs-admin-delegation.vue
 	.layout-delegation {
 		justify-content: space-between;
 		flex-shrink: 0;
-		padding: 6px 12px;
+		padding: 6px var(--admin-bar-inset);
 		background: var(--el-bg-color);
 		border-bottom: 1px solid var(--el-border-color-light);
 	}
@@ -296,9 +253,9 @@ import UcsAdminDelegation from '../ucs-admin-delegation/ucs-admin-delegation.vue
 		justify-content: space-between;
 		flex-wrap: wrap;
 		flex-shrink: 0;
-		min-height: 56px;
+		min-height: var(--admin-bar-height);
 		gap: 12px 16px;
-		padding: 11px 16px;
+		padding: 11px var(--admin-bar-inset);
 		box-sizing: border-box;
 		background: var(--el-bg-color);
 		border: var(--admin-panel-border, 0);
@@ -396,8 +353,8 @@ import UcsAdminDelegation from '../ucs-admin-delegation/ucs-admin-delegation.vue
 		color: var(--el-text-color-secondary);
 		border-top: 1px solid var(--el-border-color-lighter);
 		flex-shrink: 0;
-		min-height: 56px;
-		padding: 11px 16px;
+		min-height: var(--admin-bar-height);
+		padding: 11px var(--admin-bar-inset);
 		box-sizing: border-box;
 		overflow: hidden;
 	}
@@ -416,17 +373,12 @@ import UcsAdminDelegation from '../ucs-admin-delegation/ucs-admin-delegation.vue
 	}
 	.layout-footer-right {
 		margin-left: auto;
-		overflow: hidden;
 	}
-	.layout-footer-right :deep(.el-pagination) { flex-shrink: 0; }
 	.layout-header-left > :deep(.el-button + .el-button),
 	.layout-header-right :deep(.el-button + .el-button),
 	.layout-footer-left :deep(.el-button + .el-button),
 	.layout-footer-right :deep(.el-button + .el-button) { margin-left: 0; }
 	@media (max-width: 1100px) {
-		.layout-header { padding-inline: 12px; gap: 12px; }
-	}
-	@media (max-width: 600px) {
-		.layout-footer { padding-inline: 8px; }
+		.layout-header { gap: 12px; }
 	}
 </style>

@@ -443,7 +443,7 @@ test('标准业务模板：页面、表单、回收站与独立云对象契约�
     }]))
   }
   const context = {
-    AdminDialog: {}, ref, reactive, computed, importTenantAdmin, RecycleTools: {}, ProductEditor: {}, onMounted() {}, onBeforeUnmount() {},
+    AdminDialog: {}, usePaginationProps: () => ({}), ref, reactive, computed, importTenantAdmin, RecycleTools: {}, ProductEditor: {}, onMounted() {}, onBeforeUnmount() {},
     ElMessageBox: { confirm: async () => true }, ElMessage: { success() {} },
     tableLoadError(e) { throw e }, describeRequestError(e) { throw e }
   }
@@ -1028,7 +1028,7 @@ test('页面授权联动查询并独立控制代管，云端拒绝缺少查询�
   const { descriptor } = compiler.parse(fs.readFileSync(filename, 'utf8'), { filename })
   const script = compiler.compileScript(descriptor, { id: 'role', genDefaultAs: 'component' })
   const component = vm.runInNewContext(script.content.replace(/^import .*$/gm, '') + '\ncomponent', {
-    ...require('vue'), importTenantAdmin: () => ({}), useListPagination: () => ({}), menuTree: vm.runInNewContext(fs.readFileSync(path.resolve(root, '../../../common/menu.js'), 'utf8')
+    ...require('vue'), importTenantAdmin: () => ({}), useListPagination: () => ({}), usePaginationProps: () => ({}), menuTree: vm.runInNewContext(fs.readFileSync(path.resolve(root, '../../../common/menu.js'), 'utf8')
       .replace(/^export /gm, '') + '\nmenuTree'),
     onMounted() {}, onBeforeUnmount() {}, AdminDialog: {}, RecycleTools: {}, MemberDialog: {}, store: {}
   })
@@ -2604,6 +2604,97 @@ test('系统用户应用选项只在部分应用模式加载，并复用已加�
  assert.equal(ctx.appsLoading.value, false)
 })
 
+test('布局和选择弹窗只在未提供自定义页脚插槽时显示默认分页', async () => {
+ const Vue = require('vue'), { renderToString } = require('@vue/server-renderer')
+ const dom = require('@vue/compiler-dom')
+ for (const [name, slots] of [['layout', ['footer', 'footer-right']], ['picker-dialog', ['summary']]]) {
+  const file = path.resolve(root, `../../../components/ucs-admin-${name}/ucs-admin-${name}.vue`)
+  const source = fs.readFileSync(file, 'utf8')
+  const footer = name === 'layout'
+   ? source.match(/<div class="layout-footer">([\s\S]*?<\/template>)/)[1]
+   : source.match(/<template #footer>([\s\S]*?)<\/template>/)[1]
+  assert.doesNotMatch(footer, /el-scrollbar/)
+  const render = new Function('Vue', dom.compile(footer, { prefixIdentifiers: true, mode: 'function' }).code)(Vue)
+  const page = { render, setup: () => ({ hasPagination: () => true, paginationProps: {}, pageSize: 20, saving: false, loading: false, confirmDisabled: false }) }
+  const output = custom => renderToString(Vue.createSSRApp({ render: () => Vue.h(page, null, custom) })
+   .component('el-pagination', () => Vue.h('span', '默认分页')).component('el-button', () => Vue.h('button')))
+  assert.match(await output({}), /默认分页/)
+  for (const slot of slots) {
+   assert.doesNotMatch(await output({ [slot]: () => Vue.createCommentVNode('v-if') }), /默认分页/)
+   const html = await output({ [slot]: () => '自定义内容' })
+   assert.match(html, /自定义内容/)
+   assert.doesNotMatch(html, /默认分页/)
+  }
+ }
+})
+
+test('公共栏使用统一最小高度，八处原生分页复用公共配置', () => {
+ const read = file => fs.readFileSync(path.resolve(root, '../../../', file), 'utf8')
+ assert.match(read('common/styles/variables.css'), /--admin-bar-height:\s*56px/)
+ for (const file of ['components/ucs-admin-layout/ucs-admin-layout.vue', 'common/styles/dialog.css', 'pages/profile/panel.css']) {
+  const css = read(file)
+  assert.match(css, /min-height:\s*var\(--admin-bar-height\)/)
+  assert.match(css, /flex-wrap:\s*wrap/)
+ }
+ const components = ['layout', 'picker-dialog', 'recycle-bin', 'member-dialog']
+ const files = components.map(name => `components/ucs-admin-${name}/ucs-admin-${name}.vue`)
+ files.push('pages/profile/login-record.vue', 'pages/platform/dictionary/dictionary.vue',
+  'pages/system/app/version-panel.vue', 'pages/system/user/user-manager.vue')
+ for (const file of files) {
+  const source = read(file)
+  assert.match(source, /<el-pagination\b[^>]*v-bind="paginationProps"/, file)
+  assert.match(source, /import .*usePaginationProps.*pagination\.js/, file)
+  if (file.endsWith('ucs-admin-layout.vue')) assert.doesNotMatch(source, /layout: PAGINATION_LAYOUT/)
+  else if (/login-record|user-manager/.test(file)) assert.match(source, /layout: PAGINATION_LAYOUT\.SIMPLE/)
+  else assert.match(source, /layout: PAGINATION_LAYOUT\.DEFAULT/)
+ }
+ for (const file of ['components/ucs-admin-layout/ucs-admin-layout.vue', 'common/styles/dialog.css', 'pages/profile/panel.css']) {
+  assert.match(read(file), /padding: 11px var\(--admin-bar-inset\)/)
+ }
+ assert.deepEqual([...read('common/styles/variables.css').matchAll(/--admin-bar-inset: (\d+)px/g)].map(m => m[1]), ['16', '12', '8'])
+})
+
+test('公共分页合并页码校正，忽略重复、加载中和卸载后的事件', async () => {
+ const { nextTick } = require('vue')
+ const file = path.resolve(root, '../../../common/pagination.js')
+ const props = require('vue').reactive({ current: 5, size: 20, count: 99 })
+ const events = []
+ let dispose
+ const { usePaginationProps, PAGINATION_LAYOUT } = vm.runInNewContext(
+  fs.readFileSync(file, 'utf8').replace(/^import .*$/gm, '').replace(/^export /gm, '') + '\n;({ usePaginationProps, PAGINATION_LAYOUT })',
+  { ...require('vue'), onBeforeUnmount: fn => { dispose = fn } })
+ const bindings = usePaginationProps(() => props, page => events.push(['change', page.current, page.size, page.count]))
+ const { 'onUpdate:currentPage': changeCurrent, 'onUpdate:pageSize': changeSize } = bindings.value
+ assert.equal(bindings.value.layout, 'total, sizes, prev, pager, next, jumper')
+ assert.equal(PAGINATION_LAYOUT.DEFAULT, 'total, sizes, prev, pager, next')
+ assert.equal(PAGINATION_LAYOUT.SIMPLE, 'total, prev, pager, next')
+ assert.equal(bindings.value.total, 99)
+ props.layout = PAGINATION_LAYOUT.SIMPLE
+ assert.equal(bindings.value.layout, PAGINATION_LAYOUT.SIMPLE)
+ for (const first of [true, false]) {
+  if (first) changeSize(40)
+  changeCurrent(3)
+  if (!first) changeSize(40)
+  await nextTick()
+  assert.deepEqual(events.splice(0), [['change', 1, 40, 99]])
+ }
+ changeCurrent(2)
+ changeCurrent(2)
+ await nextTick()
+ assert.deepEqual(events.splice(0), [['change', 2, 20, 99]])
+ changeCurrent(5)
+ changeSize(20)
+ await nextTick()
+ props.loading = true
+ changeSize(60)
+ await nextTick()
+ props.loading = false
+ changeCurrent(4)
+ dispose()
+ await nextTick()
+ assert.equal(events.length, 0)
+})
+
 test('默认布局仅渲染默认插槽，保留内部滚动、鉴权和代管提示', async () => {
  const Vue = require('vue'), { renderToString } = require('@vue/server-renderer')
  const compiler = require('vue/compiler-sfc'), dom = require('@vue/compiler-dom')
@@ -2625,7 +2716,7 @@ test('默认布局仅渲染默认插槽，保留内部滚动、鉴权和代管�
   return renderToString(Vue.createSSRApp({ render: () => Vue.h(page, null, {
    default: () => Vue.h('p', '默认内容'), header: () => '不应显示Header',
    footer: () => '不应显示Footer', aside: () => '不应显示aside'
-  }) }).component('ucs-admin-delegation', marker).component('el-scrollbar', scrollbar).component('el-skeleton', { render: () => Vue.h('span', '加载中') }))
+  }) }).component('ucs-admin-delegation', marker).component('el-pagination', marker).component('el-scrollbar', scrollbar).component('el-skeleton', { render: () => Vue.h('span', '加载中') }))
  }
  const content = await output()
  for (const mode of ['card', 'table', 'split']) {

@@ -1,8 +1,16 @@
 :root {
+	--admin-bar-height: 56px;
+	--admin-bar-inset: 16px;
 	--admin-control-gap: 8px;
 	--admin-action-gap: 6px;
 	--admin-search-width: 240px;
 	--admin-dialog-inset: 24px;
 	--admin-dialog-form-max-height: min(85dvh, 900px);
 	--admin-dialog-table-height: min(70dvh, 720px);
+}
+@media (max-width: 1100px) {
+	:root { --admin-bar-inset: 12px; }
+}
+@media (max-width: 600px) {
+	:root { --admin-bar-inset: 8px; }
 }

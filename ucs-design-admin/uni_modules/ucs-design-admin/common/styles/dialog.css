@@ -21,17 +21,17 @@
 .el-dialog.admin-form-dialog > .el-dialog__footer {
 	flex-shrink: 0;
 	margin: 0;
-	padding: 12px var(--admin-dialog-inset);
-}
-.el-dialog.admin-form-dialog > .el-dialog__header {
-	min-height: 56px;
+	padding: 11px var(--admin-bar-inset);
+	min-height: var(--admin-bar-height);
 	box-sizing: border-box;
 	display: flex;
 	align-items: center;
+}
+.el-dialog.admin-form-dialog > .el-dialog__header {
 	border-bottom: 1px solid var(--el-border-color-lighter);
 }
 .el-dialog.admin-form-dialog > .el-dialog__header.show-close {
-	padding-right: 56px;
+	padding-right: calc(var(--admin-bar-inset) + 32px);
 }
 .el-dialog.admin-form-dialog .el-dialog__title {
 	font-size: 16px;
@@ -40,12 +40,11 @@
 }
 .el-dialog.admin-form-dialog .el-dialog__headerbtn {
 	top: 8px;
-	right: 8px;
+	right: calc(var(--admin-bar-inset) - 4px);
 	width: 40px;
 	height: 40px;
 }
 .el-dialog.admin-form-dialog > .el-dialog__footer {
-	display: flex;
 	flex-wrap: wrap;
 	justify-content: flex-end;
 	gap: var(--admin-control-gap);
@@ -89,21 +88,14 @@
 }
 .admin-table-dialog-body > .admin-table-toolbar {
 	box-sizing: border-box;
-	min-height: 56px;
-	padding: 12px var(--admin-dialog-inset);
+	min-height: var(--admin-bar-height);
+	padding: 11px var(--admin-bar-inset);
 }
 .admin-table-toolbar-actions {
 	margin-left: auto;
 }
 .admin-table-toolbar-actions > .el-button + .el-button {
 	margin-left: 0;
-}
-.admin-table-dialog > .el-dialog__footer {
-	align-items: center;
-}
-.admin-table-dialog > .el-dialog__footer > .el-pagination {
-	max-width: 100%;
-	overflow: hidden;
 }
 .admin-table-dialog-note {
 	flex: 1 1 240px;

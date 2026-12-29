@@ -55,7 +55,7 @@ description: 在使用 uni_modules/ucs-design-admin 的 uni-app 项目中新增�
 | #header-left | 查询控件或当前区域标题 |
 | #header-right | 新增、上传、回收站、刷新 |
 | #footer-left | 统计、筛选、勾选及批量操作 |
-| #footer-right | 自定义替换默认分页 |
+| #footer-right | 替换默认分页，即使插槽内容为空也不回退到分页 |
 | #header、#footer | 需要完全自定义整个区域时使用 |
 
 - 代管状态和退出入口由顶部导航统一展示。仅在代管中且顶部导航不可见时，公共布局才渲染 ucs-admin-delegation。通过 store.topWindowVisible 判断，保留异常页的退出操作。
@@ -84,6 +84,10 @@ description: 在使用 uni_modules/ucs-design-admin 的 uni-app 项目中新增�
 | 应用及版本 | 每次打开只创建一次默认表单对象，再合并编辑数据 |
 
 ## 分页、加载与异常
+
+- 页面、弹窗和回收站的 Header、Footer 及表格工具栏统一使用 --admin-bar-height（56px）作为最小高度，内容垂直居中，换行时自动增高。左右内边距使用 --admin-bar-inset，默认 16px，宽度 ≤1100px 时 12px，≤600px 时 8px。弹窗正文独立使用 --admin-dialog-inset，关闭按钮单独预留空间。
+- 布局的 `#footer`、`#footer-right` 和选择弹窗的 `#summary` 按插槽是否提供决定是否替换默认内容，空插槽也不显示默认分页。页脚不自动包裹滚动容器，有需要时由插槽内容自行处理。
+- 普通列表使用公共布局内置分页。独立分页直接使用原生 `<el-pagination v-bind="paginationProps" />`，通过 [common/pagination.js](common/pagination.js) 的 `usePaginationProps(getOptions, onChange)` 提供 current、size、count、loading 和可选 pageSizes、layout。默认使用 PAGINATION_LAYOUT.FULL，表格弹窗、选择器及回收站使用 DEFAULT，固定每页条数的登录记录使用 SIMPLE。分页不按宽度切换布局。公共函数合并页码校正事件，切换每页条数时回到第一页。业务层只在 onChange 中按 current、size 查询，保留服务端页码校正。
 
 - 列表使用 [useListPagination](common/pagination.js)。search() 回第一页，刷新保留已提交条件；listParams() 输出 keyword/page/pageSize，syncPage() 接收 page/pageSize/total。使用公共页容量常量。字段不同的接口由边界适配。
 - 页面、选择弹窗、回收站均使用服务端搜索、计数和分页，删除末页数据后修正页码。树形查询按业务保留层级，避免用切片制造分页。

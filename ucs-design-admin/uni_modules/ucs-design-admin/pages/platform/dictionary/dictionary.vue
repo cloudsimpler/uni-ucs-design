@@ -154,18 +154,7 @@
 		</el-table>
 		<template #footer>
 			<span class="admin-table-dialog-note">停用不影响历史显示，修改存储值或删除字典项不会更新已有业务数据。</span>
-			<el-pagination
-				background
-				:current-page="itemPage"
-				:page-size="itemSize"
-				:page-sizes="PAGE_SIZES"
-				:total="itemTotal"
-				:pager-count="PAGER_COUNT"
-				layout="total, sizes, prev, pager, next"
-				:disabled="itemsLoading"
-				@update:current-page="changeItemPage"
-				@update:page-size="changeItemSize"
-			/>
+			<el-pagination v-bind="paginationProps" />
 		</template>
 	</AdminDialog>
 	<AdminDialog
@@ -240,19 +229,18 @@ import { resolveFileUrls } from '../../../common/storage.js';
 import { codePlaceholder, codePattern, codeHint, uppercaseCode } from '../../../common/business-code.js';
 import { showOperationError } from '../../../common/operation-error.js';
 import RecycleTools from '../../../components/ucs-admin-recycle-bin/RecycleTools.vue';
-import { useListPagination, PAGE_SIZE, PAGE_SIZES, PAGER_COUNT } from '../../../common/pagination.js';
+import { useListPagination, PAGE_SIZE, usePaginationProps, PAGINATION_LAYOUT } from '../../../common/pagination.js';
 import '../../../common/styles/dialog.css';
 import { ref, reactive, onMounted, onBeforeUnmount } from 'vue';
 import {
 	ElAlert,
-	ElButton,
+	ElButton, ElPagination,
 	ElForm,
 	ElFormItem,
 	ElInput,
 	ElInputNumber,
 	ElMessage,
 	ElMessageBox,
-	ElPagination,
 	ElSwitch,
 	ElTable,
 	ElTableColumn,
@@ -346,14 +334,9 @@ async function loadItems() {
 		if (request === itemRequest) itemsLoading.value = false;
 	}
 }
-function changeItemPage(value) {
-	if (value === itemPage.value) return;
-	itemPage.value = value;
-	loadItems();
-}
-function changeItemSize(value) {
-	itemSize.value = value;
-	itemPage.value = 1;
+function changeItemPage({ current, size }) {
+	itemPage.value = current;
+	itemSize.value = size;
 	loadItems();
 }
 function editType(row) {
@@ -447,6 +430,11 @@ onBeforeUnmount(() => {
 	listRequest++;
 	itemRequest++;
 });
+
+const paginationProps = usePaginationProps(() => ({
+	current: itemPage.value, size: itemSize.value, count: itemTotal.value, loading: itemsLoading.value,
+	layout: PAGINATION_LAYOUT.DEFAULT
+}), changeItemPage);
 </script>
 <style scoped>
 .dict-search :deep(.el-input) {

@@ -162,16 +162,7 @@
 		align-center append-to-body destroy-on-close :close-on-click-modal="false">
 		<ucs-admin-login-log-table fill :loading="logsLoading" :logs="loginLogs" :error="logsError" />
 		<template v-if="!logsError" #footer>
-			<el-pagination
-				background
-				layout="total, prev, pager, next"
-				:pager-count="PAGER_COUNT"
-				:current-page="logsPage.current"
-				:page-size="logsPage.size"
-				:total="logsPage.count"
-				:disabled="logsLoading"
-				@update:current-page="changeLogsPage"
-			/>
+			<el-pagination v-bind="paginationProps" />
 		</template>
 	</AdminDialog>
 
@@ -406,12 +397,12 @@ import AdminDialog from "../../../components/ucs-admin-dialog/ucs-admin-dialog.v
 import RoleTags from '../../../components/ucs-admin-role-tags/ucs-admin-role-tags.vue';
 import { importTenantAdmin, describeRequestError, tableLoadError } from '../../../common/session-errors.js';
 import { showOperationError } from '../../../common/operation-error.js';
-import { PAGE_SIZE, PAGER_COUNT } from '../../../common/pagination.js';
+import { PAGE_SIZE, usePaginationProps, PAGINATION_LAYOUT } from '../../../common/pagination.js';
 import { clearLocalSession, exitDelegation, setDelegation } from '../../../common/tenant-session.js';
 import { getLoginRedirectUrl } from '../../../common/login-tenant.js';
 import { defaultMenuRoute } from '../../../common/navigation.js';
 import '../../../common/styles/dialog.css';
-import { ElAlert, ElAvatar, ElButton, ElButtonGroup, ElCheckbox, ElCheckboxGroup, ElDropdown, ElDropdownItem, ElDropdownMenu, ElForm, ElFormItem, ElIcon, ElInput, ElPagination, ElRadio, ElRadioButton, ElRadioGroup, ElTable, ElTableColumn, ElTag } from 'element-plus';
+import { ElAlert, ElAvatar, ElButton, ElPagination, ElButtonGroup, ElCheckbox, ElCheckboxGroup, ElDropdown, ElDropdownItem, ElDropdownMenu, ElForm, ElFormItem, ElIcon, ElInput, ElRadio, ElRadioButton, ElRadioGroup, ElTable, ElTableColumn, ElTag } from 'element-plus';
 import { vLoading } from '@/uni_modules/ucs-design-admin/common/directives/loading.js';
 
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
@@ -926,6 +917,11 @@ const resetPassword = async () => {
 		saving.value = false;
 	}
 };
+
+const paginationProps = usePaginationProps(() => ({
+	...logsPage, loading: logsLoading.value,
+	layout: PAGINATION_LAYOUT.SIMPLE
+}), ({ current }) => changeLogsPage(current));
 </script>
 
 <style scoped>
