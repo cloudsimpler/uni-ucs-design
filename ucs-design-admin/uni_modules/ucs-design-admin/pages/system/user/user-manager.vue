@@ -174,7 +174,6 @@
 		class="user-editor admin-form-dialog"
 		modal-class="user-editor-overlay"
 		append-to-body
-		@opened="onEditorOpened"
 		:close-on-click-modal="false"
 		:close-on-press-escape="!saving && !avatarUploading"
 		:show-close="!saving && !avatarUploading"
@@ -639,9 +638,6 @@ const formRef = ref();
 const detailRef = ref(),
 	detailVisible = ref(false),
 	detailUid = ref('');
-const onEditorOpened = () => {
-	if (!editingId.value) formRef.value?.$el?.querySelector('input:not(:disabled)')?.focus({ preventScroll: true });
-};
 const isSelf = computed(() => Boolean(editingId.value) && editingId.value === auth.value?.uid);
 const isEmployee = computed(() => !props.customer);
 const compactEditor = computed(() => !readOnly.value);

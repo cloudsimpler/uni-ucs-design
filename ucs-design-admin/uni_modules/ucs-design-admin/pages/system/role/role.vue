@@ -98,8 +98,7 @@
 		align-center
 		append-to-body
 		destroy-on-close
-		class="role-editor admin-form-dialog"
-		modal-class="role-editor-overlay"
+		class="admin-form-dialog"
 		:close-on-click-modal="false"
 		:show-close="!saving"
 		:close-on-press-escape="!saving"
@@ -109,7 +108,7 @@
 			ref="formRef"
 			:model="form"
 			:rules="rules"
-			:disabled="saving || readOnly"
+			:disabled="saving || (readOnly && !permissionMode)"
 			label-width="100px"
 			label-position="right"
 			@submit.prevent="save"
@@ -125,44 +124,14 @@
 					<el-input v-model="form.comment" placeholder="请输入角色描述" type="textarea" :rows="2" maxlength="500" show-word-limit />
 				</el-form-item>
 			</template>
-			<el-form-item v-else label-width="0">
-				<div class="permission-field">
-					<text class="hint">
-						勾选目录或页面会全选可授权的操作（含代管）。单选操作会补齐查询，取消查询会清除该页授权。
-					</text>
-					<text v-if="!treeLoading && !treeError && unavailableGrantCount" class="hint">
-						有 {{ unavailableGrantCount }} 项授权未显示在当前列表。{{ !readOnly && (auth.isAdmin || auth.packageAdministrator) ? '保存时会自动移除。' : '' }}
-					</text>
-					<el-tree
-						v-loading="treeLoading"
-						:aria-busy="treeLoading"
-						:key="treeVersion"
-						:data="permissionTree"
-						node-key="key"
-						:expand-on-click-node="false"
-						class="authorization-tree"
-					>
-						<template #empty>
-							<el-button v-if="!treeLoading && treeError" link type="primary" @click="loadAuthorization">菜单权限加载失败，点击重试</el-button>
-							<span v-else-if="!treeLoading">暂无菜单，请先在菜单管理中添加</span>
-						</template>
-						<template #default="{ data }">
-							<el-checkbox
-								:model-value="states.get(data.key)?.checked"
-								:indeterminate="states.get(data.key)?.partial"
-								:disabled="saving || treeLoading || readOnly || data.disabled"
-								@click.stop
-								@change="toggleNode(data, $event)"
-							>
-								<span class="tree-node">
-									<span>{{ data.label }}</span>
-									<small v-if="data.permissionId">{{ data.permissionId }}</small>
-								</span>
-							</el-checkbox>
-						</template>
-					</el-tree>
+			<template v-else>
+				<div v-if="!treeLoading && !treeError && unavailableGrantCount" class="unavailable-grants">
+					有 {{ unavailableGrantCount }} 项授权未显示，暂时不可编辑的有效授权将保留。
 				</div>
-			</el-form-item>
+				<PermissionTree :nodes="permissionTree" :states="states" :loading="treeLoading"
+					:error="!!treeError" :disabled="saving || readOnly" empty-text="暂无菜单，请先在菜单管理中添加"
+					@toggle="toggleNode" @retry="loadAuthorization" />
+			</template>
 		</el-form>
 		<template #footer>
 			<el-button :disabled="saving" @click="visible = false">{{ readOnly ? '关闭' : '取消' }}</el-button>
@@ -171,6 +140,7 @@
 	</AdminDialog>
 </template>
 <script setup>
+import PermissionTree from '../../../components/ucs-admin-permission-tree/ucs-admin-permission-tree.vue';
 import AdminDialog from "../../../components/ucs-admin-dialog/ucs-admin-dialog.vue";
 import MemberDialog from '../../../components/ucs-admin-member-dialog/ucs-admin-member-dialog.vue';
 import { importTenantAdmin, describeRequestError, tableLoadError } from '../../../common/session-errors.js';
@@ -179,14 +149,14 @@ import RecycleTools from '../../../components/ucs-admin-recycle-bin/RecycleTools
 import { clearLocalSession } from '../../../common/tenant-session.js';
 import { getLoginRedirectUrl } from '../../../common/login-tenant.js';
 import '../../../common/styles/dialog.css';
-import { ElButton, ElCheckbox, ElForm, ElFormItem, ElInput, ElTable, ElTableColumn, ElTag, ElTree } from 'element-plus';
+import { ElButton, ElForm, ElFormItem, ElInput, ElTable, ElTableColumn, ElTag } from 'element-plus';
 import { vLoading } from '@/uni_modules/ucs-design-admin/common/directives/loading.js';
 
 import { useListPagination } from '../../../common/pagination.js';
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { Refresh, Search } from '@element-plus/icons-vue';
-import { useAuthorizationTree } from '../../../common/authorization-tree.js';
+import { isAssignablePage, useAuthorizationTree } from '../../../common/authorization-tree.js';
 import store from '../../../common/store.js';
 const api = importTenantAdmin();
 const rows = ref([]),
@@ -204,7 +174,7 @@ const { keyword, appliedKeyword, pagination, search, changePage, listParams, syn
 const empty = () => ({ _id: '', role_id: '', role_name: '', comment: '', menu_ids: [], permission: [] });
 const form = reactive(empty());
 const availableAuthorization = computed(() => {
-	const pageIds = new Set(menus.value.filter(menu => menu.menu_type === 1).map(menu => menu.menu_id));
+	const pageIds = new Set(menus.value.filter(isAssignablePage).map(menu => menu.menu_id));
 	const permissionIds = new Set(permissions.value.map(item => item.permission_id));
 	return {
 		menu_ids: form.menu_ids.filter(id => pageIds.has(id)),
@@ -215,7 +185,7 @@ const unavailableGrantCount = computed(() =>
 	form.menu_ids.length - availableAuthorization.value.menu_ids.length +
 	form.permission.length - availableAuthorization.value.permission.length
 );
-const treeVersion = ref(0), treeLoading = ref(false), treeError = ref('');
+const treeLoading = ref(false), treeError = ref('');
 let treeEpoch = 0;
 const { permissionTree, states, toggleNode, restoreDependencies } = useAuthorizationTree(menus, form, permissions, auth);
 const rules = {
@@ -286,7 +256,6 @@ async function loadAuthorization() {
 		menus.value = result.menus;
 		permissions.value = result.permissions;
 		restoreDependencies();
-		treeVersion.value++;
 	} catch (e) {
 		if (epoch === treeEpoch) treeError.value = message(e);
 	} finally {
@@ -352,51 +321,11 @@ onBeforeUnmount(() => {
 	margin-left: 0;
 }
 .muted,
-.hint {
+.unavailable-grants {
 	color: var(--el-text-color-secondary);
 	font-size: 12px;
 }
-.hint {
-	line-height: 1.7;
-}
-.permission-field {
-	width: 100%;
-	display: flex;
-	flex-direction: column;
-	gap: 10px;
-}
-.authorization-tree {
-	min-height: 120px;
-	border: 1px solid var(--el-border-color-light);
-	border-radius: 4px;
-	padding: 10px;
-
-	overflow: visible;
-}
-.tree-node {
-	display: flex;
-	align-items: center;
-	gap: 12px;
-}
-.tree-node small {
-	color: var(--el-text-color-secondary);
-}
-.authorization-tree :deep(.el-tree-node__content) {
-	min-height: 32px;
-}
-:global(.role-editor-overlay .el-overlay-dialog) {
-	overflow: hidden;
-}
-:global(.role-editor) {
-	max-width: calc(100vw - 32px);
-	max-height: calc(100dvh - 48px);
-	display: flex;
-	flex-direction: column;
-	margin: 0;
-}
-:global(.role-editor .el-dialog__body) {
-	overflow: hidden;
-	min-height: 0;
-	overscroll-behavior: contain;
+.unavailable-grants {
+	margin-bottom: 8px;
 }
 </style>

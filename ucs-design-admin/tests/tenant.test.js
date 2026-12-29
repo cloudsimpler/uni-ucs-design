@@ -522,11 +522,12 @@ test('登录链接识别有效租户，重新登录链接携带原租户号', as
   await assert.rejects(resolveEntryTenantInfo(db, '99999'), { errCode: 'TENANT_NOT_FOUND' })
   await tenants.doc(tenant._id).update({ enabled: false })
   await assert.rejects(resolveEntryTenantInfo(db, '00001'), { errCode: 'TENANT_DISABLED' })
-  for (const product_package_codes of [[], ['missing']]) {
-    await tenants.doc(tenant._id).update({ enabled: true, product_package_codes })
-    await assert.rejects(resolveEntryTenantInfo(db, '00001'), { errCode: 'TENANT_PACKAGE_UNAVAILABLE' })
-    assert.equal((await getLoginTenantInfo(db, '00001')).login_status, 'unavailable')
-  }
+  await tenants.doc(tenant._id).update({ enabled: true, product_package_codes: [] })
+  assert.equal((await getLoginTenantInfo(db, '00001')).login_status, 'available')
+  assert.equal(await resolveEntryTenant(db, '00001'), tenant._id)
+  await tenants.doc(tenant._id).update({ product_package_codes: ['missing'] })
+  await assert.rejects(resolveEntryTenantInfo(db, '00001'), { errCode: 'TENANT_PACKAGE_UNAVAILABLE' })
+  assert.equal((await getLoginTenantInfo(db, '00001')).login_status, 'unavailable')
 
   const source = fs.readFileSync(path.resolve(__dirname, '../uni_modules/ucs-design-admin/common/login-tenant.js'), 'utf8')
   const storage = new Map()
@@ -553,7 +554,67 @@ test('复制租户登录地址只保留部署路径和指定租户号', () => {
   assert.throws(() => tenantLoginUrl('1'), /租户号无效/)
 })
 
-test('登录复用签发所需的授权数据，只清理本租户已绑定角色中失效的授权', async t => {
+test('启用的内置页面及全部操作自动进入无角色、无产品包和代管快照，停用后重新计算', async t => {
+  const db = memoryDatabase()
+  const previous = global.uniCloud
+  global.uniCloud = { database: () => db }
+  t.after(() => { global.uniCloud = previous })
+  const tenant = { _id: 'org', type: 'enterprise', enabled: true, product_package_codes: [] }
+  await db.collection('ucsdb-tenants').add(tenant)
+  const menus = db.collection('ucsdb-admin-menus')
+  const rights = db.collection('uni-id-permissions')
+  const users = db.collection('uni-id-users')
+  for (const tenant_id of ['00000', 'org']) {
+    await users.add({ _id: tenant_id, tenant_id, role: [], account_type: 0 })
+  }
+  for (const feature_scope of ['builtin', 'product', 'platform']) {
+    await menus.add({ _id: feature_scope, menu_id: feature_scope, menu_type: 1, feature_scope, enable: true })
+    await rights.add({ menu_id: feature_scope, permission_id: 'READ_' + feature_scope })
+  }
+  await rights.add({ menu_id: 'builtin', permission_id: 'OLD', is_deleted: true })
+  await rights.add({ menu_id: 'builtin', permission_id: 'CREATE_example' })
+  const scope = uid => resolveTenantScope(db, uid, 'test')
+  const check = (actor, expected) => {
+    assert.deepEqual(actor.menuIds, expected.length ? ['builtin'] : [])
+    assert.deepEqual([...actor.permissions].sort(), [...expected].sort())
+  }
+  const initial = ['CREATE_example', 'READ_builtin']
+  const platform = await scope('00000')
+  check(platform, initial)
+  check(await scope('org'), initial)
+  const delegated = await enterpriseScope(db, platform, tenant, 'session')
+  check(delegated, initial)
+  assert.equal(delegated.tenantId, 'org')
+  let issue
+  installAdminTokenIssuer({
+    issueAdminScope: true, getUniversalClientInfo: () => ({ appId: 'test' }),
+    uniIdCommon: { setInterceptor(_name, interceptor) { issue = interceptor } }
+  })
+  const snapshot = async uid => JSON.parse(Buffer.from((await issue({ uid })).ucsAdmin, 'base64url'))
+  const original = await snapshot('org')
+  check(original, initial)
+  await rights.add({ menu_id: 'builtin', permission_id: 'UPDATE_example' })
+  for (const uid of ['00000', 'org']) check(await snapshot(uid), [...initial, 'UPDATE_example'])
+  check(original, initial)
+  const roles = db.collection('uni-id-roles')
+  await roles.add({ tenant_id: '00000', role_id: 'legacy', menu_ids: ['builtin'], permission: ['READ_builtin'] })
+  await users.doc('00000').update({ role: ['legacy'] })
+  check(await scope('00000'), [...initial, 'UPDATE_example'])
+  await users.add({ _id: 'target', tenant_id: 'org', role: ['member'], account_type: 0 })
+  await rights.add({ menu_id: 'builtin', permission_id: 'ENTER_USER_DELEGATION' })
+  const { effectiveScope } = require('ucs-admin-common').userDelegation
+  const context = { loginAdminScope: { uid: 'org' }, adminScope: {}, getUniversalClientInfo: () => ({ appId: 'test' }) }
+  check(await effectiveScope(context, db, 'target'), [...initial, 'ENTER_USER_DELEGATION', 'UPDATE_example'])
+  await assert.rejects(effectiveScope(context, db, '00000'), { errCode: 'USER_DELEGATION_FORBIDDEN' })
+  await menus.doc('builtin').update({ enable: false })
+  await assert.rejects(effectiveScope(context, db, 'target'), { errCode: 'USER_DELEGATION_FORBIDDEN' })
+  for (const uid of ['00000', 'org']) check(await scope(uid), [])
+  await menus.doc('builtin').update({ enable: true, feature_scope: 'product' })
+  check(await scope('org'), [])
+  check(await scope('00000'), ['READ_builtin'])
+})
+
+test('登录仅签发当前有效权限快照，产品包缩减和恢复均不改写角色', async t => {
   const db = memoryDatabase()
   const roles = db.collection('uni-id-roles')
   await db.collection('ucsdb-tenants').add({
@@ -590,20 +651,28 @@ test('登录复用签发所需的授权数据，只清理本租户已绑定角�
     uniIdCommon: { setInterceptor(_name, interceptor) { issue = interceptor } }
   })
 
-  const token = await issue({ uid: user._id })
-  assert.deepEqual(JSON.parse(Buffer.from(token.ucsAdmin, 'base64url')).permissions, ['read-active'])
-  assert.deepEqual(reads.sort(), ['ucsdb-admin-menus', 'ucsdb-product-packages', 'uni-id-permissions', 'uni-id-roles'].sort())
-  const [bound] = (await roles.doc('bound').get()).data
-  assert.deepEqual(bound.menu_ids, ['active'])
-  assert.deepEqual(bound.permission, ['read-active'])
-  assert.equal(bound.update_id, user._id)
-  for (const id of ['unbound', 'other']) {
-    const [untouched] = (await roles.doc(id).get()).data
-    assert.deepEqual(untouched.menu_ids, grants.menu_ids)
-    assert.deepEqual(untouched.permission, grants.permission)
+  const originalRoles = JSON.stringify((await roles.get()).data)
+  const decode = token => JSON.parse(Buffer.from(token.ucsAdmin, 'base64url'))
+  const login = async () => {
+    const token = await issue({ uid: user._id })
+    assert.equal(JSON.stringify((await roles.get()).data), originalRoles)
+    assert.equal(transactions, 0)
+    return token
   }
-  await issue({ uid: user._id })
-  assert.equal(transactions, 1)
+  const token = await login()
+  assert.deepEqual(decode(token).menuIds, ['active'])
+  assert.deepEqual(decode(token).permissions, ['read-active'])
+  assert.deepEqual(reads.sort(), ['ucsdb-admin-menus', 'ucsdb-product-packages', 'uni-id-permissions', 'uni-id-roles'].sort())
+  await packages.doc('second').update({ menu_ids: [] })
+  const reduced = decode(await login())
+  assert.deepEqual(reduced.menuIds, [])
+  assert.deepEqual(reduced.permissions, [])
+  assert.deepEqual(decode(token).permissions, ['read-active'])
+
+  await packages.doc('second').update({ menu_ids: ['active', 'removed'] })
+  const restored = decode(await login())
+  assert.deepEqual(restored.menuIds.sort(), ['active', 'removed'])
+  assert.deepEqual(restored.permissions.sort(), ['read-active', 'read-removed'])
 })
 
 test('代管到期按层级退出，过期凭证不会发给云函数', async () => {
@@ -898,9 +967,58 @@ test('系统用户操作按令牌授权，旧角色授权不拦截操作', async
   assert.equal((await system.getUser('target')).is_deleted, false)
 })
 
+test('企业管理员保存只覆盖可编辑授权，产品包和页面归属恢复后可主动取消', async () => {
+  const db = memoryDatabase()
+  const tenant = { _id: 'org', type: 'enterprise', enabled: true, product_package_codes: ['TEAM'] }
+  await db.collection('ucsdb-tenants').add(tenant)
+  const packages = db.collection('ucsdb-product-packages')
+  const menus = db.collection('ucsdb-admin-menus')
+  const ids = ['editable', 'outside', 'internal', 'platform', 'paused', 'extra']
+  const read = id => 'READ_' + id
+  await packages.add({ _id: 'pkg', package_code: 'TEAM', menu_ids: ids })
+  for (const menu_id of ids) {
+    await menus.add({ _id: menu_id, menu_id, menu_type: 1, feature_scope: 'product', enable: true })
+    await db.collection('uni-id-permissions').add({ menu_id, permission_id: read(menu_id) })
+  }
+  const roles = db.collection('uni-id-roles')
+  const original = ids.slice(0, 5)
+  await roles.add({ _id: 'role', role_id: 'staff', role_name: '成员', tenant_id: tenant._id,
+    menu_ids: original, permission: original.map(read) })
+  const { createAccessAdmin } = require(path.join(root, 'module/admin/access-admin'))
+  const admin = createAccessAdmin({ db: scopedDatabase(db, {
+    tenant, tenantId: tenant._id, uid: 'operator', role: [], packageAdministrator: true, menuIds: ids,
+    permissions: ['READ_UNI_ID_ROLES', 'UPDATE_UNI_ID_ROLES', ...ids.map(read)]
+  }) })
+  // 令牌仍包含全部页面，但产品和菜单配置已变化。
+  await packages.doc('pkg').update({ menu_ids: ['editable', 'internal', 'platform', 'paused'] })
+  await menus.doc('internal').update({ feature_scope: 'builtin' })
+  await menus.doc('platform').update({ feature_scope: 'platform' })
+  await menus.doc('paused').update({ enable: false })
+  const options = await admin.getRoleAuthorization()
+  assert.deepEqual(options.menus.map(row => row.menu_id).sort(), ['editable', 'internal'])
+  assert.deepEqual(options.permissions.map(row => row.permission_id), [read('editable')])
+  const save = menu_ids => admin.saveRole({ _id: 'role', menu_ids, permission: menu_ids.map(read) })
+  await assert.rejects(save(['extra']), { errMsg: /不可分配/ })
+  await assert.rejects(admin.saveRole({ _id: 'role', menu_ids: [], permission: [read('extra')] }),
+    { errCode: 'ADMIN_ACCESS_FORBIDDEN' })
+  assert.equal((await save(['editable'])).sessionsInvalidated, false)
+  await save([])
+  const [saved] = (await roles.doc('role').get()).data
+  assert.deepEqual(saved.menu_ids.sort(), original.slice(1).sort())
+  assert.deepEqual(saved.permission.sort(), original.slice(1).map(read).sort())
+  await packages.doc('pkg').update({ menu_ids: ids })
+  for (const id of ['internal', 'platform', 'paused']) await menus.doc(id).update({ feature_scope: 'product', enable: true })
+  await save([])
+  const [cleared] = (await roles.doc('role').get()).data
+  assert.deepEqual(cleared.menu_ids, [])
+  assert.deepEqual(cleared.permission, [])
+})
+
 test('普通角色管理员可以维护含有旧授权的角色，新增授权限定在令牌范围内', async () => {
   const db = memoryDatabase()
-  const tenant = { _id: 'tenant-a', type: 'enterprise' }
+  const tenant = { _id: 'tenant-a', type: 'enterprise', enabled: true, product_package_codes: ['TEAM'] }
+  await db.collection('ucsdb-tenants').add(tenant)
+  await db.collection('ucsdb-product-packages').add({ package_code: 'TEAM', menu_ids: ['editable', 'restricted'] })
   const roles = db.collection('uni-id-roles')
   for (const menu_id of ['editable', 'restricted']) {
     await db.collection('ucsdb-admin-menus').add({ menu_id, menu_type: 1, feature_scope: 'product' })
@@ -1007,6 +1125,31 @@ test('菜单操作权限定义复用菜单增删查改，编辑不能新增或�
   assert.equal((await editor.listPermissions({ menu_id })).data.length, 0)
 })
 
+test('角色和租户产品共用权限树与弹窗宽度，保留各自的提交入口', () => {
+  const compiler = require('vue/compiler-sfc')
+  const name = 'ucs-admin-permission-tree'
+  const files = ['pages/system/role/role', 'pages/platform/package/package', 'components/' + name + '/' + name]
+  for (const file of files) {
+    const filename = path.resolve(root, '../../../' + file + '.vue')
+    const { descriptor, errors } = compiler.parse(fs.readFileSync(filename, 'utf8'), { filename })
+    assert.deepEqual(errors, [])
+    compiler.compileScript(descriptor, { id: name, inlineTemplate: true })
+    const template = descriptor.template.content
+    if (file.startsWith('pages/')) {
+      assert.match(descriptor.scriptSetup.content, /components\/ucs-admin-permission-tree\/ucs-admin-permission-tree.vue/)
+      assert.match(template, /<PermissionTree\b[^>]*@toggle="toggleNode"[^>]*@retry="loadAuthorization"/)
+      assert.match(template, /:width="(?:permissionMode|editingPermissions) \? '760px'/)
+      assert.match(template, /@submit.prevent="save"/)
+      assert.doesNotMatch(template, /<el-tree\b|代管权限需单独勾选|勾选页面即包含|勾选目录或页面/)
+    } else {
+      assert.match(template, /:indeterminate="states.get\(data.key\)\?\.partial"/)
+      assert.match(template, /disabled \|\| data.disabled/)
+      assert.match(template, /v-if="data.permissionId"/)
+      assert.doesNotMatch(template, /<el-scrollbar/)
+    }
+  }
+})
+
 function authorizationTestTree(menus, form, permissions, auth) {
   const { ref, computed } = require('vue')
   const source = ['menu', 'authorization-tree'].map(name =>
@@ -1015,6 +1158,34 @@ function authorizationTestTree(menus, form, permissions, auth) {
   const useTree = vm.runInNewContext(source + '\nuseAuthorizationTree', { computed })
   return useTree(ref(menus), form, permissions && ref(permissions), auth && ref(auth))
 }
+
+test('内置页面固定勾选，不联动父目录、不回填操作或写入授权', () => {
+  const menus = [{ menu_id: 'dir', menu_type: 0 },
+    { menu_id: 'home', parent_id: 'dir', menu_type: 1, feature_scope: 'builtin', readPermission: 'READ_HOME' },
+    { menu_id: 'users', parent_id: 'dir', menu_type: 1, feature_scope: 'product' }]
+  for (const role of [true, false]) {
+    const form = require('vue').reactive(role ? { menu_ids: ['home'], permission: [] } : { menu_ids: [] })
+    const tree = authorizationTestTree(menus, form, role ? [{ menu_id: 'home', permission_id: 'READ_HOME' }] : undefined,
+      role ? { isAdmin: true } : undefined)
+    if (role) tree.restoreDependencies()
+    assert.equal(form.menu_ids.length, 0)
+    const [dir] = tree.permissionTree.value
+    const home = dir.children.find(item => item.builtin)
+    assert.equal(home.disabled, true)
+    assert.equal(home.children.length, 0)
+    assert.equal(tree.states.value.get(dir.key).partial, false)
+    assert.equal(tree.states.value.get(dir.key).checked, false)
+    tree.toggleNode(home, false)
+    tree.toggleNode(dir, true)
+    assert.equal(tree.states.value.get(dir.key).checked, true)
+    assert.deepEqual([...form.menu_ids], ['users'])
+    if (role) assert.equal(form.permission.length, 0)
+    tree.toggleNode(dir, false)
+    assert.equal(form.menu_ids.length, 0)
+    assert.equal(tree.states.value.get(home.key).checked, true)
+    assert.equal(tree.states.value.get(dir.key).partial, false)
+  }
+})
 
 test('角色目录只联动可授予项，租户产品全选和半选只改变页面范围', () => {
   const menus = [{ menu_id: 'dir', menu_type: 0 }, ...['a', 'b', 'c'].map(menu_id =>
@@ -1671,7 +1842,12 @@ test('签名权限按租户隔离，新的签发读取最新的产品包', async
   const { createAccessAdmin } = require(path.join(root, 'module/admin/access-admin'))
   const rootAccess = createAccessAdmin({ db: platformDictionary.adminDb, uid: 'root', appId: 'test' })
   const roleOptions = await rootAccess.getRoleAuthorization()
-  assert.equal(roleOptions.menus.some(row => row.menu_id === 'custom_ops_public'), false)
+  const productOptions = await run('getProductPackageAuthorization', 'root')
+  for (const options of [roleOptions, productOptions]) {
+    assert.ok(options.menus.some(row => row.menu_id === 'custom_ops'))
+    assert.ok(options.menus.some(row => row.menu_id === 'custom_ops_public' && row.feature_scope === 'builtin'))
+  }
+  assert.ok(!roleOptions.permissions.some(row => row.menu_id === 'custom_ops_public'))
   const builtinTest = await rootAccess.saveRole({ role_id: 'builtin_test', role_name: '内置页面测试' })
   await assert.rejects(rootAccess.saveRole({ _id: builtinTest.id, menu_ids: ['custom_ops_public'] }),
     { errMsg: '所选页面不存在或不可分配，请刷新后重新选择' })
@@ -1686,12 +1862,19 @@ test('签名权限按租户隔离，新的签发读取最新的产品包', async
   await assert.rejects(run('saveProductPackage', 'root', {
     _id: changedPackage.id, menu_ids: ['platform_tenants']
   }), { errCode: 'TENANT_INVALID' })
+  const packageMenus = async () => (await db.collection('ucsdb-product-packages').doc(changedPackage.id).get()).data[0].menu_ids
+  for (const feature_scope of ['platform', 'builtin', 'product']) {
+    await rootMenus.update({ _id: tenantPage._id, feature_scope })
+    await run('saveProductPackage', 'root', { _id: changedPackage.id, menu_ids: [] })
+    assert.deepEqual(await packageMenus(), feature_scope === 'product' ? [] : ['platform_tenants'])
+  }
+  await rootMenus.update({ _id: tenantPage._id, feature_scope: 'platform' })
 
   const { id: datedTenant } = await run('createTenant', 'root', {
     tenant_no: '00019', name: '测试有效期', expires_on: '2030-12-31',
     system_name: ' 测试管理平台 ', system_logo: 'cloud://test/tenant-logos/old.png', theme_color: '#f53f3f'
   })
-  assert.equal((await getLoginTenantInfo(db, '00019')).login_status, 'unavailable')
+  assert.equal((await getLoginTenantInfo(db, '00019')).login_status, 'available')
   await run('addTenantPackages', 'root', { _id: datedTenant, product_package_codes: ['ERP01'] })
   const expiresAt = Date.parse('2030-12-31T16:00:00Z')
   const tenantDoc = db.collection('ucsdb-tenants').doc(datedTenant)
@@ -2346,6 +2529,64 @@ test('用户代管同时保护两个账号，初始管理员应用授权只读',
   await assert.rejects(updateRootAware({ db, uid: 'initial', data: { dcloud_appid: ['test', 'other'] } }), { errCode: 'USER_ADMIN_FORBIDDEN' })
 })
 
+test('回收站保留历史授权，企业角色仅检查生效范围，产品包仍校验所有页面', async t => {
+  const db = memoryDatabase()
+  const previous = global.uniCloud
+  global.uniCloud = { database: () => db }
+  t.after(() => { global.uniCloud = previous })
+  const recycle = require(path.join(root, 'module/admin/business-recycle'))
+  const restore = (actor, kind, _id) => recycle.restoreRecord.call({
+    adminScope: actor, adminDb: scopedDatabase(db, actor)
+  }, { kind, _id })
+  const menus = db.collection('ucsdb-admin-menus')
+  const packages = db.collection('ucsdb-product-packages')
+  const roles = db.collection('uni-id-roles')
+  const permissions = db.collection('uni-id-permissions')
+  const ids = ['active', 'outside', 'builtin', 'platform', 'paused']
+  for (const menu_id of ids) {
+    const feature_scope = ['builtin', 'platform'].includes(menu_id) ? menu_id : 'product'
+    await menus.add({ _id: menu_id, menu_id, menu_type: 1, feature_scope, enable: menu_id !== 'paused' })
+    await permissions.add({ menu_id, permission_id: 'READ_' + menu_id })
+  }
+  await db.collection('ucsdb-tenants').add({ _id: 'org', type: 'enterprise', enabled: true, product_package_codes: ['TEAM'] })
+  await packages.add({ package_code: 'TEAM', menu_ids: ids.filter(id => id !== 'outside') })
+  const deleted = { is_deleted: true, delete_date: 1, menu_ids: ids }
+  await packages.add({ ...deleted, _id: 'pkg', package_code: 'OLD' })
+  const platform = { tenantId: '00000', uid: 'root', isAdmin: true }
+  await menus.doc('builtin').update({ menu_type: 0 })
+  await assert.rejects(restore(platform, 'product', 'pkg'), { errMsg: /关联菜单/ })
+  await menus.doc('builtin').update({ menu_type: 1 })
+  await restore(platform, 'product', 'pkg')
+  assert.deepEqual((await packages.doc('pkg').get()).data[0].menu_ids, ids)
+
+  const actor = { tenantId: 'org', uid: 'staff', menuIds: [], permissions: ['DELETE_UNI_ID_ROLES'] }
+  const run = () => restore(actor, 'role', 'role')
+  await roles.add({ ...deleted, _id: 'role', tenant_id: 'org', role_id: 'staff', permission: ['WRITE_outside'] })
+  await assert.rejects(run(), { errMsg: /关联记录/ })
+  await permissions.add({ _id: 'write', menu_id: 'another', permission_id: 'WRITE_outside' })
+  await assert.rejects(run(), { errMsg: /归属/ })
+  await permissions.doc('write').update({ menu_id: 'outside' })
+  await assert.rejects(run(), { errMsg: /超出当前权限/ })
+  actor.menuIds.push('active')
+  await assert.rejects(run(), { errMsg: /查询权限/ })
+  const permission = ['WRITE_outside', 'READ_active']
+  await roles.doc('role').update({ permission })
+  await assert.rejects(run(), { errMsg: /超出当前权限/ })
+  actor.permissions.push('READ_active')
+  await run()
+  const restored = (await roles.doc('role').get()).data[0]
+  assert.equal(restored.is_deleted, false)
+  assert.deepEqual(restored.menu_ids, ids)
+  assert.deepEqual(restored.permission, permission)
+
+  await roles.add({ ...deleted, _id: 'platform-role', tenant_id: platform.tenantId, role_id: 'operator',
+    menu_ids: ['platform', 'builtin'], permission: ['READ_platform', 'READ_builtin'] })
+  const operator = { tenantId: platform.tenantId, uid: 'operator', menuIds: ['platform'], permissions: ['DELETE_UNI_ID_ROLES'] }
+  await assert.rejects(restore(operator, 'role', 'platform-role'), { errMsg: /超出当前权限/ })
+  operator.permissions.push('READ_platform')
+  await restore(operator, 'role', 'platform-role')
+})
+
 test('角色恢复必须保留查询权限，代管菜单隐藏应用管理', async t => {
   const db = memoryDatabase()
   const previous = global.uniCloud
@@ -2586,6 +2827,8 @@ test('菜单编辑权限查询只返回当前菜单，保留菜单查询权限�
 
 test('菜单新增直接默认0且不查询，编辑仅请求当前菜单权限', async () => {
  const source = fs.readFileSync(path.resolve(root, '../../../pages/platform/menu/menu.vue'), 'utf8')
+ assert.match(source, /form.feature_scope === 'builtin'.*所有后台用户/)
+ assert.doesNotMatch(source, /确认开放权限|启用后，所有后台用户|originalScope/)
  const code = source.slice(source.indexOf('async function openEditor('), source.indexOf('function changeType('))
  const calls = []
  const ctx = {

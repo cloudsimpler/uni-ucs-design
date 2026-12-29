@@ -1,5 +1,5 @@
-const { PLATFORM_TENANT_ID } = require('ucs-admin-common').platformTenant
-const { tenantWhere, fail } = require('ucs-admin-common').tenantScope
+const { PLATFORM_TENANT_ID, TENANTS } = require('ucs-admin-common').platformTenant
+const { tenantWhere, fail, readDoc, packageSelection } = require('ucs-admin-common').tenantScope
 const { tenantDatabase } = require('ucs-admin-common').database
 
 const tenantTables = new Set([
@@ -31,6 +31,12 @@ function scopedDatabase(sourceDb, scope) {
   })
   return {
     ...require('./unique-write').guardUniqueWrites(result, sourceDb, scope),
+    // 只读取当前租户的配置，不向角色接口开放租户表或产品包表。
+    async currentPackageSelection() {
+      const tenant = await readDoc(sourceDb, TENANTS, scope.tenantId)
+      if (!tenant) fail('租户不存在')
+      return packageSelection(sourceDb, tenant)
+    },
     // 聚合不经过普通查询包装器，显式约束当前租户和有效记录。
     async roleMemberCounts(ids) {
       const counts = new Map()

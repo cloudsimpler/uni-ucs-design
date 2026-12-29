@@ -1,6 +1,8 @@
 import { computed } from 'vue';
 import { menuTree, MENU_TYPE } from './menu.js';
 
+export const isAssignablePage = menu => menu.menu_type === MENU_TYPE.PAGE && menu.feature_scope !== 'builtin';
+
 function canGrantPage(menu, auth) {
 	return auth.isAdmin || (auth.menu_ids?.includes(menu.menu_id) &&
 		(!menu.readPermission || auth.permission?.includes(menu.readPermission)));
@@ -17,6 +19,10 @@ function buildTree(menus, permissions, auth) {
 	function visit(menu) {
 		const id = menu.menu_id;
 		const page = menu.menu_type === MENU_TYPE.PAGE;
+		if (page && !isAssignablePage(menu)) {
+			grouped.delete(id);
+			return { key: 'menu:' + id, label: menu.name, builtin: true, disabled: true, children: [] };
+		}
 		const disabled = page && !!auth && !canGrantPage(menu, auth);
 		const node = { key: 'menu:' + id, label: menu.name, menuId: page ? id : null, disabled };
 		if (page && auth) {
@@ -49,7 +55,12 @@ export function useAuthorizationTree(menus, form, permissions, auth) {
 		const pages = new Set(form.menu_ids), rights = new Set(form.permission);
 		const owners = new Set(permissions.value.filter(item => rights.has(item.permission_id)).map(item => item.menu_id));
 		for (const menu of menus.value) {
-			if (menu.menu_type !== MENU_TYPE.PAGE || !canGrantPage(menu, auth.value)) continue;
+			if (menu.menu_type !== MENU_TYPE.PAGE) continue;
+			if (!isAssignablePage(menu)) {
+				pages.delete(menu.menu_id);
+				continue;
+			}
+			if (!canGrantPage(menu, auth.value)) continue;
 			if (!pages.has(menu.menu_id) && !owners.has(menu.menu_id)) continue;
 			pages.add(menu.menu_id);
 			if (menu.readPermission) rights.add(menu.readPermission);
@@ -63,7 +74,7 @@ export function useAuthorizationTree(menus, form, permissions, auth) {
 		function visit(node) {
 			const children = (node.children || []).map(visit).filter(child => !child.disabled);
 			const selected = node.permissionId ? rights.has(node.permissionId) : pages.has(node.menuId);
-			const checked = children.length ? children.every(child => child.checked) : selected;
+			const checked = node.builtin || (children.length ? children.every(child => child.checked) : selected);
 			const partial = !checked && (selected || children.some(child => child.checked || child.partial));
 			const state = { checked, partial, disabled: node.disabled };
 			result.set(node.key, state);

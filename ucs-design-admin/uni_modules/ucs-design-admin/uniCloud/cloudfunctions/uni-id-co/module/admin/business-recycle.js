@@ -1,7 +1,7 @@
 const { adminRole } = require('./admin-role')
 const { isDelegating, platformActor } = require('./management-scope')
 const { platformTenant: { PLATFORM_TENANT_ID }, tenantScope: { fail, tenantWhere, first, readByIds },
-  recordMetadata: { restoreFields } } = require('ucs-admin-common')
+  menuScope: { isGrantPage, isBuiltinPage, isEffectiveProductPage }, recordMetadata: { restoreFields } } = require('ucs-admin-common')
 
 // Only these descriptors may select a collection or fields returned to the client.
 const kinds = {
@@ -83,21 +83,27 @@ async function validate({ active, actor, db }, kind, row) {
   if (kind === 'role' && row.role_id === adminRole.role_id) fail('系统管理员为内置角色，不可恢复')
   if (kind === 'role' || kind === 'product') {
     const menus = await requireAll('ucsdb-admin-menus', 'menu_id', row.menu_ids)
-    if (menus.some(menu => menu.menu_type !== 1 || (kind === 'product' && menu.feature_scope !== 'product')))
+    if (!menus.every(isGrantPage))
       fail('关联菜单已不适用')
     if (kind === 'role') {
       const permissions = await requireAll('uni-id-permissions', 'permission_id', row.permission)
       if (permissions.some(p => p.menu_id && !row.menu_ids?.includes(p.menu_id))) fail('操作权限归属已改变')
-      if (row.menu_ids?.length) {
+      // 内置授权由签发时自动计算，恢复只复核角色实际授予的部分。
+      const platform = actor.tenantId === PLATFORM_TENANT_ID
+      const selected = platform ? null : await active.currentPackageSelection()
+      const effective = new Set(menus.filter(menu => platform ? !isBuiltinPage(menu) : isEffectiveProductPage(menu, selected)).map(menu => menu.menu_id))
+      const rights = permissions.filter(p => (platform && !p.menu_id) || effective.has(p.menu_id))
+      const ids = [...effective]
+      if (!actor.isAdmin && (ids.some(id => !actor.menuIds.includes(id)) ||
+        rights.some(p => !actor.permissions.includes(p.permission_id)))) fail('角色授权超出当前权限范围')
+      if (ids.length) {
         const { all } = require('ucs-admin-common').adminAccess.accessContext({ db: active })
         const definitions = []
-        for (let i = 0; i < row.menu_ids.length; i += 100) {
-          definitions.push(...await all('uni-id-permissions', { menu_id: db.command.in(row.menu_ids.slice(i, i + 100)) }))
+        for (let i = 0; i < ids.length; i += 100) {
+          definitions.push(...await all('uni-id-permissions', { menu_id: db.command.in(ids.slice(i, i + 100)) }))
         }
-        require('./access-admin').checkPageReads(row.menu_ids, new Set(row.permission), definitions)
+        require('./access-admin').checkPageReads(ids, new Set(rights.map(p => p.permission_id)), definitions)
       }
-      if (!actor.isAdmin && (permissions.some(p => !actor.permissions.includes(p.permission_id)) ||
-        menus.some(m => !actor.menuIds.includes(m.menu_id)))) fail('角色授权超出当前权限范围')
     }
   }
   return patch

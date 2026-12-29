@@ -1,3 +1,4 @@
+const { mergeGrants } = require('./merge-grants');
 const { adminRole, normalizeRole } = require('./admin-role')
 const { listMembers } = require('./member-list');
 const { listPage } = require('ucs-admin-common');
@@ -6,9 +7,7 @@ const { PLATFORM_TENANT_ID } = require('ucs-admin-common').platformTenant;
 const { readByIds, readDoc } = require('ucs-admin-common').tenantScope;
 const catalog = require('./permission-catalog');
 const MENU_TYPE = require('./menu-types');
-const { isPageScope } = require('ucs-admin-common').menuScope;
-const isAssignablePage = menu => menu.menu_type === MENU_TYPE.PAGE &&
-	isPageScope(menu.feature_scope) && menu.feature_scope !== 'builtin';
+const { isGrantPage, isEffectiveProductPage, isBuiltinPage, authorizationMenus } = require('ucs-admin-common').menuScope;
 const builtinReads = new Map(catalog.filter(item => item.permission_id.startsWith('READ_')).map(item => [item.menu_id, item.permission_id]));
 function pageReads(permissions) {
 	const reads = new Map();
@@ -43,14 +42,25 @@ function createAccessAdmin(context) {
 		if (!row) fail('记录不存在，请刷新列表');
 		return row;
 	};
-	const grantable = (auth, ids) => {
-		if (!auth.isAdmin && ids.some((id) => !auth.permissions.includes(id)))
-			fail('不能新增超出当前授权范围的操作权限', 'ADMIN_ACCESS_FORBIDDEN');
-	};
-	const grantableMenus = (auth, ids) => {
-		if (!auth.isAdmin && ids.some((id) => !auth.menuIds.includes(id)))
-			fail('不能新增超出当前授权范围的页面', 'ADMIN_ACCESS_FORBIDDEN');
-	};
+	// 实时产品范围只能收窄令牌允许的授权范围。
+	async function roleCatalog(auth) {
+		const enterprise = auth.tenantId !== PLATFORM_TENANT_ID;
+		const [menus, permissions, selected] = await Promise.all([
+			all('ucsdb-admin-menus'), all('uni-id-permissions'), enterprise ? db.currentPackageSelection() : null
+		]);
+		const existing = new Set(menus.filter(isGrantPage).map(row => row.menu_id));
+		const pages = new Set(menus.filter(row => enterprise
+			? isEffectiveProductPage(row, selected) : isGrantPage(row) && !isBuiltinPage(row)).map(row => row.menu_id));
+		const reads = pageReads(permissions);
+		const editable = new Set([...pages].filter(id => {
+			const read = builtinReads.get(id) || reads.get(id);
+			return auth.isAdmin || (auth.menuIds.includes(id) && (!read || auth.permissions.includes(read)));
+		}));
+		const rights = new Set(permissions.filter(item =>
+			(!item.menu_id || editable.has(item.menu_id)) && (auth.isAdmin || auth.permissions.includes(item.permission_id))
+		).map(item => item.permission_id));
+		return { menus, permissions, existing, pages, reads, editable, rights, enterprise };
+	}
 	const list = async (kind, params = {}) => {
 		if (!params || typeof params !== 'object' || Array.isArray(params)) fail('查询参数不正确');
 		const menuId = params.menu_id === undefined ? undefined : text(params.menu_id, '菜单标识', 100, true);
@@ -133,29 +143,23 @@ function createAccessAdmin(context) {
 				fail('角色菜单格式不正确');
 			value.menu_ids = [...new Set(menuIds)];
 			if (params.permission !== undefined || params.menu_ids !== undefined) {
-				const fullScope = auth.isAdmin || auth.packageAdministrator;
-				grantable(auth, fullScope ? value.permission : value.permission.filter(id => !oldPermissions.has(id)));
-				grantableMenus(auth, fullScope ? value.menu_ids : value.menu_ids.filter(id => !oldMenus.has(id)));
-				const [menus, permissions] = await Promise.all([
-					readByIds(db, 'ucsdb-admin-menus', 'menu_id', [...value.menu_ids, ...oldMenus]),
-					all('uni-id-permissions')
-				]);
-				const pages = new Set(menus.filter(isAssignablePage).map(menu => menu.menu_id));
-				const available = new Set(permissions.map(row => row.permission_id));
-				if (value.permission.some(id => !available.has(id) && !oldPermissions.has(id))) fail('所选权限已被删除，请刷新后重新选择');
-				if (value.menu_ids.some(id => !pages.has(id) && !oldMenus.has(id))) fail('所选页面不存在或不可分配，请刷新后重新选择');
-				const nextPermissions = new Set(value.permission.filter(id => available.has(id)));
-				const nextMenus = new Set(value.menu_ids.filter(id => pages.has(id)));
-				grantableMenus(auth, permissions.filter(item => nextPermissions.has(item.permission_id) &&
-					!oldPermissions.has(item.permission_id) && item.menu_id).map(item => item.menu_id));
-				if (!fullScope) {
-					for (const id of oldPermissions) if (available.has(id) && !auth.permissions.includes(id)) nextPermissions.add(id);
-					for (const id of oldMenus) if (pages.has(id) && !auth.menuIds.includes(id)) nextMenus.add(id);
-				}
-				if (permissions.some(item => nextPermissions.has(item.permission_id) && item.menu_id && !nextMenus.has(item.menu_id) &&
-					(fullScope || !oldPermissions.has(item.permission_id) || (oldMenus.has(item.menu_id) && pages.has(item.menu_id)))))
+				const { permissions, existing, editable, rights } = await roleCatalog(auth);
+				const available = new Set(permissions.filter(item => !item.menu_id || existing.has(item.menu_id)).map(item => item.permission_id));
+				const nextMenus = mergeGrants(oldMenus, value.menu_ids, editable, existing, (id, held) => {
+					if (held) return;
+					if (!auth.isAdmin && !auth.menuIds.includes(id)) fail('不能新增超出当前授权范围的页面', 'ADMIN_ACCESS_FORBIDDEN');
+					fail('所选页面不存在或不可分配，请刷新后重新选择');
+				});
+				const nextPermissions = mergeGrants(oldPermissions, value.permission, rights, available, (id, held) => {
+					if (held) return;
+					if (!available.has(id)) fail('所选权限已被删除，请刷新后重新选择');
+					fail('不能新增超出当前授权范围的操作权限', 'ADMIN_ACCESS_FORBIDDEN');
+				});
+				if (nextMenus.size > 5000 || nextPermissions.size > 5000) fail('角色授权数量超出限制');
+				if (permissions.some(item => nextPermissions.has(item.permission_id) && item.menu_id &&
+					editable.has(item.menu_id) && !nextMenus.has(item.menu_id)))
 					fail('操作权限必须同时选择所属页面');
-				checkPageReads([...nextMenus].filter(id => fullScope || auth.menuIds.includes(id)), nextPermissions, permissions);
+				checkPageReads([...nextMenus].filter(id => editable.has(id)), nextPermissions, permissions);
 				value.permission = [...nextPermissions];
 				value.menu_ids = [...nextMenus];
 			}
@@ -200,27 +204,13 @@ function createAccessAdmin(context) {
 		async getRoleAuthorization() {
 			const auth = await actor();
 			requireRead(auth, suffixes.role);
-			const [menus, permissions] = await Promise.all([all('ucsdb-admin-menus'), all('uni-id-permissions')]);
-			const reads = pageReads(permissions);
-			const enterprise = auth.tenant?.type === 'enterprise';
-			const unavailablePages = new Set(menus
-				.filter(row => row.menu_type === MENU_TYPE.PAGE && !isAssignablePage(row))
-				.map(row => row.menu_id));
-			const visible = new Set(auth.menuIds);
-			const byId = new Map(menus.map(row => [row.menu_id, row]));
-			if (enterprise) for (const id of auth.menuIds) {
-				let parent = byId.get(id)?.parent_id;
-				while (parent && !visible.has(parent)) {
-					visible.add(parent);
-					parent = byId.get(parent)?.parent_id;
-				}
-			}
+			const { menus, permissions, pages, reads, editable, rights, enterprise } = await roleCatalog(auth);
+			const visible = enterprise ? authorizationMenus(menus, editable) : menus;
 			return {
 				errCode: 0,
-				menus: menus.filter(row => !unavailablePages.has(row.menu_id) && (!enterprise || visible.has(row.menu_id)))
-					.map(row => ({ ...row, readPermission: reads.get(row.menu_id) })),
-				permissions: permissions.filter(row => !unavailablePages.has(row.menu_id) &&
-					(!enterprise || auth.permissions.includes(row.permission_id))),
+				menus: visible.filter(row => row.menu_type === MENU_TYPE.DIRECTORY || isBuiltinPage(row) || pages.has(row.menu_id))
+					.map(row => isBuiltinPage(row) ? row : { ...row, readPermission: reads.get(row.menu_id) }),
+				permissions: permissions.filter(row => enterprise ? rights.has(row.permission_id) : !row.menu_id || pages.has(row.menu_id)),
 				auth: { ...capabilities(auth, suffixes.role), isAdmin: auth.isAdmin,
 					isPlatform: auth.tenantId === PLATFORM_TENANT_ID, packageAdministrator: auth.packageAdministrator === true, permission: auth.permissions, menu_ids: auth.menuIds }
 			};

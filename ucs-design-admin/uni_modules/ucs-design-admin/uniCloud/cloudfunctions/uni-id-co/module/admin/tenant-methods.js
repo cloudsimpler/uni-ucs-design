@@ -1,3 +1,4 @@
+const { mergeGrants } = require('./merge-grants')
 const { adminRole, normalizeRole } = require('./admin-role')
 const { businessCode } = require('ucs-admin-common')
 const { tenantBrand, readPlatformTenant } = require('./tenant-entry')
@@ -7,7 +8,7 @@ const { PLATFORM_TENANT_ID, TENANTS, PACKAGES } = require('ucs-admin-common').pl
 const { fail, readDoc, readByIds, tenantPackageCodes, enterpriseScope } = require('ucs-admin-common').tenantScope
 const { signDelegation, verifyDelegation } = require('ucs-admin-common').adminToken
 const { tenantRights, packageRights } = require('./tenant-catalog')
-const { classifyPages } = require('ucs-admin-common').menuScope
+const { classifyPages, authorizationMenus, isGrantPage } = require('ucs-admin-common').menuScope
 
 const allow = (actor, right) => actor.isAdmin || actor.permissions.includes(right)
 const required = (actor, right) => { if (!allow(actor, right)) fail('没有此项平台操作权限') }
@@ -301,8 +302,8 @@ module.exports = {
     const { db, actor } = await platform(this)
     required(actor, packageRights.read)
     const menuRows = await list(db, 'ucsdb-admin-menus')
-    const { productMenus } = classifyPages(menuRows)
-    return { errCode: 0, menus: menuRows.filter(row => productMenus.has(row.menu_id)) }
+    const { product } = classifyPages(menuRows)
+    return { errCode: 0, menus: authorizationMenus(menuRows, product) }
   },
   async saveProductPackage({ _id, package_code, name, remark, menu_ids } = {}) {
     const { db, actor } = await platform(this)
@@ -311,18 +312,20 @@ module.exports = {
     const value = _id ? {} : { menu_ids: [] }
     if (!_id || name !== undefined) value.name = nameOf(name)
     if (remark !== undefined) value.remark = remark.trim()
+    const packages = db.collection(PACKAGES)
+    const current = _id && typeof _id === 'string' ? await readDoc(db, PACKAGES, _id) : null
+    if (_id && !current) invalid('产品包不存在')
     if (menu_ids !== undefined) {
       if (!_id) invalid('请先新增产品包，再配置菜单')
       if (!Array.isArray(menu_ids) || menu_ids.length > 500 ||
         menu_ids.some(id => typeof id !== 'string' || !id || id.length > 100)) invalid('菜单格式无效')
       const menuRows = await list(db, 'ucsdb-admin-menus')
       const { product: pages } = classifyPages(menuRows)
-      if (menu_ids.some(id => !pages.has(id))) invalid('产品包只允许选择产品功能页面')
-      value.menu_ids = [...new Set(menu_ids)]
+      const existing = new Set(menuRows.filter(isGrantPage).map(row => row.menu_id))
+      value.menu_ids = [...mergeGrants(new Set(current.menu_ids || []), menu_ids, pages, existing,
+        () => invalid('产品包只允许选择产品功能页面'))]
+      if (value.menu_ids.length > 500) invalid('产品包菜单不能超过500项')
     }
-    const packages = db.collection(PACKAGES)
-    const current = _id && typeof _id === 'string' ? await readDoc(db, PACKAGES, _id) : null
-    if (_id && !current) invalid('产品包不存在')
     if (_id) {
       if (package_code !== undefined && businessCode(package_code, '产品包编码', invalid) !== current.package_code) invalid('产品包编码不可修改')
       if (!Object.keys(value).length) invalid('请提供要更新的字段')

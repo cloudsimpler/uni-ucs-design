@@ -230,11 +230,14 @@
 				</el-checkbox-group>
 			</el-form-item>
 			<el-form-item v-if="form.menu_type === MENU_TYPE.PAGE" label="功能归属" prop="feature_scope">
-				<el-radio-group v-model="form.feature_scope">
-					<el-radio-button value="product">产品功能</el-radio-button>
-					<el-radio-button value="platform">平台功能</el-radio-button>
-					<el-radio-button value="builtin">内置功能</el-radio-button>
-				</el-radio-group>
+				<div class="field">
+					<el-radio-group v-model="form.feature_scope">
+						<el-radio-button value="product">产品功能</el-radio-button>
+						<el-radio-button value="platform">平台功能</el-radio-button>
+						<el-radio-button value="builtin">内置功能</el-radio-button>
+					</el-radio-group>
+					<text v-if="form.feature_scope === 'builtin'" class="hint">所有后台用户将自动获得此页面及当前和后续新增的全部操作权限。</text>
+				</div>
 			</el-form-item>
 			<el-form-item label="上级菜单" prop="parent_id">
 				<el-select v-model="form.parent_id" class="menu-parent-select" :empty-values="[null, undefined]"

@@ -37,7 +37,7 @@
 			</el-table>
 		</div>
 	</ucs-admin-layout>
-	<AdminDialog v-model="editor" class="admin-form-dialog platform-editor" :title="editingPermissions ? '菜单权限 · ' + draft.name : draft._id ? '编辑产品包' : '新增产品包'" :width="editingPermissions ? '640px' : '560px'" align-center append-to-body
+	<AdminDialog v-model="editor" class="admin-form-dialog" :title="editingPermissions ? '菜单权限 · ' + draft.name : draft._id ? '编辑产品包' : '新增产品包'" :width="editingPermissions ? '760px' : '560px'" align-center append-to-body
 		:close-on-click-modal="false" :show-close="!saving" :close-on-press-escape="!saving">
 		<el-form id="platform-package-form" label-position="top" :disabled="saving" @submit.prevent="save">
 			<template v-if="!editingPermissions">
@@ -50,32 +50,9 @@
 					<el-input v-model="draft.remark" type="textarea" :rows="2" maxlength="500" placeholder="请输入备注" />
 				</el-form-item>
 			</template>
-			<div v-else v-loading="loadingAuthorization">
-				<el-alert title="勾选页面即包含该页面当前和以后新增的全部操作权限。员工的具体权限由角色分配。" type="info" :closable="false" />
-				<el-tree
-					:key="treeVersion"
-					:data="permissionTree"
-					node-key="key"
-					class="package-menu-tree"
-					aria-label="可分配页面"
-					:empty-text="loadingAuthorization ? '' : '暂无可分配页面'"
-					:expand-on-click-node="false"
-				>
-					<template v-if="!loadingAuthorization && !authorizationLoaded" #empty>
-						<el-button link type="primary" @click="loadAuthorization">菜单权限加载失败，点击重试</el-button>
-					</template>
-					<template #default="{ data }">
-						<el-checkbox
-							:model-value="states.get(data.key)?.checked"
-							:indeterminate="states.get(data.key)?.partial"
-							:disabled="saving || loadingAuthorization || !auth.update || data.disabled"
-							@click.stop
-							@change="toggleNode(data, $event)"
-						>{{ data.label }}</el-checkbox>
-					</template>
-				</el-tree>
-			</div>
-
+			<PermissionTree v-else :nodes="permissionTree" :states="states" :loading="loadingAuthorization"
+				:error="!authorizationLoaded" :disabled="saving || !auth.update"
+				@toggle="toggleNode" @retry="loadAuthorization" />
 		</el-form>
 		<template #footer>
 			<el-button :disabled="saving" @click="editor = false">{{ editingPermissions && !auth.update ? '关闭' : '取消' }}</el-button>
@@ -85,17 +62,17 @@
 </template>
 
 <script setup>
+import PermissionTree from '../../../components/ucs-admin-permission-tree/ucs-admin-permission-tree.vue';
 import AdminDialog from "../../../components/ucs-admin-dialog/ucs-admin-dialog.vue";
 import { importTenantAdmin, describeRequestError } from '../../../common/session-errors.js';
 import { codePlaceholder, codePattern, codeHint, uppercaseCode } from '../../../common/business-code.js';
 import { showOperationError } from '../../../common/operation-error.js';
 import RecycleTools from '../../../components/ucs-admin-recycle-bin/RecycleTools.vue';
 import { computed, onMounted, reactive, ref } from 'vue';
-import { ElAlert, ElButton, ElCheckbox, ElForm, ElFormItem, ElInput, ElMessage, ElMessageBox, ElTable, ElTableColumn, ElTree } from 'element-plus';
+import { ElButton, ElForm, ElFormItem, ElInput, ElMessage, ElMessageBox, ElTable, ElTableColumn } from 'element-plus';
 import { vLoading } from '@/uni_modules/ucs-design-admin/common/directives/loading.js';
 import { Refresh, Search } from '@element-plus/icons-vue';
-import { useAuthorizationTree } from '../../../common/authorization-tree.js';
-import { MENU_TYPE } from '../../../common/menu.js';
+import { isAssignablePage, useAuthorizationTree } from '../../../common/authorization-tree.js';
 import '../platform-management.css';
 import { usePlatformList } from '../use-platform-list.js';
 
@@ -109,7 +86,6 @@ let authorizationRequest = 0;
 let selectedMenus = new Set();
 const editingPermissions = ref(false);
 const draft = reactive({ _id: '', package_code: '', name: '', remark: '' });
-const treeVersion = ref(0);
 const selection = reactive({ menu_ids: [] });
 const { permissionTree, states, toggleNode } = useAuthorizationTree(menus, selection);
 const message = e => describeRequestError(e, '操作失败，请重试').message;
@@ -138,9 +114,8 @@ async function loadAuthorization() {
 		if (id !== authorizationRequest) return;
 		if (result.errCode) throw result;
 		menus.value = result.menus;
-		selection.menu_ids = menus.value.filter(menu => menu.menu_type === MENU_TYPE.PAGE && selectedMenus.has(menu.menu_id))
+		selection.menu_ids = menus.value.filter(menu => isAssignablePage(menu) && selectedMenus.has(menu.menu_id))
 			.map(menu => menu.menu_id);
-		treeVersion.value++;
 		authorizationLoaded.value = true;
 	} catch (e) {
 		if (id === authorizationRequest) {
