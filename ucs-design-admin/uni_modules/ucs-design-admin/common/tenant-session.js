@@ -6,8 +6,17 @@ const storageKey = 'ucs-admin-delegation';
 let expirationTimer;
 const activeToken = (session) => session?.userDelegationToken || session?.delegationToken;
 
+const expiresAt = session => Math.min(session.tokenExpired, session.parent?.tokenExpired ?? Infinity);
+let checkLogin;
+
+export function setDelegationLoginGuard(guard) {
+	checkLogin = guard;
+}
+
 function restoreScope(session, code) {
 	if (!session || activeToken(store.delegation) !== activeToken(session)) return;
+	// 登录与代管可能同时到期，必须在改变路由之前处理登录失效。
+	if (checkLogin?.()) return true;
 	const parent = session.parent;
 	const leaveTenant = code === 'TENANT_SESSION_INVALID' || !session.userDelegationToken ||
 		Boolean(parent && parent.tokenExpired <= Date.now());
@@ -18,8 +27,11 @@ function restoreScope(session, code) {
 function watchExpiration(session) {
 	clearTimeout(expirationTimer);
 	if (activeToken(session)) {
-		const expiresAt = Math.min(session.tokenExpired, session.parent?.tokenExpired ?? Infinity);
-		expirationTimer = setTimeout(() => restoreScope(session), Math.max(0, expiresAt - Date.now()));
+		expirationTimer = setTimeout(() => {
+			if (activeToken(store.delegation) !== activeToken(session)) return;
+			if (expiresAt(session) > Date.now()) watchExpiration(session);
+			else restoreScope(session);
+		}, Math.max(0, expiresAt(session) - Date.now()));
 	}
 }
 
@@ -33,17 +45,22 @@ try {
 	// Session storage can be unavailable in this runtime.
 }
 
+function delegationError(session, error) {
+	if (['USER_DELEGATION_INVALID', 'TENANT_SESSION_INVALID'].includes(error?.errCode) &&
+		restoreScope(session, error.errCode)) return { errCode: 'uni-id-token-expired' };
+	return error;
+}
+
 export function createTenantAdmin(objectName, runRequest) {
 	const api = uniCloud.importObject(objectName, { customUI: true });
 	return new Proxy(api, {
 		get(target, key) {
 			return (params = {}) => runRequest(async () => {
 				const delegation = store.delegation;
-				if (delegation && Math.min(delegation.tokenExpired, delegation.parent?.tokenExpired ?? Infinity) <= Date.now()) {
+				if (delegation && expiresAt(delegation) <= Date.now()) {
 					const errCode = delegation.userDelegationToken && (!delegation.parent || delegation.parent.tokenExpired > Date.now())
 						? 'USER_DELEGATION_INVALID' : 'TENANT_SESSION_INVALID';
-					restoreScope(delegation, errCode);
-					throw { errCode, errMsg: '代管已到期，请重新进入' };
+					throw delegationError(delegation, { errCode, errMsg: '代管已到期，请重新进入' });
 				}
 				const userToken = delegation?.userDelegationToken;
 				const credential = userToken ? {
@@ -54,12 +71,10 @@ export function createTenantAdmin(objectName, runRequest) {
 				try {
 					result = await (credential ? target[key](params, credential) : target[key](params));
 				} catch (error) {
-					if (['USER_DELEGATION_INVALID', 'TENANT_SESSION_INVALID'].includes(error?.errCode)) restoreScope(delegation, error.errCode);
-					throw error;
+					throw delegationError(delegation, error);
 				}
-				if (['USER_DELEGATION_INVALID', 'TENANT_SESSION_INVALID'].includes(result.errCode)) {
-					restoreScope(delegation, result.errCode);
-				} else if (activeToken(store.delegation) === activeToken(delegation)) {
+				if (result.errCode) return delegationError(delegation, result);
+				if (activeToken(store.delegation) === activeToken(delegation)) {
 					if (userToken && (result.newUserDelegation || result.newDelegation)) {
 						const current = store.delegation;
 						const parentRenewal = result.newDelegation;
@@ -91,6 +106,7 @@ export function setDelegation(delegation) {
 
 // 登录页会根据本地凭据判断是否复用会话，退出时必须先清理再跳转。
 export function clearLocalSession(reason = '') {
+	if (!reason && store.sessionEndReason && !uni.getStorageSync('uni_id_token')) return;
 	uni.removeStorageSync('uni_id_token');
 	uni.removeStorageSync('uni_id_token_expired');
 	store.sessionEndReason = reason;

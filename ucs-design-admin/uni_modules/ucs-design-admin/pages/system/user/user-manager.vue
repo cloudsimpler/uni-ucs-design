@@ -49,18 +49,18 @@
 					/>
 					<el-table-column prop="username" :label="accountLabel" min-width="184">
 						<template #default="{ row }">
-							<div class="user-identity is-left">
+							<div class="admin-cell-person">
 								<el-avatar :size="34" :src="row.avatarPreview">
 									{{ accountDisplayName(row).slice(0, 1).toUpperCase() }}
 								</el-avatar>
 								<div class="user-identity-text">
-									<div class="user-name">
+									<div class="admin-cell-primary user-name">
 										<text class="user-nickname" :title="accountDisplayName(row)">
 											{{ accountDisplayName(row) }}
 										</text>
 										<el-tag v-if="row._id === auth?.uid" size="small" type="info">本人</el-tag>
 									</div>
-									<text class="user-secondary user-account" :title="row.username || '第三方登录用户'">{{ row.username || '第三方登录用户' }}</text>
+									<text class="admin-cell-secondary user-account" :title="row.username || '第三方登录用户'">{{ row.username || '第三方登录用户' }}</text>
 								</div>
 							</div>
 						</template>
@@ -85,8 +85,8 @@
 					</el-table-column>
 					<el-table-column label="最后登录" min-width="168" align="center">
 						<template #default="{ row }">
-							<div>{{ formatDate(row.last_login_date) }}</div>
-							<div class="user-secondary">{{ row.last_login_ip }}</div>
+							<div class="admin-cell-primary">{{ formatDate(row.last_login_date) }}</div>
+							<div class="admin-cell-secondary">{{ row.last_login_ip }}</div>
 						</template>
 					</el-table-column>
 					<el-table-column label="操作" fixed="right" :width="actionColumnWidth">
@@ -936,38 +936,15 @@ const paginationProps = usePaginationProps(() => ({
 	min-height: 0;
 	min-width: 0;
 }
-.user-identity {
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	gap: 10px;
-}
-.user-identity .el-avatar {
-	flex-shrink: 0;
-	background: var(--el-color-primary-light-9);
-	color: var(--el-color-primary);
-}
-.user-identity.is-left,
-.user-identity.is-left .user-name {
-	justify-content: flex-start;
-}
 .user-identity-text {
-	min-width: 0;
-	max-width: calc(100% - 44px);
-}
-.user-identity.is-left .user-identity-text {
 	flex: 1;
-}
-.user-account {
-	margin-top: 2px;
+	min-width: 0;
 	text-align: left;
 }
 .user-name {
 	display: flex;
 	align-items: center;
-	justify-content: center;
 	gap: 6px;
-	line-height: 22px;
 }
 .user-nickname {
 	font-size: var(--el-font-size-base);
@@ -981,12 +958,10 @@ const paginationProps = usePaginationProps(() => ({
 	white-space: nowrap;
 	text-overflow: ellipsis;
 }
-.user-identity .el-tag {
+.user-name .el-tag {
 	flex-shrink: 0;
 }
-.user-secondary {
-	color: var(--el-text-color-secondary);
-	font-size: 12px;
+.admin-cell-secondary {
 	overflow-wrap: anywhere;
 }
 .user-table .el-button + .el-button {

@@ -9,15 +9,15 @@
 			<el-table-column label="序号" type="index" width="64" align="center" :index="i => (page.current - 1) * page.size + i + 1" />
 			<el-table-column v-if="kind" :label="label" min-width="200" show-overflow-tooltip>
 				<template #default="{ row }">
-					<div>{{ row.name || row.code }}</div>
-					<div v-if="row.name && row.code" class="secondary">{{ kind === 'asset' ? assetTypes[row.code] || '文件' : row.code }}</div>
+					<div class="admin-cell-primary">{{ row.name || row.code }}</div>
+					<div v-if="row.name && row.code" class="admin-cell-secondary">{{ kind === 'asset' ? assetTypes[row.code] || '文件' : row.code }}</div>
 				</template>
 			</el-table-column>
 			<template v-else>
 				<el-table-column :label="label" min-width="160" show-overflow-tooltip>
 					<template #default="{ row }">
-						<div>{{ displayName(row) }}</div>
-						<div v-if="row.nickname && row.username" class="secondary">{{ row.username }}</div>
+						<div class="admin-cell-primary">{{ displayName(row) }}</div>
+						<div v-if="row.nickname && row.username" class="admin-cell-secondary">{{ row.username }}</div>
 					</template>
 				</el-table-column>
 				<el-table-column label="手机号" prop="mobile" width="130" />
@@ -31,13 +31,13 @@
 			<el-table-column v-if="kind === 'asset'" label="所属分组" width="180">
 				<template #default="{ row }">
 					<div v-if="row.group_name">
-						<div class="asset-group">
+						<div class="admin-cell-primary asset-group">
 							<span :title="row.group_name">{{ row.group_name }}</span>
 							<el-tag v-if="row.group_state === 'deleted'" type="info" size="small">已删除</el-tag>
 						</div>
-						<div v-if="row.group_code" class="secondary group-code" :title="row.group_code">{{ row.group_code }}</div>
+						<div v-if="row.group_code" class="admin-cell-secondary group-code" :title="row.group_code">{{ row.group_code }}</div>
 					</div>
-					<span v-else class="secondary">{{ row.group_state === 'missing' ? '分组不存在' : '未分组' }}</span>
+					<span v-else class="admin-cell-secondary">{{ row.group_state === 'missing' ? '分组不存在' : '未分组' }}</span>
 				</template>
 			</el-table-column>
 			<el-table-column label="删除人" prop="delete_name" min-width="110" show-overflow-tooltip />
@@ -140,5 +140,4 @@ const paginationProps = usePaginationProps(() => ({
 .asset-group { display: flex; align-items: center; gap: 6px; }
 .group-code, .asset-group > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .asset-group .el-tag { flex-shrink: 0; }
-.secondary { color: var(--el-text-color-secondary); font-size: 12px; }
 </style>

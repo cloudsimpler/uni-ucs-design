@@ -17,3 +17,21 @@
 	padding: var(--admin-table-cell-padding, 8px 0);
 	box-sizing: border-box;
 }
+.admin-cell-primary {
+	line-height: 20px;
+}
+.admin-cell-secondary {
+	font-size: 12px;
+	line-height: 16px;
+	color: var(--el-text-color-secondary);
+}
+.admin-cell-person {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+}
+.admin-cell-person .el-avatar {
+	flex-shrink: 0;
+	background: var(--el-color-primary-light-9);
+	color: var(--el-color-primary);
+}

@@ -3108,3 +3108,93 @@ test('上级菜单树支持筛选，保留顶级空值并禁选自身、下级�
  assert.equal(matchesParent('ad', top.children[1]), true)
  assert.equal(matchesParent('no match', top.children[1]), false)
 })
+
+test('员工代管复用同租户品牌，刷新按租户预热颜色，跨租户忽略旧响应', async () => {
+  const source = fs.readFileSync(path.resolve(root, '../../../windows/top-window.vue'), 'utf8')
+  const store = { isLogin: true, tenantBrandVersion: 0 }
+  const brandTenant = { value: null }
+  const cache = new Map()
+  const pending = []
+  let offline = false
+  let update, theme, previous, cleanup
+  vm.runInNewContext(source.slice(source.indexOf('const colorKey'), source.indexOf('const account = ref')), {
+    store, brandTenant, getLoginTenantNo: () => '00000',
+    normalizeTenantThemeColor: color => color,
+    sessionStorage: { getItem: k => cache.get(k), setItem: (k, v) => cache.set(k, v) },
+    importTenantAdmin: () => ({ getTenantContext: () => offline ? Promise.reject(new Error('offline')) : new Promise(resolve => pending.push(resolve)) }),
+    useTenantTheme(fn) { theme = fn },
+    watch(keys, fn) {
+      update = () => {
+        const next = keys.map(key => key())
+        if (previous && next.every((v, i) => v === previous[i])) return
+        cleanup?.()
+        const old = previous
+        previous = next
+        return fn(next, old, cb => { cleanup = cb })
+      }
+    }
+  })
+  const tenant = { tenant_no: '00001', theme_color: '#F7BA1E', system_name: '成钢系统', system_logo: 'logo' }
+  const parent = { tenant: { tenant_no: '00001' } }
+  store.delegation = parent
+  const first = update()
+  pending.shift()({ tenant })
+  await first
+  store.delegation = { parent, tenant: parent.tenant, userDelegationToken: 'staff' }
+  update()
+  store.delegation = parent
+  update()
+  assert.equal(pending.length, 0)
+  assert.equal(brandTenant.value, tenant)
+  offline = true
+  store.tenantBrandVersion++
+  await update()
+  assert.equal(brandTenant.value, tenant)
+  offline = false
+  brandTenant.value = null
+  assert.equal(theme(), tenant.theme_color)
+  store.tenantBrandVersion++
+  const stale = update()
+  store.delegation = null
+  const current = update()
+  assert.equal(theme(), undefined)
+  const platform = { tenant_no: '00000' }
+  pending.pop()({ tenant: platform })
+  pending.pop()({ tenant })
+  await Promise.all([stale, current])
+  assert.equal(brandTenant.value, platform)
+  store.delegation = { tenant: platform, userDelegationToken: 'direct' }
+  update()
+  store.delegation = null
+  update()
+  assert.equal(pending.length, 0)
+  assert.equal(brandTenant.value, platform)
+})
+
+test('员工代管允许读取租户上下文，租户管理操作仍受限', () => {
+  const source = fs.readFileSync(path.join(root, 'index.obj.js'), 'utf8')
+  const methods = vm.runInNewContext(source.match(/const scopedMethods = (.*)/)[1], { adminMethods: {} })
+  assert.deepEqual([...methods], ['getTenantContext'])
+  assert.match(source, /userCredential && \(!scopedMethods.has\(method\) \|\| platformOnlyMethods.has\(method\)\)/)
+})
+test('人员、最后登录和回收站双行文本统一行高并保留头像尺寸', () => {
+  const read = file => fs.readFileSync(path.resolve(root, '../../..', file), 'utf8')
+  const css = read('common/styles/table.css')
+  for (const [name, height] of [['primary', 20], ['secondary', 16]]) {
+    const rule = css.split('.admin-cell-' + name + ' {')[1].split('}')[0]
+    assert.ok(rule.includes('line-height: ' + height + 'px'))
+    assert.doesNotMatch(rule, /margin|padding|gap/)
+  }
+  const users = read('pages/system/user/user-manager.vue')
+  const member = read('components/ucs-admin-member-dialog/member-cell.vue')
+  const recycle = read('components/ucs-admin-recycle-bin/ucs-admin-recycle-bin.vue')
+  for (const [source, count] of [[users, 2], [member, 2], [recycle, 3]]) {
+    const template = source.split('<script')[0]
+    assert.equal(template.match(/admin-cell-primary/g)?.length, count)
+    assert.equal(template.match(/<div[^>]*admin-cell-secondary|<text[^>]*admin-cell-secondary/g)?.length, count)
+    assert.doesNotMatch(source, /\.user-account\s*\{[^}]*margin-top/)
+  }
+  for (const source of [users, member]) {
+    assert.match(source, /class="admin-cell-person">\s*<el-avatar :size="34"/)
+  }
+})

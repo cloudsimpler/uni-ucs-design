@@ -74,9 +74,10 @@ import UcsAdminDelegation from '../components/ucs-admin-delegation/ucs-admin-del
 
 	import { h, computed, onMounted, onBeforeUnmount, ref, watch } from 'vue';
 	import { ArrowDown, ArrowRight, Expand, Fold, Download, User, SwitchButton, FullScreen, ScaleToOriginal, Moon, Sunny } from '@element-plus/icons-vue';
-	import store, { currentDelegationId, PROFILE_ROUTE } from '../common/store.js';
+	import store, { PROFILE_ROUTE } from '../common/store.js';
+	import { getLoginTenantNo } from '../common/login-tenant.js';
 	import { useTenantBrand } from '../common/tenant-brand.js';
-	import { useTenantTheme, refreshTenantTheme } from '../common/tenant-theme.js';
+	import { useTenantTheme, refreshTenantTheme, normalizeTenantThemeColor } from '../common/tenant-theme.js';
 	import { sidebarWidth, useWindowVisibility } from '../common/window-layout.js';
 	import { resolveUserAvatars } from '../common/avatar.js';
 	import { importTenantAdmin, withSessionHandling, describeRequestError, logoutAdmin, isLoggingOut } from '../common/session-errors.js';
@@ -87,17 +88,31 @@ import UcsAdminDelegation from '../components/ucs-admin-delegation/ucs-admin-del
 		() => store.isLogin && !store.delegation ? brandTenant.value : null,
 		brandName, brandLogo, brandLogoLoading
 	);
-	useTenantTheme(() => store.isLogin && brandTenant.value ? (brandTenant.value.theme_color || '') : undefined);
-	watch([() => store.isLogin, currentDelegationId, () => store.tenantBrandVersion], async ([isLogin, delegationId], previous, onCleanup) => {
-		if (!isLogin || !previous?.[0] || delegationId !== previous[1]) brandTenant.value = null;
+	// 仅预热主题色，名称和图标仍由当前会话的服务端上下文提供。
+	const colorKey = 'ucs-admin-tenant-color';
+	const brandTenantNo = () => store.delegation?.tenant?.tenant_no || getLoginTenantNo();
+	function cachedColor(no) {
+		try {
+			const cached = JSON.parse(sessionStorage.getItem(colorKey));
+			if (no && cached?.no === no) return normalizeTenantThemeColor(cached.color);
+		} catch { /* 浏览器可能禁用会话存储 */ }
+	}
+	useTenantTheme(() => {
+		if (!store.isLogin && !store.delegation) return undefined;
+		return brandTenant.value ? brandTenant.value.theme_color || '' : cachedColor(brandTenantNo());
+	});
+	watch([() => store.isLogin, brandTenantNo, () => store.tenantBrandVersion], async ([isLogin, no], previous, onCleanup) => {
+		if (!isLogin || no !== previous?.[1]) brandTenant.value = null;
 		if (!isLogin) return;
 		let active = true;
 		onCleanup(() => { active = false; });
 		try {
-			const result = await importTenantAdmin().getTenantContext();
-			if (active) brandTenant.value = result.errCode ? {} : (result.tenant || {});
+			const { tenant } = await importTenantAdmin().getTenantContext();
+			if (!active || !tenant) return;
+			brandTenant.value = tenant;
+			sessionStorage.setItem(colorKey, JSON.stringify({ no: tenant.tenant_no, color: tenant.theme_color }));
 		} catch {
-			if (active) brandTenant.value = {};
+			if (active) brandTenant.value ??= { theme_color: cachedColor(no) };
 		}
 	}, { immediate: true });
 

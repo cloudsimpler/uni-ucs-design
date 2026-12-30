@@ -85,6 +85,7 @@ description: 在使用 uni_modules/ucs-design-admin 的 uni-app 项目中新增�
 
 ## 分页、加载与异常
 
+- 表格双行信息复用 [公共表格样式](common/styles/table.css) 的 admin-cell-primary（20px 行高）和 admin-cell-secondary（16px 行高），两行之间不加垂直间距。人员头像与文本使用 admin-cell-person，头像保持 34px。
 - 页面、弹窗和回收站的 Header、Footer 及表格工具栏统一使用 --admin-bar-height（56px）作为最小高度，内容垂直居中，换行时自动增高。左右内边距使用 --admin-bar-inset，默认 16px，宽度 ≤1100px 时 12px，≤600px 时 8px。弹窗正文独立使用 --admin-dialog-inset，关闭按钮单独预留空间。
 - 布局的 `#footer`、`#footer-right` 和选择弹窗的 `#summary` 按插槽是否提供决定是否替换默认内容，空插槽也不显示默认分页。页脚不自动包裹滚动容器，有需要时由插槽内容自行处理。
 - 普通列表使用公共布局内置分页。独立分页直接使用原生 `<el-pagination v-bind="paginationProps" />`，通过 [common/pagination.js](common/pagination.js) 的 `usePaginationProps(getOptions, onChange)` 提供 current、size、count、loading 和可选 pageSizes、layout。默认使用 PAGINATION_LAYOUT.FULL，表格弹窗、选择器及回收站使用 DEFAULT，固定每页条数的登录记录使用 SIMPLE。分页不按宽度切换布局。公共函数合并页码校正事件，切换每页条数时回到第一页。业务层只在 onChange 中按 current、size 查询，保留服务端页码校正。
@@ -94,7 +95,8 @@ description: 在使用 uni_modules/ucs-design-admin 的 uni-app 项目中新增�
 - 查询期间禁用查询、刷新、分页和易重复提交的操作。表格、分组、权限树、验证码使用无文字局部 Loading，空态和错误与 Loading 互斥。查询及刷新按钮不再额外转圈，保存使用独立提交状态。
 - 保留登录、退出及上传所需的文字反馈。退出通过公共机制使用主题适配、延迟显示的 Element Plus 全屏 Loading。
 - 表格失败使用 [tableLoadError](common/session-errors.js) 和 ucs-admin-table-empty 提示刷新。整页阻断使用公共异常组件，登录页按对应流程提供“返回登录”。同一异常不重复显示警告条和空态。
-- 公共接口使用 importTenantAdmin()，独立业务使用 importTenantAdmin(云对象名)。会话统一由 session-errors 处理，主动退出使用 logoutAdmin()。登录错误使用 describeLoginError，后台操作使用 describeRequestError 和 [showOperationError](common/operation-error.js)。
+- 顶栏通过 getTenantContext 读取有效租户品牌。员工代管沿用所属租户的名称、图标和主题色，进出员工代管不重复请求。刷新时用当前代管凭证鉴权，切换租户清空旧品牌，同租户重试失败保留已有品牌。只读上下文按有效身份授权，不放开租户管理接口。
+- 公共接口使用 importTenantAdmin()，独立业务使用 importTenantAdmin(云对象名)。会话统一由 session-errors 处理，主动退出使用 logoutAdmin()。登录成功或复用有效登录时调用 beginAdminSession()。Web 插件通过 uniCloud.onNeedLogin 将 SDK 登录通知交给公共会话处理，避免默认跳转覆盖原登录租户号及回跳地址。代管到期或凭证无效时先检查登录会话。登录同时失效由 handleNeedLogin 在路由变更前保留原页面和登录租户号，清空所有代管层级。仅代管失效时才恢复上级身份并跳转。代管期间沿用登录租户号，未登录首次访问保留目标路径。同一会话并发失效只提示、清理和跳转一次，旧请求和超时回调不能影响新会话。登录页避免重复清理，手动重试仅重试跳转。登录错误使用 describeLoginError，后台操作使用 describeRequestError 和 [showOperationError](common/operation-error.js)。
 - 只对明确错误码和信息定义规则，不根据模糊网络错误推断费用、余额或资源耗尽。
 - 异步请求使用序号或取消机制。关闭或卸载时使旧请求失效，只有最新请求能够更新数据、错误和加载状态。
 

@@ -79,7 +79,7 @@ import UcsAdminDelegation from '../ucs-admin-delegation/ucs-admin-delegation.vue
 	import { onShow } from '@dcloudio/uni-app';
 	import store, { currentDelegationId, PROFILE_ROUTE } from '../../common/store.js';
 	import { homeRoute, loadNavigation, normalizeMenuRoute, allowedMenuRoutes } from '../../common/navigation.js';
-	import { describeRequestError, requestResult, leaveAdmin, logoutAdmin, isLoggingOut } from '../../common/session-errors.js';
+	import { describeRequestError, requestResult, retryLogin, logoutAdmin, isLoggingOut } from '../../common/session-errors.js';
 	import { exitDelegation } from '../../common/tenant-session.js';
 	const accessLoading = ref(true), pageAllowed = ref(false), accessErrorKind = ref(''), firstAllowedRoute = ref('');
 	const goToAllowedPage = () => uni.redirectTo({ url: firstAllowedRoute.value });
@@ -108,7 +108,7 @@ import UcsAdminDelegation from '../ucs-admin-delegation/ucs-admin-delegation.vue
 	});
 	function returnToLogin() {
 		if (uni.getStorageSync('uni_id_token')) return checkPageAccess(true);
-		leaveAdmin('', accessErrorKind.value);
+		retryLogin(accessErrorKind.value);
 	}
 	async function leavePage() {
 		if (leaving.value) return;
@@ -229,12 +229,15 @@ import UcsAdminDelegation from '../ucs-admin-delegation/ucs-admin-delegation.vue
 	}
 	.layout-access-state { padding: 32px 16px; }
 	.layout-access-result {
-		flex: 1 1 auto;
+		flex: 1;
 		min-height: 0;
-		display: flex;
-		overflow: hidden;
 	}
-    .layout-access-result :deep(.layout-access-view) { display: flex; min-height: 100%; }
+	.layout-access-result :deep(.layout-access-view) {
+		display: flex;
+		justify-content: center;
+		align-items: center;
+		min-height: 100%;
+	}
 	.admin-layout :deep(table) {
 		user-select: text;
 	}

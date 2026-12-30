@@ -35,6 +35,7 @@ function browser(overrides = {}) {
   }
   Object.assign(context, overrides)
   context.sessionStorage.getItem = key => context.sessionStorage.get(key)
+  context.sessionStorage.setItem = (k, v) => context.sessionStorage.set(k, v)
   context.sessionStorage.removeItem = key => context.sessionStorage.delete(key)
   function load(file, names) {
     let source = fs.readFileSync(path.join(__dirname, '../uni_modules/ucs-design-admin', file), 'utf8')
@@ -43,8 +44,8 @@ function browser(overrides = {}) {
     Object.assign(context, vm.runInNewContext('(() => {\n' + source + '\nreturn {' + names + '} })()', context))
   }
   load('common/login-tenant.js', 'loginPath, getLoginRedirectUrl, isTenantNo, getLoginTenantNo')
-  load('common/tenant-session.js', 'clearLocalSession, createTenantAdmin')
-  load('common/session-errors.js', 'importTenantAdmin, requestResult, describeRequestError, describeLoginError, loginTenantMessages, showLoginError, tableLoadError, withSessionHandling, leaveAdmin, logoutAdmin')
+  load('common/tenant-session.js', 'clearLocalSession, createTenantAdmin, setDelegationLoginGuard, setDelegation')
+  load('common/session-errors.js', 'importTenantAdmin, requestResult, describeRequestError, describeLoginError, loginTenantMessages, showLoginError, tableLoadError, withSessionHandling, beginAdminSession, handleNeedLogin, retryLogin, leaveAdmin, logoutAdmin')
   load('common/navigation.js', 'loginEntryRoute, loadNavigation, normalizeMenuRoute, indexMenuPages, syncMenuRoute')
   load('loginPages/login/login.vue', 'entryError, routeOptions, resolveEntry, returnToLogin, options, switchInfo, checkTarget, returnToCurrent, verifiedTenant')
   context.options.tenant_no = '00001'
@@ -301,6 +302,67 @@ test('请求返回前凭据已被清除仍跳转，重复失效只跳转一次',
   assert.equal(redirects[0], context.loginPath + '?tenant_no=00001&uniIdRedirectUrl=%2Fhome')
 })
 
+test('并发失效在跳转回调早于路由更新时只处理一次，旧请求和兜底不影响再次登录', async () => {
+  const messages = []
+  const { context, store, storage, redirects } = browser({ ElMessage: { warning: text => messages.push(text) } })
+  const timers = []
+  context.setTimeout = fn => timers.push(fn)
+  context.uni.reLaunch = ({ url, success }) => { redirects.push(url); success() }
+  const expired = { errCode: 'uni-id-token-expired' }
+  const request = () => context.withSessionHandling(async () => expired)
+  let resolveOld
+  const old = context.withSessionHandling(() => new Promise(resolve => { resolveOld = resolve }))
+  const results = await Promise.allSettled(Array.from({ length: 4 }, request))
+  assert.ok(results.every(r => r.reason === expired))
+  context.clearLocalSession()
+  assert.deepEqual(messages, ['登录已失效，请重新登录'])
+  assert.equal(store.menuVersion, 1)
+  assert.equal(store.userInfoVersion, 1)
+  assert.equal(redirects.length, 1)
+  storage.set('uni_id_token', 'old')
+  context.beginAdminSession()
+  storage.delete('uni_id_token')
+  timers[0]()
+  resolveOld(expired)
+  await assert.rejects(old)
+  assert.equal(store.isLogin, true)
+  assert.equal(redirects.length, 1)
+  storage.set('uni_id_token', 'new')
+  await assert.rejects(request())
+  assert.equal(messages.length, 2)
+  assert.equal(redirects.length, 2)
+})
+
+for (const sdkFirst of [true, false]) {
+  test('SDK 登录通知与请求失效共用原租户和回跳地址，SDK 先到 ' + sdkFirst, async () => {
+    const warnings = []
+    const { context, storage, store, redirects } = browser({ ElMessage: { warning: msg => warnings.push(msg) } })
+    storage.set('ucs-admin-login-tenant-no', '00000')
+    storage.set('uni_id_token_expired', Date.now() - 1)
+    store.delegation = { tenant_no: '00002' }
+    const notify = () => context.handleNeedLogin({ uniIdRedirectUrl: '/home' })
+    const pending = context.withSessionHandling(async () => ({ errCode: 'uni-id-token-expired' }))
+    if (sdkFirst) notify()
+    await assert.rejects(pending)
+    notify()
+    assert.deepEqual(redirects, [context.loginPath + '?tenant_no=00000&uniIdRedirectUrl=%2Fhome'])
+    assert.equal(store.delegation, null)
+    assert.equal(store.menuVersion, 1)
+    assert.equal(warnings.length, 1)
+  })
+}
+
+test('有效会话忽略迟到的 SDK 通知，未登录首次访问保留目标路径', () => {
+  const { context, storage, redirects } = browser()
+  const notify = () => context.handleNeedLogin({ uniIdRedirectUrl: '/users?id=2' })
+  notify()
+  assert.equal(redirects.length, 0)
+  assert.equal(storage.get('uni_id_token'), 'old')
+  storage.clear()
+  notify()
+  assert.deepEqual(redirects, [context.loginPath + '?uniIdRedirectUrl=%2Fusers%3Fid%3D2'])
+})
+
 for (const mode of ['fail', 'timeout']) {
   test('登录跳转异常使用浏览器备用路径 ' + mode, () => {
     const { context, redirects } = browser()
@@ -359,4 +421,31 @@ test('确认凭据失效后停留在租户登录页', async () => {
   assert.equal(context.routeOptions.value.tenant_no, '00001')
   assert.equal(storage.has('uni_id_token'), false)
   assert.deepEqual(redirects, [])
+})
+
+test('登录和代管同时过期时保留原页面，只清理一次并跳转登录', async () => {
+  for (const staff of [false, true]) for (const trigger of ['timer', 'request', 'response']) {
+    const warnings = []
+    let timer
+    const { context, storage, store, api, redirects } = browser({
+      Date: class extends Date { static now() { return 10000 } },
+      setTimeout(fn) { timer = fn }, clearTimeout() {},
+      ElMessage: { warning: text => warnings.push(text) }
+    })
+    const tokenExpired = trigger === 'response' ? 70000 : 10000
+    const parent = { delegationToken: 'tenant', tokenExpired }
+    context.setDelegation(staff ? { userDelegationToken: 'staff', parent, tokenExpired } : parent)
+    storage.set('uni_id_token_expired', 10999)
+    const stale = timer
+    api.getCurrentMenus = async () => ({ errCode: 'TENANT_SESSION_INVALID' })
+    if (trigger === 'timer') timer()
+    else await assert.rejects(context.importTenantAdmin().getCurrentMenus(), { errCode: 'uni-id-token-expired' })
+    stale()
+    context.handleNeedLogin({ uniIdRedirectUrl: '/wrong' })
+    assert.deepEqual(redirects, [context.loginPath + '?tenant_no=00001&uniIdRedirectUrl=%2Fhome'])
+    assert.equal(store.userInfoVersion, 1)
+    assert.equal(store.delegation, null)
+    assert.equal(context.sessionStorage.size, 0)
+    assert.equal(warnings.length, 1)
+  }
 })

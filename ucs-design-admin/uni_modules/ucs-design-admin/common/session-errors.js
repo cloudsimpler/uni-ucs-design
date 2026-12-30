@@ -1,12 +1,21 @@
 import { ref } from 'vue';
+import store from './store.js';
 import { ElLoading, ElMessage } from 'element-plus';
-import { clearLocalSession, createTenantAdmin } from './tenant-session.js';
+import { clearLocalSession, createTenantAdmin, setDelegationLoginGuard } from './tenant-session.js';
 import { getLoginRedirectUrl, getLoginTenantNo, rememberLoginTenant, loginPath } from './login-tenant.js';
 
 const expiredCodes = new Set(['uni-id-token-expired', 'uni-id-check-token-failed', 'USER_ADMIN_UNAUTHORIZED', 'ADMIN_ACCESS_UNAUTHORIZED', 'MENU_ADMIN_UNAUTHORIZED']);
 const accountForbiddenCodes = new Set(['USER_ADMIN_FORBIDDEN', 'ADMIN_ACCESS_FORBIDDEN', 'MENU_ADMIN_FORBIDDEN']);
 const accountForbiddenMessage = '当前账号已停用或无权登录此应用';
-let redirecting = false;
+// 每次登录使用独立对象，旧请求及跳转回调不能结束新会话。
+const newSession = () => ({ redirecting: false, url: '' });
+let session = newSession();
+
+export function beginAdminSession() {
+    session = newSession();
+    store.sessionEndReason = '';
+    store.isLogin = true;
+}
 
 const failures = {
     network: ['网络连接异常', '请检查网络连接后重试'],
@@ -95,24 +104,49 @@ function currentRoute() {
     return pages[pages.length - 1]?.route || '';
 }
 
-export function leaveAdmin(requestToken, kind) {
+function atLogin() {
+    return '/' + currentRoute().replace(/^\//, '') === loginPath;
+}
+
+// 接管 uniIdRouter 的默认登录跳转，避免它覆盖带租户号的重定向。
+export function handleNeedLogin({ uniIdRedirectUrl } = {}) {
+    if (session.url || isLoggingOut.value || atLogin()) return true;
+    const token = uni.getStorageSync('uni_id_token') || '';
+    // SDK 通知不带原请求凭据。仍有效的令牌只能由持有该凭据的请求处理。
+    // uni-id 返回毫秒时间戳，签发的登录令牌与代管凭证按整秒到期。
+    const expiresAt = Math.floor(Number(uni.getStorageSync('uni_id_token_expired')) / 1000) * 1000;
+    if (token && expiresAt > Date.now()) return false;
+    leaveAdmin(token, 'session', session, uniIdRedirectUrl);
+    return true;
+}
+
+setDelegationLoginGuard(handleNeedLogin);
+
+export function leaveAdmin(requestToken, kind, owner = session, route = '') {
     // SDK 可能已清空失效凭据。只有出现了另一份凭据才忽略旧请求。
     const token = uni.getStorageSync('uni_id_token');
-    if ((token && requestToken !== token) || redirecting) return;
-    const route = currentRoute();
-    if ('/' + route.replace(/^\//, '') === loginPath) return;
-    redirecting = true;
-    const url = kind === 'account' ? loginPath : getLoginRedirectUrl(kind === 'session' ? route : '');
+    if (owner !== session || owner.url || (token && requestToken !== token) || atLogin()) return;
+    owner.url = kind === 'account' ? loginPath : getLoginRedirectUrl(kind === 'session' ? route || currentRoute() : '');
     clearLocalSession(kind);
     if (requestToken && kind === 'session') ElMessage.warning('登录已失效，请重新登录');
-    // 路由初始化期间 reLaunch 可能失败或没有完成回调。
+    redirectLogin(owner);
+}
+
+export function retryLogin(kind) {
+    if (!session.url) return leaveAdmin('', kind);
+    if (!session.redirecting && !atLogin() && !uni.getStorageSync('uni_id_token')) redirectLogin(session);
+}
+
+function redirectLogin(owner) {
+    const { url } = owner;
+    owner.redirecting = true;
     let finished = false;
     const finish = () => {
         if (finished) return;
         finished = true;
         clearTimeout(timer);
-        redirecting = false;
-        if (uni.getStorageSync('uni_id_token') || '/' + currentRoute().replace(/^\//, '') === loginPath) return;
+        owner.redirecting = false;
+        if (owner !== session || uni.getStorageSync('uni_id_token') || atLogin()) return;
         if (typeof window !== 'undefined') {
             const target = new URL(window.location.href);
             target.searchParams.delete('tenant_no');
@@ -124,7 +158,8 @@ export function leaveAdmin(requestToken, kind) {
     };
     const timer = setTimeout(finish, 2000);
     try {
-        uni.reLaunch({ url, fail: finish, success: finish });
+        // success 可能先于页面栈更新，未到登录页时由定时器兜底。
+        uni.reLaunch({ url, fail: finish, success: () => { if (atLogin()) finish(); } });
     } catch {
         finish();
     }
@@ -133,7 +168,7 @@ export function leaveAdmin(requestToken, kind) {
 export const isLoggingOut = ref(false);
 
 export async function logoutAdmin() {
-    if (isLoggingOut.value || redirecting) return;
+    if (isLoggingOut.value || session.url) return;
     isLoggingOut.value = true;
     let loading;
     const timer = setTimeout(() => {
@@ -154,22 +189,24 @@ export async function logoutAdmin() {
 }
 
 async function endAdminSession() {
+    const owner = session;
     const token = uni.getStorageSync('uni_id_token') || '';
     let api;
     try {
         api = uniCloud.importObject('uni-id-co', { customUI: true });
     } catch {
-        leaveAdmin(token, 'logout');
+        leaveAdmin(token, 'logout', owner);
         return;
     }
     if (!getLoginTenantNo() && token) {
         try {
-            const session = await api.getTenantContext();
-            if (session?.errCode === 0) rememberLoginTenant(session.tenant?.tenant_no);
+            const result = await api.getTenantContext();
+            if (owner === session && result?.errCode === 0) rememberLoginTenant(result.tenant?.tenant_no);
         } catch {
             // 租户信息不可用时仍允许退出。
         }
     }
+    if (owner !== session) return;
     if (token && uni.getStorageSync('uni_id_token') === token) {
         try {
             const result = await api.logout();
@@ -179,7 +216,7 @@ async function endAdminSession() {
             if (kind !== 'session' && kind !== 'account') ElMessage.warning('已退出本机，未能确认服务端注销');
         }
     }
-    leaveAdmin(token, 'logout');
+    leaveAdmin(token, 'logout', owner);
 }
 
 export function importTenantAdmin(objectName = 'uni-id-co') {
@@ -187,6 +224,7 @@ export function importTenantAdmin(objectName = 'uni-id-co') {
 }
 
 export async function withSessionHandling(request) {
+    const owner = session;
     const requestToken = uni.getStorageSync('uni_id_token') || '';
     try {
         const result = await request();
@@ -194,7 +232,7 @@ export async function withSessionHandling(request) {
         return result;
     } catch (error) {
         const { kind } = describeRequestError(error);
-        if (kind === 'session' || kind === 'account') leaveAdmin(requestToken, kind);
+        if (!isLoggingOut.value && (kind === 'session' || kind === 'account')) leaveAdmin(requestToken, kind, owner);
         throw error;
     }
 }

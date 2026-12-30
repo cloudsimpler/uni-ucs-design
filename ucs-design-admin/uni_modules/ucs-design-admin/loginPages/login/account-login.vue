@@ -49,7 +49,7 @@
 </template>
 
 <script setup>
-import { loginTenantMessages, showLoginError } from '../../common/session-errors.js';
+import { beginAdminSession, loginTenantMessages, showLoginError } from '../../common/session-errors.js';
 import AdminElTabs from '../../components/ucs-admin-el-tabs/ucs-admin-el-tabs.js';
 import { ElAlert, ElButton, ElCheckbox, ElForm, ElFormItem, ElInput, ElMessage } from 'element-plus';
 import { vLoading } from '@/uni_modules/ucs-design-admin/common/directives/loading.js';
@@ -94,7 +94,7 @@ import { vLoading } from '@/uni_modules/ucs-design-admin/common/directives/loadi
 		if (loginBrand?.tenant_no === result.tenant_no) holdLoginTenantTheme(loginBrand?.theme_color);
         setDelegation(null);
         navigating.value = true;
-		store.isLogin = true;
+		beginAdminSession();
 		const url = uniIdRedirectUrl.value || await loginEntryRoute();
 		if (!url || !store.isLogin) { navigating.value = false; return; }
 		uni.redirectTo({

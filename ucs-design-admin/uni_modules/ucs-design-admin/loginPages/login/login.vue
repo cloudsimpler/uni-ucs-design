@@ -48,7 +48,7 @@ import { computed, ref, onBeforeUnmount } from 'vue';
 import { onLoad } from '@dcloudio/uni-app';
 import { getLoginTenantNo, isTenantNo } from '../../common/login-tenant.js';
 import { clearLocalSession } from '../../common/tenant-session.js';
-import { describeLoginError, requestResult, loginTenantMessages } from '../../common/session-errors.js';
+import { beginAdminSession, describeLoginError, requestResult, loginTenantMessages } from '../../common/session-errors.js';
 import UcsAdminException from '../../components/ucs-admin-exception/ucs-admin-exception.vue';
 import { ElButton, ElScrollbar } from 'element-plus';
 import { useTenantBrand } from '../../common/tenant-brand.js';
@@ -72,7 +72,7 @@ onBeforeUnmount(() => { disposed = true; });
 async function enterCurrent() {
   const url = await loginEntryRoute({ strict: true });
   if (disposed) return;
-  store.isLogin = true;
+  beginAdminSession();
   await uni.redirectTo({ url });
 }
 
