@@ -21,7 +21,7 @@ export default {
 		// uni-app 在 createApp 返回后安装 Web 路由。
 		Vue.nextTick(() => syncMenuRoute(app));
 		const interop = Reflect.get(Vue, 'vaporInteropPlugin');
-		if (interop) {
+		if (typeof interop === 'function' || typeof interop?.install === 'function') {
 			app.use(interop);
 			installElementInterop(app);
 		}

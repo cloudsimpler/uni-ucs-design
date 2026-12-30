@@ -5,9 +5,9 @@
 			<el-button v-if="auth.create && isPage" type="primary" :disabled="loading || saving" @click="edit()">
 				新增权限
 			</el-button>
-			<RecycleTools :allowed="!!auth.delete" kind="permission" label="操作权限" :parent="props.menuId" @restored="load()">
+			<AdminRecycleTools :allowed="!!auth.delete" kind="permission" label="操作权限" :parent="props.menuId" @restored="load()">
 				<el-button :icon="Refresh" :disabled="loading || saving" aria-label="刷新权限" @click="load" />
-			</RecycleTools>
+			</AdminRecycleTools>
 		</div>
 	</div>
 	<el-table
@@ -52,7 +52,7 @@
 					>
 						删除
 					</el-button>
-					<span v-if="!auth.update && !auth.delete">只读</span>
+					<el-tag v-if="!auth.update && !auth.delete" type="info">只读</el-tag>
 				</div>
 			</template>
 		</el-table-column>
@@ -111,9 +111,9 @@
 import AdminDialog from "../../../components/ucs-admin-dialog/ucs-admin-dialog.vue";
 import { importTenantAdmin, describeRequestError, tableLoadError } from '../../../common/session-errors.js';
 import { showOperationError } from '../../../common/operation-error.js';
-import RecycleTools from '../../../components/ucs-admin-recycle-bin/RecycleTools.vue';
+import AdminRecycleTools from '../../../components/ucs-admin-recycle-bin/recycle-tools.vue';
 import '../../../common/styles/dialog.css';
-import { ElButton, ElForm, ElFormItem, ElInput, ElInputNumber, ElTable, ElTableColumn } from 'element-plus';
+import { ElButton, ElForm, ElFormItem, ElInput, ElInputNumber, ElTable, ElTableColumn, ElTag } from 'element-plus';
 import { vLoading } from '@/uni_modules/ucs-design-admin/common/directives/loading.js';
 
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
@@ -156,18 +156,13 @@ const rules = {
 	]
 };
 const message = (e) => describeRequestError(e, '操作失败，请重试').message;
-const call = async (name, params) => {
-	const result = await api[name](params);
-	if (result.errCode) throw result;
-	return result;
-};
 let version = 0;
 async function load() {
 	const id = ++version;
 	loading.value = true;
 	error.value = '';
 	try {
-		const result = await call('listPermissions', { menu_id: props.menuId });
+		const result = await api.listPermissions({ menu_id: props.menuId });
 		if (id !== version) return;
 		rows.value = result.data;
 		menus.value = result.menus;
@@ -204,7 +199,7 @@ async function save() {
 	if (saving.value || !(await formRef.value.validate().catch(() => false))) return;
 	saving.value = true;
 	try {
-		await call('savePermission', { ...form });
+		await api.savePermission({ ...form });
 		visible.value = false;
 		ElMessage.success('权限已保存');
 		await changed();
@@ -223,7 +218,7 @@ async function remove(row) {
 			'删除权限',
 			{ type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消' }
 		);
-		await call('deletePermission', { _id: row._id });
+		await api.deletePermission({ _id: row._id });
 		ElMessage.success('权限已删除');
 		await changed();
 	} catch (e) {

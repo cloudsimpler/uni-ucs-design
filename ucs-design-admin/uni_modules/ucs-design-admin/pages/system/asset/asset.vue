@@ -9,9 +9,9 @@
   <template #header-right>
    <el-button v-if="auth.create && groups.length" type="primary" :disabled="busy || groupsLoading" @click="openUpload(groupId || (groups.length === 1 ? groups[0]._id : null))">上传素材</el-button>
    <el-button v-else-if="auth.create && !groupsLoading && !groupsError && !groups.length" type="primary" :disabled="busy" @click="editGroup()">新增分组</el-button>
-   <RecycleTools :allowed="!!auth.delete" kind="asset" label="素材" @restored="refresh()">
+   <AdminRecycleTools :allowed="!!auth.delete" kind="asset" label="素材" @restored="refresh()">
     <el-button :icon="Refresh" :disabled="loading || busy" aria-label="刷新素材" @click="refresh" />
-   </RecycleTools>
+   </AdminRecycleTools>
   </template>
   <template v-if="auth.delete" #footer-left>
    <el-checkbox :model-value="rows.length > 0 && selectedIds.length === rows.length"
@@ -29,7 +29,7 @@
       <el-button v-if="auth.create" text :icon="Plus" title="新增分组" aria-label="新增分组" @click="editGroup()" />
      </div>
     </div>
-    <RecycleBin v-if="auth.delete && groupRecycleVisible" kind="group" title="素材分组"
+    <AdminRecycleBin v-if="auth.delete && groupRecycleVisible" kind="group" title="素材分组"
      @restored="refresh()" @closed="groupRecycleVisible = false" />
     <div class="group-list" aria-label="素材分组">
      <div class="group-row" :class="{active: groupId === null && !type}"><el-button text class="group-item" :aria-pressed="groupId === null && !type" :aria-expanded="typesExpanded" aria-controls="asset-type-list" @click="toggleTypes"><el-icon><Grid /></el-icon><span class="group-name">全部素材</span><el-icon class="group-chevron"><ArrowDown v-if="typesExpanded" /><ArrowRight v-else /></el-icon></el-button></div>
@@ -69,7 +69,7 @@
         <el-icon v-else :size="42"><component :is="fileIcons[row.type] || Document" /></el-icon>
         <span class="file-kind">{{ types[row.type] }}</span>
        </div>
-       <div class="asset-info"><strong :title="row.name">{{ row.name }}</strong><span>{{ sizeLabel(row.size) }} · {{ dateLabel(row.create_date) }}<template v-if="row.create_name"> · {{ row.create_name }}</template></span></div>
+       <div class="asset-info"><strong :title="row.name">{{ row.name }}</strong><span>{{ sizeLabel(row.size) }} · {{ formatDate(row.create_date) }}<template v-if="row.create_name"> · {{ row.create_name }}</template></span></div>
        <div class="asset-actions"><el-button size="small" text type="primary" @click="preview(row)">详情</el-button><el-button v-if="auth.update" size="small" text type="warning" :disabled="busy" @click="edit(row)">编辑</el-button><el-button v-if="auth.delete" size="small" text type="danger" :disabled="busy" @click="remove(row)">删除</el-button></div>
       </article>
      </div>
@@ -120,7 +120,7 @@
  <AdminDialog v-model="previewVisible" title="素材详情" width="760px" align-center class="asset-dialog admin-form-dialog" @closed="selected = null">
   <template v-if="selected">
    <div class="preview-content"><img v-if="selected.type === 'image'" :src="urls[selected.file_id]" :alt="selected.name" /><video v-else-if="selected.type === 'video'" :src="urls[selected.file_id]" :poster="urls[selected.cover_file_id]" controls /><audio v-else-if="selected.type === 'audio'" :src="urls[selected.file_id]" controls /><el-icon v-else :size="64"><Document /></el-icon></div>
-   <AdminElDescriptions :items="assetItems" :column="1" :label-width="110" border class="asset-detail-info">
+   <AdminElDescriptions :items="assetItems" :column="1" border class="asset-detail-info">
     <template #fileId>
      <div class="file-id-row">
       <span class="file-id-value">{{ selected.file_id }}</span>
@@ -135,14 +135,15 @@
 </template>
 
 <script setup>
+import { formatDate, formatDateTime } from '../../../common/format.js';
 import AdminElDescriptions from '../../../components/ucs-admin-el-descriptions/ucs-admin-el-descriptions.js';
 import AdminDialog from "../../../components/ucs-admin-dialog/ucs-admin-dialog.vue";
 import { ElScrollbar } from 'element-plus';
 import { importTenantAdmin, describeRequestError, tableLoadError } from '../../../common/session-errors.js';
 import { codePlaceholder, codePattern, codeHint, uppercaseCode } from '../../../common/business-code.js';
 import { showOperationError } from '../../../common/operation-error.js';
-import RecycleBin from '../../../components/ucs-admin-recycle-bin/ucs-admin-recycle-bin.vue';
-import RecycleTools from '../../../components/ucs-admin-recycle-bin/RecycleTools.vue';
+import AdminRecycleBin from '../../../components/ucs-admin-recycle-bin/ucs-admin-recycle-bin.vue';
+import AdminRecycleTools from '../../../components/ucs-admin-recycle-bin/recycle-tools.vue';
 import { PAGE_SIZE } from '../../../common/pagination.js';
 import '../../../common/styles/dialog.css';
 import { computed, onMounted, onBeforeUnmount, reactive, ref } from 'vue';
@@ -172,9 +173,7 @@ const downloading = ref(false);
 const copyingAddress = ref(false);
 const groupInfoVisible = ref(false), groupInfo = ref(null);
 const message = e => describeRequestError(e, '操作失败，请重试').message;
-const call = async (method, params) => { const result = await api[method](params); if (result.errCode) throw result; return result; };
 const sizeLabel = bytes => bytes < 1024 * 1024 ? `${(bytes / 1024).toFixed(1)} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
-const dateLabel = (time, full = false) => new Date(time).toLocaleString('zh-CN', full ? {} : { year: 'numeric', month: '2-digit', day: '2-digit' });
 const groupItems = computed(() => {
  const group = groupInfo.value;
  if (!group) return [];
@@ -182,7 +181,7 @@ const groupItems = computed(() => {
   { label: '分组名称', value: group.name },
   { label: '分组编码', value: group.group_code },
   { label: '分组 ID', name: 'id' },
-  { label: '创建时间', value: group.create_date != null ? dateLabel(group.create_date, true) : '' }
+  { label: '创建时间', value: group.create_date != null ? formatDateTime(group.create_date) : '' }
  ];
 });
 const assetItems = computed(() => {
@@ -199,7 +198,7 @@ const assetItems = computed(() => {
  }
  items.push({ label: '所属分组', value: groups.value.find(item => item._id === row.group_id)?.name || types[row.type] });
  if (row.create_name) items.push({ label: '上传人', value: row.create_name });
- items.push({ label: '上传时间', value: dateLabel(row.create_date, true) });
+ items.push({ label: '上传时间', value: formatDateTime(row.create_date) });
  return items;
 });
 let sequence = 0;
@@ -207,7 +206,7 @@ async function load() {
  const current = ++sequence; loading.value = true; error.value = '';
  selectedIds.value = [];
  try {
-  const result = await call('listAssets', { keyword: keyword.value.trim(), type: type.value, group_id: groupId.value, page: pagination.current, pageSize: pagination.size });
+  const result = await api.listAssets({ keyword: keyword.value.trim(), type: type.value, group_id: groupId.value, page: pagination.current, pageSize: pagination.size });
   if (current !== sequence) return;
   rows.value = result.data; pagination.count = result.total; pagination.current = result.page; Object.assign(auth, result.auth);
   const resolved = await resolveFileUrls(result.data.flatMap(row => [row.file_id, row.cover_file_id].filter(Boolean)), uniCloud);
@@ -220,7 +219,7 @@ async function loadGroups() {
  const request = ++groupSequence;
  groupsLoading.value = true; groupsError.value = '';
  try {
-  const result = await call('listAssetGroups');
+  const result = await api.listAssetGroups();
   if (request === groupSequence) groups.value = result.data.sort((a,b) => a.name.localeCompare(b.name, 'zh-CN'));
  } catch (e) {
   if (request === groupSequence) groupsError.value = tableLoadError(e);
@@ -271,7 +270,7 @@ async function saveGroup() {
  saving.value = true;
  try {
   if (!await groupFormRef.value.validate().catch(() => false)) return;
-  await call('saveAssetGroup', { ...groupForm, name: groupForm.name.trim() });
+  await api.saveAssetGroup({ ...groupForm, name: groupForm.name.trim() });
   groupEditor.value = false;
   ElMessage.success('分组已保存');
   await loadGroups();
@@ -279,7 +278,7 @@ async function saveGroup() {
  finally { saving.value = false; }
 }
 async function removeGroup(row) {
- try { await ElMessageBox.confirm(`确定删除分组“${row.name}”？分组必须为空。`, '删除分组', { type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消' }); await call('deleteAssetGroup', { _id: row._id }); if (groupId.value === row._id) groupId.value = null; await refresh(); ElMessage.success('分组已删除'); }
+ try { await ElMessageBox.confirm(`确定删除分组“${row.name}”？分组必须为空。`, '删除分组', { type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消' }); await api.deleteAssetGroup({ _id: row._id }); if (groupId.value === row._id) groupId.value = null; await refresh(); ElMessage.success('分组已删除'); }
  catch (e) { if (e !== 'cancel' && e !== 'close') showOperationError(message(e)); }
 }
 function fileChanged(file, list) { files.value = list; }
@@ -303,7 +302,7 @@ async function upload() {
  for (let index = 0; index < pending.length; index++) {
   const file = pending[index].raw; let ticket = pending[index].assetTicket, uploaded = pending[index].assetUploaded, filePath;
   try {
-   if (!ticket) ticket = pending[index].assetTicket = await call('prepareAssetUpload', { name: file.name, size: file.size, group_id: uploadGroup.value });
+   if (!ticket) ticket = pending[index].assetTicket = await api.prepareAssetUpload({ name: file.name, size: file.size, group_id: uploadGroup.value });
    if (!uploaded) {
    uploadStage.value = `正在上传：${file.name}`;
    filePath = URL.createObjectURL(file);
@@ -330,11 +329,11 @@ async function upload() {
    }
    if (pending[index].coverWarning) coverWarnings.push(pending[index].coverWarning);
    uploadStage.value = `正在保存：${file.name}`;
-   await call('completeAssetUpload', { _id: ticket.id, file_id: uploaded.fileID, cover_file_id: pending[index].coverFileId || '', ...(pending[index].dimensions || {}) }); succeeded++;
+   await api.completeAssetUpload({ _id: ticket.id, file_id: uploaded.fileID, cover_file_id: pending[index].coverFileId || '', ...(pending[index].dimensions || {}) }); succeeded++;
    uploadRef.value?.handleRemove(pending[index]);
   } catch (e) {
    // 完成请求结果不确定时保留文件，避免删除已经入库的素材；允许管理员核查后清理。
-   if (ticket && !uploaded) { await call('cancelAssetUpload', { _id: ticket.id }).catch(() => {}); pending[index].assetTicket = null; }
+   if (ticket && !uploaded) { await api.cancelAssetUpload({ _id: ticket.id }).catch(() => {}); pending[index].assetTicket = null; }
    uploadError.value += `${file.name}：${message(e)}${uploaded ? '（文件已上传，请刷新检查后再重试）' : ''}；`;
   } finally { if (filePath) URL.revokeObjectURL(filePath); }
  }
@@ -349,11 +348,11 @@ async function save() {
  if (!form.name.trim()) return ElMessage.warning('请输入素材名称');
  if (!groups.value.some(item => item._id === form.group_id)) return ElMessage.warning('请选择已有的素材分组');
  saving.value = true;
- try { await call('updateAsset', { ...form }); editVisible.value = false; ElMessage.success('素材已更新'); await load(); }
+ try { await api.updateAsset({ ...form }); editVisible.value = false; ElMessage.success('素材已更新'); await load(); }
  catch (e) { showOperationError(message(e)); } finally { saving.value = false; }
 }
 async function remove(row) {
- try { await ElMessageBox.confirm(`确定删除“${row.name}”？移入回收站后仍保留云端文件。`, '删除素材', { type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消' }); deleting.value = true; await call('deleteAsset', { _id: row._id }); ElMessage.success('素材已删除'); await load(); }
+ try { await ElMessageBox.confirm(`确定删除“${row.name}”？移入回收站后仍保留云端文件。`, '删除素材', { type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消' }); deleting.value = true; await api.deleteAsset({ _id: row._id }); ElMessage.success('素材已删除'); await load(); }
  catch (e) { if (e !== 'cancel' && e !== 'close') showOperationError(message(e)); } finally { deleting.value = false; }
 }
 async function preview(row) {
@@ -412,7 +411,7 @@ async function removeSelected() {
  try {
   await ElMessageBox.confirm(`确定删除选中的 ${ids.length} 个素材？移入回收站后仍保留云端文件和视频封面。正在使用的素材将保留。`, '批量删除素材', { type: 'warning', confirmButtonText: '确认删除', cancelButtonText: '取消' });
   deleteReport.value = '';
-  const result = await call('deleteAssets', { ids });
+  const result = await api.deleteAssets({ ids });
   if (result.deleted.length) ElMessage.success(`已删除 ${result.deleted.length} 个素材`);
   if (result.failed.length) deleteReport.value = `${result.failed.length} 个素材未删除：` + result.failed.map(item => `${names.get(item.id) || item.id}（${describeRequestError(item, '删除失败').message}）`).join('；');
   await load();

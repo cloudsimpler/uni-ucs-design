@@ -14,9 +14,9 @@
 			<el-button v-if="auth.create" type="primary" :disabled="loading || busy" @click="edit()">
 				新增应用
 			</el-button>
-			<RecycleTools :allowed="!!auth.delete" kind="app" label="应用" @restored="load()">
+			<AdminRecycleTools :allowed="!!auth.delete" kind="app" label="应用" @restored="load()">
 				<el-button :icon="Refresh" :disabled="loading || busy" aria-label="刷新应用" @click="load" />
-			</RecycleTools>
+			</AdminRecycleTools>
 		</template>
 		<el-table
 			v-loading="loading"
@@ -104,7 +104,7 @@
 			@submit.prevent="save"
 		>
 			<el-form-item label="应用图标">
-				<ucs-admin-image-upload
+				<AdminImageUpload
 					v-if="visible" v-model="form.icon_url" label="图标" directory="app-icons"
 					:width="96" :max-size-mb="null" :removable="false" :disabled="busy"
 					:initial-preview="previews[form.icon_url]" hint="支持 JPG、PNG、WebP，保存应用后生效。"
@@ -152,11 +152,11 @@
 
 <script setup>
 import { resolveFileUrls } from '../../../common/storage.js';
-import UcsAdminImageUpload from '../../../components/ucs-admin-image-upload/ucs-admin-image-upload.vue';
+import AdminImageUpload from '../../../components/ucs-admin-image-upload/ucs-admin-image-upload.vue';
 import AdminDialog from "../../../components/ucs-admin-dialog/ucs-admin-dialog.vue";
 import { importTenantAdmin, describeRequestError, tableLoadError } from '../../../common/session-errors.js';
 import { showOperationError } from '../../../common/operation-error.js';
-import RecycleTools from '../../../components/ucs-admin-recycle-bin/RecycleTools.vue';
+import AdminRecycleTools from '../../../components/ucs-admin-recycle-bin/recycle-tools.vue';
 import { useListPagination } from '../../../common/pagination.js';
 import '../../../common/styles/dialog.css';
 import { ElAvatar, ElButton, ElForm, ElFormItem, ElIcon, ElInput, ElRadio, ElRadioGroup, ElTable, ElTableColumn } from 'element-plus';
@@ -193,11 +193,6 @@ const rules = {
 	app_type: [{ required: true, type: 'enum', enum: [0, 1], message: '请选择应用类型', trigger: 'change' }]
 };
 const message = (error) => describeRequestError(error, '操作失败，请稍后重试').message;
-const call = async (method, params) => {
-	const result = await api[method](params);
-	if (result.errCode) throw result;
-	return result;
-};
 let requestId = 0,
 	editorSession = 0;
 async function load() {
@@ -205,7 +200,7 @@ async function load() {
 	loading.value = true;
 	error.value = '';
 	try {
-		const result = await call('listApps', listParams());
+		const result = await api.listApps(listParams());
 		if (id !== requestId) return;
 		syncPage(result);
 		rows.value = result.data || [];
@@ -238,7 +233,7 @@ async function save() {
 	if (busy.value || !(await formRef.value.validate().catch(() => false))) return;
 	saving.value = true;
 	try {
-		await call('saveApp', { ...form });
+		await api.saveApp({ ...form });
 		visible.value = false;
 		ElMessage.success(form._id ? '应用已更新' : '应用已创建');
 		await load();
@@ -257,7 +252,7 @@ async function remove(row) {
 			confirmButtonText: '删除',
 			cancelButtonText: '取消'
 		});
-		await call('deleteApp', { _id: row._id });
+		await api.deleteApp({ _id: row._id });
 		ElMessage.success('应用已删除');
 		await load();
 	} catch (e) {

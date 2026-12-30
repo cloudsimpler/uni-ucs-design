@@ -14,7 +14,7 @@
 					@change="emit('toggle', data, $event)"
 				>
 					<span>{{ data.label }}</span>
-					<el-tag v-if="data.builtin" class="builtin-tag" size="small" type="info">内置功能</el-tag>
+					<el-tag v-if="data.builtin" class="builtin-tag" type="info">内置功能</el-tag>
 					<small v-if="data.permissionId" class="permission-code">{{ data.permissionId }}</small>
 				</el-checkbox>
 			</template>

@@ -443,7 +443,7 @@ test('标准业务模板：页面、表单、回收站与独立云对象契约�
     }]))
   }
   const context = {
-    AdminDialog: {}, usePaginationProps: () => ({}), ref, reactive, computed, importTenantAdmin, RecycleTools: {}, ProductEditor: {}, onMounted() {}, onBeforeUnmount() {},
+    AdminDialog: {}, usePaginationProps: () => ({}), ref, reactive, computed, importTenantAdmin, AdminRecycleTools: {}, ProductEditor: {}, onMounted() {}, onBeforeUnmount() {},
     ElMessageBox: { confirm: async () => true }, ElMessage: { success() {} },
     tableLoadError(e) { throw e }, describeRequestError(e) { throw e }
   }
@@ -1137,7 +1137,7 @@ test('角色和租户产品共用权限树与弹窗宽度，保留各自的提�
     const template = descriptor.template.content
     if (file.startsWith('pages/')) {
       assert.match(descriptor.scriptSetup.content, /components\/ucs-admin-permission-tree\/ucs-admin-permission-tree.vue/)
-      assert.match(template, /<PermissionTree\b[^>]*@toggle="toggleNode"[^>]*@retry="loadAuthorization"/)
+      assert.match(template, /<AdminPermissionTree\b[^>]*@toggle="toggleNode"[^>]*@retry="loadAuthorization"/)
       assert.match(template, /:width="(?:permissionMode|editingPermissions) \? '760px'/)
       assert.match(template, /@submit.prevent="save"/)
       assert.doesNotMatch(template, /<el-tree\b|代管权限需单独勾选|勾选页面即包含|勾选目录或页面/)
@@ -2683,13 +2683,13 @@ test('角色成员按当前页聚合去重，名单与人数共用角色查询�
 test('角色和部门成员弹窗及角色标签在编译时绑定到实际组件文件', () => {
   const compiler = require('vue/compiler-sfc')
   for (const [file, name] of [
-    ['pages/system/role/role.vue', 'MemberDialog'],
-    ['pages/system/department/department.vue', 'MemberDialog'],
+    ['pages/system/role/role.vue', 'AdminMemberDialog'],
+    ['pages/system/department/department.vue', 'AdminMemberDialog'],
     ['components/ucs-admin-member-dialog/ucs-admin-member-dialog.vue', 'MemberCell'],
     ['components/ucs-admin-user-picker/ucs-admin-user-picker.vue', 'MemberCell'],
-    ['components/ucs-admin-member-dialog/ucs-admin-member-dialog.vue', 'UserPicker'],
-    ['components/ucs-admin-member-dialog/member-cell.vue', 'RoleTags'],
-    ['pages/system/user/user-manager.vue', 'RoleTags']
+    ['components/ucs-admin-member-dialog/ucs-admin-member-dialog.vue', 'AdminUserPicker'],
+    ['components/ucs-admin-member-dialog/member-cell.vue', 'AdminRoleTags'],
+    ['pages/system/user/user-manager.vue', 'AdminRoleTags']
   ]) {
     const filename = path.resolve(root, '../../..', file)
     const { descriptor } = compiler.parse(fs.readFileSync(filename, 'utf8'), { filename })
@@ -2992,7 +2992,7 @@ test('默认布局仅渲染默认插槽，保留内部滚动、鉴权和代管�
   return renderToString(Vue.createSSRApp({ render: () => Vue.h(page, null, {
    default: () => Vue.h('p', '默认内容'), header: () => '不应显示Header',
    footer: () => '不应显示Footer', aside: () => '不应显示aside'
-  }) }).component('ucs-admin-delegation', marker).component('el-pagination', marker).component('el-scrollbar', scrollbar).component('el-skeleton', { render: () => Vue.h('span', '加载中') }))
+  }) }).component('AdminDelegation', marker).component('el-pagination', marker).component('el-scrollbar', scrollbar).component('el-skeleton', { render: () => Vue.h('span', '加载中') }))
  }
  const content = await output()
  for (const mode of ['card', 'table', 'split']) {
@@ -3060,6 +3060,9 @@ test('Vapor 互操作仅清理 Element Plus 的作用域标记，保留动态属
  install({ _context: {} })
  install({ _context: { vdom } })
  const component = { name: 'ElDialog', setup: () => instance.attrs }
+ const patched = vdom.mount
+ install({ _context: { vdom } })
+ assert.equal(vdom.mount, patched)
  const adapted = vdom.mount(component, null, { class: 'dialog' })
  assert.equal(adapted, vdom.mount(component, null, { $: [] }))
  assert.equal(adapted.setup().class, 'admin-form-dialog admin-table-dialog plain')
@@ -3196,5 +3199,29 @@ test('人员、最后登录和回收站双行文本统一行高并保留头像�
   }
   for (const source of [users, member]) {
     assert.match(source, /class="admin-cell-person">\s*<el-avatar :size="34"/)
+  }
+})
+
+test('只读标识使用原生默认尺寸 info 标签并保留权限条件', () => {
+  const compiler = require('vue/compiler-sfc')
+  for (const [file, label, condition] of [
+    ['pages/system/role/role.vue', '系统内置', "row.role_id === 'admin'"],
+    ['pages/platform/tenant/tenant.vue', '系统平台', "row.type === 'platform'"],
+    ['pages/platform/tenant/tenant.vue', '当前租户', 'row._id === currentTenantId'],
+    ['components/ucs-admin-permission-tree/ucs-admin-permission-tree.vue', '内置功能', 'data.builtin'],
+    ['pages/platform/menu/menu.vue', '只读', '!auth.create && !auth.update && !auth.delete'],
+    ['pages/platform/menu/permission-panel.vue', '只读', '!auth.update && !auth.delete'],
+    ['pages/system/app/version-panel.vue', '只读', '!row.stable_publish && !auth.update && !auth.delete']
+  ]) {
+    const filename = path.resolve(root, '../../..', file)
+    const { descriptor } = compiler.parse(fs.readFileSync(filename, 'utf8'), { filename })
+    const script = compiler.compileScript(descriptor, { id: 'readonly', inlineTemplate: true })
+    assert.equal(script.imports.ElTag.source, 'element-plus')
+    const template = descriptor.template.content
+    const tag = template.match(new RegExp('<el-tag\\b[^>]*>' + label + '</el-tag>'))?.[0]
+    assert.ok(tag, file)
+    assert.match(tag, / type="info"/)
+    assert.doesNotMatch(tag, / size=/)
+    assert.ok((label === '系统平台' ? template : tag).includes(condition), file)
   }
 })

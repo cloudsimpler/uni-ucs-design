@@ -15,9 +15,9 @@
 				</el-menu-item>
 			</el-menu>
 		</template>
-		<UcsAdminException v-if="store.delegation" title="代管期间无法访问个人中心" />
+		<AdminException v-if="store.delegation" title="代管期间无法访问个人中心" />
 		<el-skeleton v-else-if="fetching" :rows="6" animated />
-		<UcsAdminException v-else-if="profileError" title="个人资料加载失败" :description="profileError" retry @retry="loadProfile" />
+		<AdminException v-else-if="profileError" title="个人资料加载失败" :description="profileError" retry @retry="loadProfile" />
 		<template v-else-if="profile">
 			<div class="info-panel" v-show="active === 'profile'">
 				<PersonalInfo :profile="profile" @busy="busy = $event" @saved="loadProfile" />
@@ -34,7 +34,7 @@
 	</ucs-admin-layout>
 </template>
 <script setup>
-import UcsAdminException from '../../components/ucs-admin-exception/ucs-admin-exception.vue';
+import AdminException from '../../components/ucs-admin-exception/ucs-admin-exception.vue';
 import { ref, watch } from 'vue';
 import { User, Lock, Clock } from '@element-plus/icons-vue';
 import { ElAvatar, ElIcon, ElMenu, ElMenuItem, ElSkeleton } from 'element-plus';

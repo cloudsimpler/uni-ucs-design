@@ -1,10 +1,10 @@
 <template>
   <main class="login-page" :class="{ 'is-confirming-tenant': !tenantReady }">
     <el-scrollbar v-if="entryError" class="login-state-scroll" view-class="login-state-view">
-    <UcsAdminException :icon="entryError.icon" :title="entryError.title"
+    <AdminException :icon="entryError.icon" :title="entryError.title"
       :description="entryError.description" retry @retry="resolveEntry">
       <el-button @click="returnToLogin">返回登录</el-button>
-    </UcsAdminException>
+    </AdminException>
     </el-scrollbar>
     <div v-else-if="!tenantReady" class="tenant-loading" role="status">
       <span class="tenant-loading-spinner" aria-hidden="true"></span>
@@ -49,7 +49,7 @@ import { onLoad } from '@dcloudio/uni-app';
 import { getLoginTenantNo, isTenantNo } from '../../common/login-tenant.js';
 import { clearLocalSession } from '../../common/tenant-session.js';
 import { beginAdminSession, describeLoginError, requestResult, loginTenantMessages } from '../../common/session-errors.js';
-import UcsAdminException from '../../components/ucs-admin-exception/ucs-admin-exception.vue';
+import AdminException from '../../components/ucs-admin-exception/ucs-admin-exception.vue';
 import { ElButton, ElScrollbar } from 'element-plus';
 import { useTenantBrand } from '../../common/tenant-brand.js';
 import { useTenantTheme } from '../../common/tenant-theme.js';

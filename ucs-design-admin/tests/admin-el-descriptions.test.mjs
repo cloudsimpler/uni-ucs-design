@@ -16,14 +16,15 @@ test('描述列表保留原生布局、空值、零值、具名插槽及条目�
     { label: '数量', value: 0 },
     { label: '操作', name: 'action' }
   ]
-  const app = createSSRApp(() => h(component, { items, column: 1, labelWidth: 110, border: true, class: 'detail' }, {
+  const app = createSSRApp(() => h(component, { items, column: 1, border: true, class: 'detail' }, {
     action: () => h('button', '复制')
   }))
   const html = await renderToString(app)
   assert.match(html, /el-descriptions detail/)
   assert.match(html, /is-bordered/)
   assert.match(html, /<td[^>]*width:\s*110px[^>]*el-descriptions__label/)
-  assert.match(read('pages/system/asset/asset.vue'), /:items="assetItems"[^>]*:label-width="110"/)
+  const custom = await renderToString(createSSRApp(() => h(component, { items, column: 1, labelWidth: 130, border: true })))
+  assert.match(custom, /width:\s*130px/)
   assert.equal((html.match(/<tr\b/g) || []).length, 4)
   assert.match(html, /名称.*&lt;test&gt;.*备注.*数量.*>0<.*操作.*<button>复制<\/button>/s)
   assert.doesNotMatch(html, />null<|>undefined</)
@@ -61,5 +62,29 @@ test('素材和应用版本详情统一使用公共描述列表', () => {
     const page = read('pages/system/' + file)
     assert.equal(page.match(/<AdminElDescriptions\b/g)?.length, count)
     assert.doesNotMatch(page, /<el-descriptions\b|\bElDescriptionsItem\b/)
+  }
+})
+
+test('公共日期格式化保留本地时间、零时间戳和无效值留白', async () => {
+  const source = read('common/format.js').replace("'dayjs'", JSON.stringify(import.meta.resolve('dayjs')))
+  const { formatDate, formatDateTime } = await import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'))
+  for (const value of [null, undefined, '', 'invalid']) {
+    assert.equal(formatDate(value), '')
+    assert.equal(formatDateTime(value), '')
+  }
+  assert.equal(formatDate(new Date(2026, 0, 2)), '2026-01-02')
+  assert.equal(formatDateTime(new Date(2026, 0, 2, 3, 4, 5)), '2026-01-02 03:04:05')
+  assert.match(formatDateTime(0), /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/)
+})
+
+test('显式引入的公共组件使用 Admin 前缀和实际存在的文件', () => {
+  const root = path.join(import.meta.dirname, '../uni_modules/ucs-design-admin')
+  for (const file of fs.readdirSync(root, { recursive: true }).filter(name => name.endsWith('.vue'))) {
+    for (const [, alias, source, base] of read(file).matchAll(/^import (\w+) from ['"]([^'"]*\/(ucs-admin-[\w-]+|recycle-tools)\.(?:vue|js))['"]/gm)) {
+      const expected = 'Admin' + base.replace(/^ucs-admin-/, '').split('-').map(word => word[0].toUpperCase() + word.slice(1)).join('')
+      assert.equal(alias, expected, file)
+      const target = source.startsWith('@/') ? path.resolve(root, '../..', source.slice(2)) : path.resolve(root, path.dirname(file), source)
+      assert.ok(fs.existsSync(target), target)
+    }
   }
 })

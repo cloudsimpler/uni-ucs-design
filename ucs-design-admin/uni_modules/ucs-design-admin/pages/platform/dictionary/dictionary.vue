@@ -25,9 +25,9 @@
 		</template>
 		<template #header-right>
 			<el-button v-if="auth.create" type="primary" @click="editType()">新增字典</el-button>
-			<RecycleTools :allowed="!!auth.delete" kind="dictionary" label="字典" @restored="loadTypes()">
+			<AdminRecycleTools :allowed="!!auth.delete" kind="dictionary" label="字典" @restored="loadTypes()">
 				<el-button :icon="Refresh" :disabled="loading" aria-label="刷新字典" @click="loadTypes" />
-			</RecycleTools>
+			</AdminRecycleTools>
 		</template>
 		<div class="dict-content">
 			<el-table v-loading="loading" :data="types" row-key="_id" height="100%" class="dict-table">
@@ -86,9 +86,9 @@
 				<el-button v-if="auth.create" type="primary" :disabled="!active?.enabled || itemsLoading" @click="editItem()">
 					新增字典项
 				</el-button>
-				<RecycleTools :allowed="!!auth.delete" kind="item" label="字典项" :parent="active?._id" @restored="loadItems()">
+				<AdminRecycleTools :allowed="!!auth.delete" kind="item" label="字典项" :parent="active?._id" @restored="loadItems()">
 					<el-button :icon="Refresh" :disabled="itemsLoading" aria-label="刷新字典项" @click="loadItems" />
-				</RecycleTools>
+				</AdminRecycleTools>
 			</div>
 		</div>
 		<el-alert v-if="!active?.enabled" title="该字典已停用，业务页面不再提供新增选择。" type="info" :closable="false" />
@@ -228,7 +228,7 @@ import AdminDialog from "../../../components/ucs-admin-dialog/ucs-admin-dialog.v
 import { resolveFileUrls } from '../../../common/storage.js';
 import { codePlaceholder, codePattern, codeHint, uppercaseCode } from '../../../common/business-code.js';
 import { showOperationError } from '../../../common/operation-error.js';
-import RecycleTools from '../../../components/ucs-admin-recycle-bin/RecycleTools.vue';
+import AdminRecycleTools from '../../../components/ucs-admin-recycle-bin/recycle-tools.vue';
 import { useListPagination, PAGE_SIZE, usePaginationProps, PAGINATION_LAYOUT } from '../../../common/pagination.js';
 import '../../../common/styles/dialog.css';
 import { ref, reactive, onMounted, onBeforeUnmount } from 'vue';

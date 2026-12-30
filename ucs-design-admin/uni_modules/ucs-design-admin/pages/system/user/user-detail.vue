@@ -10,7 +10,7 @@
 		append-to-body
 	>
 		<el-skeleton v-if="loading && !user" :rows="12" animated />
-		<UcsAdminException v-else-if="error" icon="error" :title="accountLabel + '详情加载失败'" :description="error" retry @retry="reload" />
+		<AdminException v-else-if="error" icon="error" :title="accountLabel + '详情加载失败'" :description="error" retry @retry="reload" />
 		<div v-else-if="user" v-loading="loading" class="detail-content">
 			<div class="detail-summary">
 				<div class="detail-profile">
@@ -83,7 +83,7 @@
 							</div>
 							<div>
 								<dt>认证时间</dt>
-								<dd>{{ date(user.realname.date) }}</dd>
+								<dd>{{ formatDateTime(user.realname.date) }}</dd>
 							</div>
 						</dl>
 					</div>
@@ -106,7 +106,7 @@
 
 <script setup>
 import AdminDialog from "../../../components/ucs-admin-dialog/ucs-admin-dialog.vue";
-import UcsAdminException from '../../../components/ucs-admin-exception/ucs-admin-exception.vue';
+import AdminException from '../../../components/ucs-admin-exception/ucs-admin-exception.vue';
 import { importTenantAdmin, describeRequestError } from '../../../common/session-errors.js';
 import AdminElTabs from '../../../components/ucs-admin-el-tabs/ucs-admin-el-tabs.js';
 import { ElAvatar, ElIcon, ElSkeleton, ElTag } from 'element-plus';
@@ -115,7 +115,7 @@ import '../../../common/styles/dialog.css';
 
 import { computed, getCurrentInstance, ref, watch, onBeforeUnmount } from 'vue';
 import { UserFilled, Connection } from '@element-plus/icons-vue';
-import dayjs from 'dayjs';
+import { formatDateTime } from '@/uni_modules/ucs-design-admin/common/format.js';
 import { resolveUserAvatars } from '../../../common/avatar.js';
 const detailTabs = [
 	{ name: 'base', label: '基础信息' },
@@ -189,7 +189,6 @@ const status = computed(
 			{ label: '已注销', type: 'info' }
 		][user.value?.status || 0] || { label: '未知', type: 'info' }
 );
-const date = (value) => (value != null && value !== '' && dayjs(value).isValid() ? dayjs(value).format('YYYY-MM-DD HH:mm:ss') : '');
 const appNames = computed(() => {
 	const apps = user.value?.dcloud_appid;
 	if (apps == null || apps.includes('*')) return '全部应用';
@@ -208,14 +207,14 @@ const basicFacts = computed(() => [
 	{ label: '所属部门', value: departmentName.value }
 ].filter(item => !props.customer || item.label !== '所属部门'));
 const registrationFacts = computed(() => [
-	{ label: '注册时间', value: date(user.value?.register_date) },
-	{ label: '最后登录时间', value: date(user.value?.last_login_date) },
+	{ label: '注册时间', value: formatDateTime(user.value?.register_date) },
+	{ label: '最后登录时间', value: formatDateTime(user.value?.last_login_date) },
 	{ label: '注册 IP', value: user.value?.register_ip || '' },
 	{ label: '最后登录 IP', value: user.value?.last_login_ip || '' },
 	{ label: '允许登录应用', value: appNames.value },
 	{ label: '邀请码', value: user.value?.my_invite_code || '' },
 	{ label: '邀请人 ID', value: user.value?.inviter_uid?.[0] || '' },
-	{ label: '受邀时间', value: date(user.value?.invite_time) }
+	{ label: '受邀时间', value: formatDateTime(user.value?.invite_time) }
 ]);
 </script>
 

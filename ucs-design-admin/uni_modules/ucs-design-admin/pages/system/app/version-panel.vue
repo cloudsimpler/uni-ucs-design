@@ -25,9 +25,9 @@
 				<el-button v-if="auth.create" type="primary" :disabled="busy || loading" @click="edit()">
 					新增版本
 				</el-button>
-				<RecycleTools :allowed="!!auth.delete" kind="version" label="应用版本" :parent="props.app.appid" @restored="load()">
+				<AdminRecycleTools :allowed="!!auth.delete" kind="version" label="应用版本" :parent="props.app.appid" @restored="load()">
 					<el-button :icon="Refresh" :disabled="loading || busy" aria-label="刷新版本" @click="load" />
-				</RecycleTools>
+				</AdminRecycleTools>
 			</div>
 		</div>
 		<el-table
@@ -62,7 +62,7 @@
 				</template>
 			</el-table-column>
 			<el-table-column label="上传时间" width="170" align="center">
-				<template #default="{ row }">{{ formatTime(row.create_date) }}</template>
+				<template #default="{ row }">{{ formatDateTime(row.create_date) }}</template>
 			</el-table-column>
 			<el-table-column label="操作" width="230" fixed="right" align="center">
 				<template #default="{ row }">
@@ -97,7 +97,7 @@
 						>
 							删除
 						</el-button>
-						<span v-if="!row.stable_publish && !auth.update && !auth.delete" class="hint">只读</span>
+						<el-tag v-if="!row.stable_publish && !auth.update && !auth.delete" type="info">只读</el-tag>
 					</div>
 				</template>
 			</el-table-column>
@@ -118,7 +118,7 @@
 		:close-on-click-modal="false"
 		@close="detail = null"
 	>
-		<AdminElDescriptions :items="versionItems" :column="1" label-width="110px">
+		<AdminElDescriptions :items="versionItems" :column="1">
 			<template #status><VersionStatus :row="detail" field="status" /></template>
 			<template #mandatory><VersionStatus :row="detail" field="mandatory" /></template>
 			<template #silent><VersionStatus :row="detail" field="silent" /></template>
@@ -217,16 +217,17 @@
 </template>
 
 <script setup>
+import { formatDateTime } from '../../../common/format.js';
 import VersionStatus from './version-status.js';
 import AdminElDescriptions from '../../../components/ucs-admin-el-descriptions/ucs-admin-el-descriptions.js';
 import AdminDialog from "../../../components/ucs-admin-dialog/ucs-admin-dialog.vue";
 import { importTenantAdmin, describeRequestError, tableLoadError } from '../../../common/session-errors.js';
 import { showOperationError } from '../../../common/operation-error.js';
-import RecycleTools from '../../../components/ucs-admin-recycle-bin/RecycleTools.vue';
+import AdminRecycleTools from '../../../components/ucs-admin-recycle-bin/recycle-tools.vue';
 import { PAGE_SIZE, usePaginationProps, PAGINATION_LAYOUT } from '../../../common/pagination.js';
 import '../../../common/styles/dialog.css';
 import AdminElTabs from '../../../components/ucs-admin-el-tabs/ucs-admin-el-tabs.js';
-import { ElButton, ElPagination, ElForm, ElFormItem, ElInput, ElProgress, ElRadio, ElRadioGroup, ElSwitch, ElTable, ElTableColumn, ElUpload } from 'element-plus';
+import { ElButton, ElPagination, ElForm, ElFormItem, ElInput, ElProgress, ElRadio, ElRadioGroup, ElSwitch, ElTable, ElTableColumn, ElTag, ElUpload } from 'element-plus';
 import { vLoading } from '@/uni_modules/ucs-design-admin/common/directives/loading.js';
 
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
@@ -282,7 +283,7 @@ const versionItems = computed(() => {
 	items.push(
 		{ label: '强制更新', name: 'mandatory' },
 		{ label: '静默更新', name: 'silent' },
-		{ label: '上传时间', value: formatTime(row.create_date) }
+		{ label: '上传时间', value: formatDateTime(row.create_date) }
 	);
 	return items;
 });
@@ -325,10 +326,8 @@ const rules = {
 const message = (e) => describeRequestError(e, '操作失败，请重试').message;
 let request = 0,
 	disposed = false;
-async function call(name, params = {}) {
-	const result = await api[name]({ ...params, appid: props.app.appid });
-	if (result.errCode) throw result;
-	return result;
+function call(name, params = {}) {
+	return api[name]({ ...params, appid: props.app.appid });
 }
 async function load() {
 	const id = ++request;
@@ -351,15 +350,6 @@ async function load() {
 	} finally {
 		if (id === request) loading.value = false;
 	}
-}
-function formatTime(value) {
-	if (value == null || value === '') return '';
-	const d = new Date(value);
-	return Number.isNaN(d.getTime())
-		? ''
-		: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')} ${d
-				.toTimeString()
-				.slice(0, 8)}`;
 }
 async function showDetail(row) {
 	const current = { ...row, platform: row.platform ? [...row.platform] : [] };

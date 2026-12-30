@@ -37,9 +37,13 @@ description: 在使用 uni_modules/ucs-design-admin 的 uni-app 项目中新增�
 - Web 插件通过 [syncMenuRoute](common/navigation.js) 同步首次已匹配的路由和后续成功导航到 store.currentMenuRoute，取消或失败的导航保留原路由。首页按 pages.json 首项解析。侧栏结合已授权菜单计算激活项、父级及面包屑，菜单挂载后再展开父级。未匹配时不默认选中首项。未使用 ucs-admin-layout 的页面也能同步菜单，但不会执行该布局内的页面权限校验。登录和业务页面无需手动设置高亮项。
 
 - 页面保持 Vue 3 script setup 写法，按需引入 Element Plus 组件。使用 [vLoading](common/directives/loading.js) 适配 Vapor 和 VDOM，保留模板中的 `v-loading` 写法。
+- 菜单路由由插件调用 [syncMenuRoute](common/navigation.js) 统一同步。兼容 app.router 和 app.config.globalProperties.$router，路由延迟注入时每 50ms 检查一次，最多检查 40 次。每个应用只注册一次，跳过未匹配的初始路由及失败导航，卸载时取消等待和订阅。页面及布局不重复注册。
+- 公共组件文件采用 kebab-case，显式导入 ucs-admin-* 时使用 Admin 开头的 PascalCase 名称，自动注册的 easycom 标签保留原名。回收站工具使用 [AdminRecycleTools](components/ucs-admin-recycle-bin/recycle-tools.vue)。
+- importTenantAdmin 已通过公共会话层抛出接口错误。页面直接调用并处理业务结果和异常，保留方法映射、请求参数补充和外部回调边界校验。
+- 表单辅助文字使用 admin-field-help，字号 12px、行高 18px、上间距 6px。已有容器间距的说明使用 admin-hint。密码规则追加 admin-field-help--password，校验报错时避免重复提示。
 - Web 端在注册 Vapor 互操作插件后，通过[公共适配层](common/vapor.js)清理传给 Element Plus 的 class 前缀。VDOM 保持原生传递。该适配依赖 uni-app x 5.41 的内部互操作接口，升级后复核动态类名、弹窗、侧栏与表单尺寸。
 - 仅用于适配 Element Plus 的组件统一命名为 `ucs-admin-el-*`，目录与文件主名一致，组件名使用 `UcsAdminEl*`，页面引用使用 `AdminEl*`。承担布局或业务职责的组件沿用 `ucs-admin-*`。
-- 详情描述列表使用 [ucs-admin-el-descriptions](components/ucs-admin-el-descriptions/ucs-admin-el-descriptions.js)，通过 items 传入 label、value 和原生条目属性。需要自定义内容时指定唯一 name 并提供同名插槽，未指定 name 时以 label 为键。由页面计算条件字段，公共组件透传 column、border、label-width 等属性。
+- 详情描述列表使用 [ucs-admin-el-descriptions](components/ucs-admin-el-descriptions/ucs-admin-el-descriptions.js)，通过 items 传入 label、value 和原生条目属性。需要自定义内容时指定唯一 name 并提供同名插槽，未指定 name 时以 label 为键。由页面计算条件字段，标签宽度默认 110px，可使用 label-width 覆盖。公共组件透传 column、border 等属性。
 - 登录方式、用户详情和应用版本等页签统一使用 [ucs-admin-el-tabs](components/ucs-admin-el-tabs/ucs-admin-el-tabs.js)。通过 v-model 绑定选中项，items 提供唯一 name 和 label，面板内容使用同名插槽。disabled 控制整体禁用，type、stretch 和 tab-change 等透传给 ElTabs。让 ElTabs 和 ElTabPane 在同一 VDOM 渲染函数中创建，确保 Vapor 下能正确收集面板。
 - 上级菜单使用 ElSelect、ElTree、ElOption 组合，保留目录层级、搜索、顶级空值和禁选规则。回归时检查节点文字、筛选和选中回显。
 - [登录页面](loginPages/login/login.vue)位于 `loginPages/login/`，跳转使用 [loginPath](common/login-tenant.js)，与项目 pages.json 中登录页注册及 uniIdRouter.loginPage 保持一致。
@@ -124,11 +128,12 @@ description: 在使用 uni_modules/ucs-design-admin 的 uni-app 项目中新增�
 ## 状态标签
 
 - 页面、弹窗和回收站的主要业务状态使用 ElTag 默认尺寸，省略 size，不覆盖高度、字号和内边距。列表与详情共用状态判断、文案和颜色，保留可操作的开关。
+- 操作列的“系统内置”“系统平台”“当前租户”“只读”和权限树的“内置功能”统一使用默认尺寸的原生 <el-tag type="info">，由 Element Plus 主题控制明暗色。保留原有显示条件、禁用状态和相邻操作，不替换表单选项或说明文字。
 - 本人、角色、菜单类型、所属分组已删除等辅助标识使用 size="small"。版本静默更新的“不适用”属于主要状态。
 
 ## 空字段、图片与素材
 
-- 普通可选字段、备注、日期为空时留白，移除横杠、冗余 fallback 和空占位元素。保留“未配置”“未分配”“未分组”等业务状态及 0、0人、false 等有效值。日期显式判断空值，合法时间戳 0 正常格式化。
+- 普通可选字段、备注、日期为空时留白，移除横杠、冗余 fallback 和空占位元素。保留“未配置”“未分配”“未分组”等业务状态及 0、0人、false 等有效值。日期和日期时间统一使用 [formatDate、formatDateTime](common/format.js)，按本地时间显示 YYYY-MM-DD 和 YYYY-MM-DD HH:mm:ss，合法时间戳 0 正常格式化。租户到期日等业务时区计算保持独立。
 - 素材使用 split 布局。左侧分组贯穿内容区；右侧工具栏、卡片和公共分页独立排列。footer-left 放全选当前页、已选数量及批量删除，不再设置顶部选择栏和“取消选择”。
 - 空列表禁用全选，部分选中显示半选，加载和删除期间禁用相关操作。选中卡片仅保留主题边框，不加阴影。
 - 素材预览区域使用普通容器处理鼠标点击。卡片标题完整换行，长文件名允许断行；卡片同排等高，操作区靠左、靠底部。复用现有间距，不额外分割按钮区域。

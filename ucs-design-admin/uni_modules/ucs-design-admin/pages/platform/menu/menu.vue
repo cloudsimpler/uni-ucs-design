@@ -22,9 +22,9 @@
 			<el-button v-if="auth.create" type="primary" :disabled="loading || busy" @click="openEditor()">
 				新增菜单
 			</el-button>
-			<RecycleTools :allowed="!!auth.delete" kind="menu" label="菜单" @restored="load()">
+			<AdminRecycleTools :allowed="!!auth.delete" kind="menu" label="菜单" @restored="load()">
 				<el-button :icon="Refresh" :disabled="loading || busy" aria-label="刷新菜单" @click="load" />
-			</RecycleTools>
+			</AdminRecycleTools>
 		</template>
 		<div class="menu-content">
 			<el-alert
@@ -139,14 +139,14 @@
 							>
 								删除
 							</el-button>
-							<span v-if="!auth.create && !auth.update && !auth.delete" class="muted">只读</span>
+							<el-tag v-if="!auth.create && !auth.update && !auth.delete" type="info">只读</el-tag>
 						</div>
 					</template>
 				</el-table-column>
 			</el-table>
 		</div>
 		<template #footer-left>
-			<span class="hint">排序值越小越靠前；停用目录会隐藏其下级菜单。删除菜单前，需先处理其下级菜单和所属权限。</span>
+			<span class="admin-hint">排序值越小越靠前；停用目录会隐藏其下级菜单。删除菜单前，需先处理其下级菜单和所属权限。</span>
 		</template>
 	</ucs-admin-layout>
 	<AdminDialog
@@ -205,14 +205,14 @@
 							{{ item.text }}
 						</el-radio-button>
 					</el-radio-group>
-					<text v-if="editing && hasChildren(form)" class="hint">有下级菜单的目录不能改为页面。</text>
-					<text v-if="editing && permissions.some((item) => item.menu_id === form.menu_id)" class="hint">
+					<text v-if="editing && hasChildren(form)" class="admin-hint">有下级菜单的目录不能改为页面。</text>
+					<text v-if="editing && permissions.some((item) => item.menu_id === form.menu_id)" class="admin-hint">
 						已有操作权限，请先删除该页面的操作权限，再改为目录。
 					</text>
-					<text v-if="form.menu_type === MENU_TYPE.DIRECTORY" class="hint">
+					<text v-if="form.menu_type === MENU_TYPE.DIRECTORY" class="admin-hint">
 						目录仅组织下级菜单，不配置路径和权限；有可见的下级页面时才显示。
 					</text>
-					<text v-if="form.menu_type === MENU_TYPE.DIRECTORY && originalUrl" class="hint">
+					<text v-if="form.menu_type === MENU_TYPE.DIRECTORY && originalUrl" class="admin-hint">
 						保存后将清空原页面路径。
 					</text>
 				</div>
@@ -236,7 +236,7 @@
 						<el-radio-button value="platform">平台功能</el-radio-button>
 						<el-radio-button value="builtin">内置功能</el-radio-button>
 					</el-radio-group>
-					<text v-if="form.feature_scope === 'builtin'" class="hint">所有后台用户将自动获得此页面及当前和后续新增的全部操作权限。</text>
+					<text v-if="form.feature_scope === 'builtin'" class="admin-hint">所有后台用户将自动获得此页面及当前和后续新增的全部操作权限。</text>
 				</div>
 			</el-form-item>
 			<el-form-item label="上级菜单" prop="parent_id">
@@ -272,11 +272,11 @@
 			>
 				<div class="field">
 					<el-input v-model="form.url" placeholder="请输入页面路径" maxlength="500" clearable />
-					<text class="hint">请输入以 / 开头的站内路径。</text>
+					<text class="admin-hint">请输入以 / 开头的站内路径。</text>
 				</div>
 			</el-form-item>
 			<el-form-item v-if="isDirectory(form) || form.client_type.includes('app')" label="App端图标">
-				<ucs-admin-image-upload
+				<AdminImageUpload
 					v-if="editorVisible" v-model="form.app_icon" label="图标" directory="menu-icons"
 					:width="96" :max-size-mb="null" :removable="false" :disabled="saving || editorLoading"
 					local-preview-fallback hint="支持 JPG、PNG、WebP，保存菜单后生效。"
@@ -306,11 +306,11 @@
 </template>
 
 <script setup>
-import UcsAdminImageUpload from '../../../components/ucs-admin-image-upload/ucs-admin-image-upload.vue';
+import AdminImageUpload from '../../../components/ucs-admin-image-upload/ucs-admin-image-upload.vue';
 import AdminDialog from "../../../components/ucs-admin-dialog/ucs-admin-dialog.vue";
 import { importTenantAdmin, describeRequestError, tableLoadError } from '../../../common/session-errors.js';
 import { showOperationError } from '../../../common/operation-error.js';
-import RecycleTools from '../../../components/ucs-admin-recycle-bin/RecycleTools.vue';
+import AdminRecycleTools from '../../../components/ucs-admin-recycle-bin/recycle-tools.vue';
 import '../../../common/styles/dialog.css';
 import { ElAlert, ElButton, ElCheckbox, ElCheckboxGroup, ElForm, ElFormItem, ElIcon, ElInput, ElInputNumber, ElOption, ElRadioButton, ElRadioGroup, ElSelect, ElSwitch, ElTable, ElTableColumn, ElTag, ElTree } from 'element-plus';
 import { vLoading } from '@/uni_modules/ucs-design-admin/common/directives/loading.js';
@@ -451,10 +451,6 @@ const rules = {
 	]
 };
 const message = (e) => describeRequestError(e, '操作失败，请稍后重试').message;
-const check = (result) => {
-	if (result.errCode) throw result;
-	return result;
-};
 let requestId = 0;
 async function load() {
 	const id = ++requestId;
@@ -464,7 +460,7 @@ async function load() {
 	permissions.value = [];
 	tableKey.value++;
 	try {
-		const result = check(await api.listMenus({ includePermissions: false }));
+		const result = await api.listMenus({ includePermissions: false });
 		if (id !== requestId) return;
 		rows.value = result.data || [];
 		permissions.value = result.permissions || [];
@@ -512,7 +508,7 @@ async function openEditor(row, parent = '') {
 	formRef.value?.clearValidate();
 	try {
 		if (row) {
-            const result = check(await api.listMenus({ includeMenus: false, permission_menu_id: row.menu_id }));
+            const result = await api.listMenus({ includeMenus: false, permission_menu_id: row.menu_id });
             if (session !== editorSession) return;
             permissions.value = [...permissions.value.filter(item => item.menu_id !== row.menu_id), ...(result.permissions || [])];
             Object.assign(auth, result.auth);
@@ -549,7 +545,7 @@ async function save() {
 			delete payload.client_type;
 		}
 		const isEdit = editing.value;
-		const result = check(await (isEdit ? api.updateMenu(payload) : api.createMenu(payload)));
+		const result = await (isEdit ? api.updateMenu(payload) : api.createMenu(payload));
 		editorVisible.value = false;
 		ElMessage.success(isEdit ? '菜单已更新' : '菜单已创建');
 		if (isEdit) {
@@ -573,7 +569,7 @@ async function setEnabled(row, enable) {
 				cancelButtonText: '取消',
 				type: 'warning'
 			});
-		const result = check(await api.updateMenu({ _id: row._id, enable }));
+		const result = await api.updateMenu({ _id: row._id, enable });
 		applyMenuUpdate(result.data);
 		ElMessage.success(enable ? '菜单已启用' : '菜单已停用');
 	} catch (e) {
@@ -591,7 +587,7 @@ async function remove(row) {
 			cancelButtonText: '取消',
 			type: 'warning'
 		});
-		check(await api.deleteMenu({ _id: row._id }));
+		await api.deleteMenu({ _id: row._id });
 		ElMessage.success('菜单已删除');
 		await changed();
 	} catch (e) {
@@ -647,20 +643,11 @@ onBeforeUnmount(() => {
 .menu-actions :deep(.el-button + .el-button) {
 	margin-left: 0;
 }
-.muted {
-	color: var(--el-text-color-secondary);
-	font-size: 12px;
-}
 .field {
 	width: 100%;
 	display: flex;
 	flex-direction: column;
 	gap: 6px;
-}
-.hint {
-	font-size: 12px;
-	color: var(--el-text-color-secondary);
-	line-height: 1.6;
 }
 .icon-option {
 	display: flex;

@@ -22,7 +22,7 @@
 				</el-table-column>
 				<el-table-column label="手机号" prop="mobile" width="130" />
 				<el-table-column v-if="customer" label="注册时间" width="170">
-					<template #default="{ row }">{{ formatDate(row.register_date) }}</template>
+					<template #default="{ row }">{{ formatDateTime(row.register_date) }}</template>
 				</el-table-column>
 				<el-table-column v-else label="所属部门" min-width="120" show-overflow-tooltip>
 					<template #default="{ row }">{{ departmentNames.get(row.department_id) }}</template>
@@ -42,7 +42,7 @@
 			</el-table-column>
 			<el-table-column label="删除人" prop="delete_name" min-width="110" show-overflow-tooltip />
 			<el-table-column label="删除时间" width="170">
-				<template #default="{ row }">{{ formatDate(row.delete_date) }}</template>
+				<template #default="{ row }">{{ formatDateTime(row.delete_date) }}</template>
 			</el-table-column>
 			<el-table-column v-if="canRestore" label="操作" width="88" fixed="right" align="center">
 				<template #default="{ row }">
@@ -67,7 +67,7 @@ import { showOperationError } from '../../common/operation-error.js';
 import { computed, onMounted, reactive, ref } from 'vue';
 import { ElButton, ElPagination, ElMessage, ElMessageBox, ElTable, ElTableColumn, ElTag, ElTooltip } from 'element-plus';
 import { vLoading } from '@/uni_modules/ucs-design-admin/common/directives/loading.js';
-import dayjs from 'dayjs';
+import { formatDateTime } from '@/uni_modules/ucs-design-admin/common/format.js';
 import { PAGE_SIZE, usePaginationProps, PAGINATION_LAYOUT } from '../../common/pagination.js';
 import '../../common/styles/dialog.css';
 
@@ -78,16 +78,13 @@ const label = computed(() => props.title || (props.customer ? '社区用户' : '
 const api = props.kind ? importTenantAdmin(props.objectName) : null;
 async function request(method, params) {
 	if (!api) return props.request(method, params);
-	const result = await api[method]({ ...params, kind: props.kind, parent: props.parent });
-	if (result.errCode) throw result;
-	return result;
+	return api[method]({ ...params, kind: props.kind, parent: props.parent });
 }
 const departmentNames = computed(() => new Map(props.departments.map(item => [item._id, item.label])));
 const visible = ref(true), loading = ref(false), saving = ref(false), canRestore = ref(false);
 const error = ref(''), rows = ref([]);
 const page = reactive({ current: 1, size: PAGE_SIZE, count: 0 });
 const displayName = row => props.kind ? row.name || row.code : row.nickname || row.username || row.mobile || row._id;
-const formatDate = value => value != null && value !== '' && dayjs(value).isValid() ? dayjs(value).format('YYYY-MM-DD HH:mm:ss') : '';
 const message = e => describeRequestError(e, '操作失败，请重试').message;
 let sequence = 0;
 

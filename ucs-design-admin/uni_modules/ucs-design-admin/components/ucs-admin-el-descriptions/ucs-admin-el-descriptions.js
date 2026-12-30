@@ -6,10 +6,11 @@ export default defineComponent({
 	name: 'UcsAdminElDescriptions',
 	inheritAttrs: false,
 	props: {
+		labelWidth: { type: [Number, String], default: 110 },
 		items: { type: Array, required: true }
 	},
 	setup(props, { attrs, slots }) {
-		return () => h(ElDescriptions, { ...attrs }, {
+		return () => h(ElDescriptions, { ...attrs, labelWidth: props.labelWidth }, {
 			default: () => props.items.map(({ name, value, ...item }) =>
 				h(ElDescriptionsItem, { key: name ?? item.label, ...item }, {
 					default: (name && slots[name]) || (() => String(value ?? ''))

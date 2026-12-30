@@ -9,7 +9,7 @@
 			<el-form-item prop="password" label="管理员密码" required
 				:rules="passwordRules">
 				<el-input type="password" show-password v-model="form.password" :prefix-icon="Lock" placeholder="请输入管理员密码" autocomplete="new-password" />
-				<small>{{ passwordHint }}</small>
+				<span class="admin-field-help admin-field-help--password">{{ passwordHint }}</span>
 			</el-form-item>
 			<el-form-item label="租户号">
 				<el-input model-value="00000" :prefix-icon="OfficeBuilding" disabled />

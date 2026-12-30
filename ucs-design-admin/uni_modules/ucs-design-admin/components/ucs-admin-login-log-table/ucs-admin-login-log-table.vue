@@ -4,7 +4,7 @@
 			<ucs-admin-table-empty :loading="loading" :image-size="fill ? 100 : 80" :error="error" description="暂无登录日志" />
 		</template>
 		<el-table-column label="时间" min-width="170">
-			<template #default="{ row }">{{ formatDate(row.create_date) }}</template>
+			<template #default="{ row }">{{ formatDateTime(row.create_date) }}</template>
 		</el-table-column>
 		<el-table-column label="操作" min-width="110">
 			<template #default="{ row }">{{ logTypes[row.type] || row.type || '' }}</template>
@@ -25,9 +25,8 @@
 <script setup>
 import { ElTable, ElTableColumn, ElTag } from 'element-plus';
 import { vLoading } from '@/uni_modules/ucs-design-admin/common/directives/loading.js';
-import dayjs from 'dayjs';
+import { formatDateTime } from '@/uni_modules/ucs-design-admin/common/format.js';
 defineProps({ logs: Array, loading: Boolean, fill: Boolean, error: String });
-const formatDate = (value) => (value != null && value !== '' && dayjs(value).isValid() ? dayjs(value).format('YYYY-MM-DD HH:mm:ss') : '');
 const logTypes = {
 	login: '登录',
 	logout: '退出登录',

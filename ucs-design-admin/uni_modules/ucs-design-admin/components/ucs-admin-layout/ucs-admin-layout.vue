@@ -1,10 +1,10 @@
 <template>
 	<div ref="layoutRef" class="admin-layout admin-viewport"
 		:class="{ 'admin-viewport--spaced': (store.topWindowVisible || store.leftWindowVisible) && ['card', 'table', 'split'].includes(mode) }">
-		<ucs-admin-delegation v-if="store.delegation && !store.topWindowVisible" class="layout-delegation" />
+		<AdminDelegation v-if="store.delegation && !store.topWindowVisible" class="layout-delegation" />
 		<div v-if="accessLoading" class="layout-access-state"><el-skeleton :rows="5" animated /></div>
 		<el-scrollbar v-else-if="!pageAllowed" class="layout-access-result" view-class="layout-access-view">
-			<UcsAdminException :icon="result.icon" :title="result.title" :description="result.description"
+			<AdminException :icon="result.icon" :title="result.title" :description="result.description"
 				:retry="result.retry" :disabled="leaving" :loading="reloading" @retry="reloadAdmin">
 				<el-button v-if="result.login" type="primary" @click="returnToLogin">{{ result.login }}</el-button>
 				<template v-else>
@@ -13,7 +13,7 @@
 						{{ store.delegation ? '退出代管' : '退出登录' }}
 					</el-button>
 				</template>
-			</UcsAdminException>
+			</AdminException>
 		</el-scrollbar>
 		<component v-else-if="!mode" :is="usesScrollbar() ? ElScrollbar : 'div'" class="layout-body"
 			:view-class="usesScrollbar() ? 'layout-scroll-view' : undefined">
@@ -69,11 +69,11 @@
 </template>
 
 <script setup>
-import UcsAdminException from '../ucs-admin-exception/ucs-admin-exception.vue';
+import AdminException from '../ucs-admin-exception/ucs-admin-exception.vue';
 import { PAGE_SIZE, PAGE_SIZES, usePaginationProps } from '../../common/pagination.js';
 import '../../common/styles/table.css';
 import { ElButton, ElPagination, ElSkeleton, ElScrollbar } from 'element-plus';
-import UcsAdminDelegation from '../ucs-admin-delegation/ucs-admin-delegation.vue';
+import AdminDelegation from '../ucs-admin-delegation/ucs-admin-delegation.vue';
 
 	import { computed, onBeforeUnmount, ref, useSlots, watch } from 'vue';
 	import { onShow } from '@dcloudio/uni-app';

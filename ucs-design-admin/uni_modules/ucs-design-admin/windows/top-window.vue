@@ -21,7 +21,7 @@
 			</el-breadcrumb>
 		</div>
 		<div class="header-tools">
-			<ucs-admin-delegation v-if="store.delegation" class="header-delegation" />
+			<AdminDelegation v-if="store.delegation" class="header-delegation" />
 			<el-tooltip :content="isDark ? '切换浅色模式' : '切换深色模式'" placement="bottom">
 				<el-button class="header-icon" text :aria-label="isDark ? '切换浅色模式' : '切换深色模式'" @click="onDarkMode">
 					<el-icon><Sunny v-if="isDark" /><Moon v-else /></el-icon>
@@ -70,7 +70,7 @@
 <script setup>
 import { ElAvatar, ElBreadcrumb, ElBreadcrumbItem, ElButton, ElDropdown, ElDropdownItem, ElDropdownMenu, ElIcon, ElMessage, ElMessageBox, ElSkeleton, ElSkeletonItem, ElTooltip } from 'element-plus';
 import { useDesktopApp } from '../common/pwa.js';
-import UcsAdminDelegation from '../components/ucs-admin-delegation/ucs-admin-delegation.vue';
+import AdminDelegation from '../components/ucs-admin-delegation/ucs-admin-delegation.vue';
 
 	import { h, computed, onMounted, onBeforeUnmount, ref, watch } from 'vue';
 	import { ArrowDown, ArrowRight, Expand, Fold, Download, User, SwitchButton, FullScreen, ScaleToOriginal, Moon, Sunny } from '@element-plus/icons-vue';

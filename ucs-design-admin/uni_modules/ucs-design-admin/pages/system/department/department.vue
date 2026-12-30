@@ -12,9 +12,9 @@
 		</template>
 		<template #header-right>
 			<el-button v-if="auth.create" type="primary" @click="edit()">新增部门</el-button>
-			<RecycleTools :allowed="!!auth.delete" kind="department" label="部门" @restored="load()">
+			<AdminRecycleTools :allowed="!!auth.delete" kind="department" label="部门" @restored="load()">
 				<el-button :icon="Refresh" :disabled="loading" aria-label="刷新部门" @click="load" />
-			</RecycleTools>
+			</AdminRecycleTools>
 		</template>
 		<div class="department-content">
 			<el-table
@@ -95,7 +95,7 @@
 			</span>
 		</template>
 	</ucs-admin-layout>
-	<MemberDialog v-if="selectedDepartment" type="department" :record="selectedDepartment" :auth="auth" @changed="load"
+	<AdminMemberDialog v-if="selectedDepartment" type="department" :record="selectedDepartment" :auth="auth" @changed="load"
 		:has-children="parentIds.has(selectedDepartment._id)" @closed="selectedDepartment = null" />
 	<AdminDialog
 		v-model="visible"
@@ -186,11 +186,11 @@
 </template>
 <script setup>
 import AdminDialog from "../../../components/ucs-admin-dialog/ucs-admin-dialog.vue";
-import MemberDialog from '../../../components/ucs-admin-member-dialog/ucs-admin-member-dialog.vue';
+import AdminMemberDialog from '../../../components/ucs-admin-member-dialog/ucs-admin-member-dialog.vue';
 import { ElTooltip } from 'element-plus';
 import { codePlaceholder, codePattern, codeHint, uppercaseCode } from '../../../common/business-code.js';
 import { showOperationError } from '../../../common/operation-error.js';
-import RecycleTools from '../../../components/ucs-admin-recycle-bin/RecycleTools.vue';
+import AdminRecycleTools from '../../../components/ucs-admin-recycle-bin/recycle-tools.vue';
 import '../../../common/styles/dialog.css';
 import { ref, reactive, computed, onMounted, onBeforeUnmount } from 'vue';
 import {
@@ -227,9 +227,6 @@ const managerName = ref(''),
 	managerVisible = ref(false);
 let request = 0;
 const message = (e) => describeRequestError(e, '操作失败，请重试').message;
-async function call(name, params) {
-	return api[name](params);
-}
 function tree(data) {
 	const nodes = new Map(data.map((row) => [row._id, { ...row, children: [] }])),
 		roots = [];
@@ -296,7 +293,7 @@ async function load() {
 	loading.value = true;
 	error.value = '';
 	try {
-		const result = await call('listDepartments');
+		const result = await api.listDepartments();
 		if (id !== request) return;
 		rows.value = result.data;
 		Object.assign(auth, result.auth);
@@ -330,7 +327,7 @@ function edit(row, parent = '') {
 const selectedManagerUsers = computed(() =>
 	form.manager_uid ? [{ _id: form.manager_uid, nickname: managerName.value }] : []
 );
-const fetchManagers = (params) => call('searchDepartmentManagers', params);
+const fetchManagers = (params) => api.searchDepartmentManagers(params);
 function openManagerPicker() {
 	if (!saving.value) managerVisible.value = true;
 }
@@ -347,7 +344,7 @@ async function save() {
 	if (!codePattern.test(form.department_code)) return ElMessage.warning(codeHint);
 	saving.value = true;
 	try {
-		await call('saveDepartment', { ...form, parent_id: form.parent_id || '', manager_uid: form.manager_uid || '' });
+		await api.saveDepartment({ ...form, parent_id: form.parent_id || '', manager_uid: form.manager_uid || '' });
 		ElMessage.success('保存成功');
 		visible.value = false;
 		await load();
@@ -366,7 +363,7 @@ async function remove(row) {
 			confirmButtonText: '删除',
 			cancelButtonText: '取消'
 		});
-		await call('deleteDepartment', { _id: row._id });
+		await api.deleteDepartment({ _id: row._id });
 		ElMessage.success('删除成功');
 		await load();
 	} catch (e) {

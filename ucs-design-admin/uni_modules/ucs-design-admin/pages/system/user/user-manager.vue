@@ -70,7 +70,7 @@
 					</el-table-column>
 					<el-table-column v-if="!customer" label="角色" min-width="120">
 						<template #default="{ row }">
-							<RoleTags :names="(row.role || []).map(roleName)" />
+							<AdminRoleTags :names="(row.role || []).map(roleName)" />
 						</template>
 					</el-table-column>
 					<el-table-column label="状态" width="88">
@@ -81,11 +81,11 @@
 						</template>
 					</el-table-column>
 					<el-table-column v-if="customer" label="注册时间" min-width="168">
-						<template #default="{ row }">{{ formatDate(row.register_date) }}</template>
+						<template #default="{ row }">{{ formatDateTime(row.register_date) }}</template>
 					</el-table-column>
 					<el-table-column label="最后登录" min-width="168" align="center">
 						<template #default="{ row }">
-							<div class="admin-cell-primary">{{ formatDate(row.last_login_date) }}</div>
+							<div class="admin-cell-primary">{{ formatDateTime(row.last_login_date) }}</div>
 							<div class="admin-cell-secondary">{{ row.last_login_ip }}</div>
 						</template>
 					</el-table-column>
@@ -147,7 +147,7 @@
 			</div>
 		</div>
 	</ucs-admin-layout>
-	<UserRecycleBin v-if="recycling" :customer="customer" :request="recycleRequest" :departments="departmentOptions"
+	<AdminRecycleBin v-if="recycling" :customer="customer" :request="recycleRequest" :departments="departmentOptions"
 		@closed="recycling = false" @restored="load()" />
 	<UserDetail
 		ref="detailRef"
@@ -224,7 +224,7 @@
 								show-password
 								autocomplete="new-password"
 							/>
-							<text class="user-field-help">{{ passwordHint }}</text>
+							<text class="admin-field-help admin-field-help--password">{{ passwordHint }}</text>
 						</el-form-item>
 						<el-form-item
 							class="user-field-full"
@@ -255,7 +255,7 @@
 						<el-input v-model.trim="form.mobile" :placeholder="isEmployee ? '请输入手机号' : '请输入手机号（选填）'" maxlength="11" />
 					</el-form-item>
 					<el-form-item label="头像" class="user-avatar-field">
-						<ucs-admin-image-upload
+						<AdminImageUpload
 							v-if="editorVisible" v-model="form.avatar" label="头像" directory="user-avatar"
 							fit="cover" :initial-preview="form.avatarPreview" :max-size-mb="null" :removable="!customer"
 							:disabled="saving || readOnly || !(editingId ? canWrite : canCreate)"
@@ -308,8 +308,8 @@
 								{{ item.name }}
 							</el-checkbox>
 						</el-checkbox-group>
-						<text v-if="appsError" class="user-field-help" role="alert">{{ appsError }}</text>
-						<text v-else-if="!appsLoading && !form.authorizedApp.length" class="user-field-help">
+						<text v-if="appsError" class="admin-field-help" role="alert">{{ appsError }}</text>
+						<text v-else-if="!appsLoading && !form.authorizedApp.length" class="admin-field-help">
 							未选择应用，该用户将不能登录任何应用。
 						</text>
 					</el-form-item>
@@ -392,7 +392,7 @@
 import { usePasswordPolicy } from '../../../common/password-policy.js';
 const { loadPolicy, passwordHint, passwordRules, policy } = usePasswordPolicy();
 import AdminDialog from "../../../components/ucs-admin-dialog/ucs-admin-dialog.vue";
-import RoleTags from '../../../components/ucs-admin-role-tags/ucs-admin-role-tags.vue';
+import AdminRoleTags from '../../../components/ucs-admin-role-tags/ucs-admin-role-tags.vue';
 import { importTenantAdmin, describeRequestError, tableLoadError } from '../../../common/session-errors.js';
 import { showOperationError } from '../../../common/operation-error.js';
 import { PAGE_SIZE, usePaginationProps, PAGINATION_LAYOUT } from '../../../common/pagination.js';
@@ -406,12 +406,12 @@ import { vLoading } from '@/uni_modules/ucs-design-admin/common/directives/loadi
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { Delete, Refresh, Search, ArrowDown, Check, WarningFilled, CopyDocument } from '@element-plus/icons-vue';
-import dayjs from 'dayjs';
+import { formatDateTime } from '@/uni_modules/ucs-design-admin/common/format.js';
 import manifest from '@/manifest.json';
-import UserRecycleBin from '../../../components/ucs-admin-recycle-bin/ucs-admin-recycle-bin.vue';
+import AdminRecycleBin from '../../../components/ucs-admin-recycle-bin/ucs-admin-recycle-bin.vue';
 import UserDetail from './user-detail.vue';
 import { resolveUserAvatars } from '../../../common/avatar.js';
-import UcsAdminImageUpload from '../../../components/ucs-admin-image-upload/ucs-admin-image-upload.vue';
+import AdminImageUpload from '../../../components/ucs-admin-image-upload/ucs-admin-image-upload.vue';
 import store from '@/uni_modules/ucs-design-admin/common/store.js';
 
 const props = defineProps({ customer: Boolean });
@@ -484,14 +484,9 @@ const departmentOptions = computed(() => {
 			return { ...item, disabled, label: names.join(' / ') + (disabled ? '（停用）' : '') };
 		});
 });
-const formatDate = (value) => (value != null && value !== '' && dayjs(value).isValid() ? dayjs(value).format('YYYY-MM-DD HH:mm:ss') : '');
 const accountDisplayName = (row) => row.nickname || row.username || '未设置' + nameLabel.value;
 const message = (e) => describeRequestError(e, '操作失败，请稍后重试').message;
-const call = async (method, params) => {
-	const result = await api[props.customer ? customerMethods[method] || method : method](params);
-	if (result.errCode) throw result;
-	return result;
-};
+const call = (method, params) => api[props.customer ? customerMethods[method] || method : method](params);
 let requestId = 0,
 	disposed = false;
 const logsVisible = ref(false), logsName = ref(''), logsUid = ref('');
@@ -968,13 +963,6 @@ const paginationProps = usePaginationProps(() => ({
 	margin-left: var(--admin-action-gap);
 	vertical-align: middle;
 }
-.user-field-help {
-	display: block;
-	margin-top: 6px;
-	color: var(--el-text-color-secondary);
-	font-size: 12px;
-	line-height: 1.6;
-}
 .password-dialog-heading {
 	display: flex;
 	align-items: center;
@@ -1085,9 +1073,6 @@ const paginationProps = usePaginationProps(() => ({
 }
 .user-editor-grid .user-field-full {
 	grid-column: 1 / -1;
-}
-.user-editor-grid .user-field-help {
-	width: 100%;
 }
 .user-editor-form--compact .user-editor-grid :deep(.el-form-item) {
 	margin-bottom: 0;

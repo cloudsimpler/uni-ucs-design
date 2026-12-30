@@ -1,5 +1,5 @@
 <template>
-	<PickerDialog
+	<AdminPickerDialog
 		v-model="dialogVisible"
 		:title="title"
 		width="1000px"
@@ -52,10 +52,10 @@
 				<template #default="{ row }"><MemberCell :field="column.key" :row="row" /></template>
 			</el-table-column>
 		</el-table>
-	</PickerDialog>
+	</AdminPickerDialog>
 </template>
 <script setup>
-import PickerDialog from '../ucs-admin-picker-dialog/ucs-admin-picker-dialog.vue';
+import AdminPickerDialog from '../ucs-admin-picker-dialog/ucs-admin-picker-dialog.vue';
 import MemberCell from '../ucs-admin-member-dialog/member-cell.vue';
 import { memberColumns } from '../ucs-admin-member-dialog/member-columns.js';
 import { resolveUserAvatars } from '../../common/avatar.js';

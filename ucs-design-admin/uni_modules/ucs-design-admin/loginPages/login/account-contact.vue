@@ -22,7 +22,7 @@
         </button>
       </div>
       <el-form v-if="purpose === 'reset'" label-position="top" @submit.prevent="finish">
-        <el-form-item label="新密码"><el-input v-model="password" type="password" show-password autocomplete="new-password" :disabled="busy" /><small>{{ passwordHint }}</small></el-form-item>
+        <el-form-item label="新密码"><el-input v-model="password" type="password" show-password autocomplete="new-password" :disabled="busy" /><span class="admin-field-help admin-field-help--password">{{ passwordHint }}</span></el-form-item>
         <el-form-item label="确认密码"><el-input v-model="confirm" type="password" show-password autocomplete="new-password" :disabled="busy" /></el-form-item>
       </el-form>
       <el-button class="auth-dialog-primary" type="primary" :loading="busy" :disabled="!selectedUid" @click="finish">{{ purpose === 'reset' ? '确认重置' : '登录所选账号' }}</el-button>

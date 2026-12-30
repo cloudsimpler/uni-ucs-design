@@ -12,9 +12,9 @@
 		</template>
 		<template #header-right>
 			<el-button v-if="auth.create" type="primary" @click="open()">新增产品包</el-button>
-			<RecycleTools :allowed="!!auth.delete" kind="product" label="产品包" @restored="load()">
+			<AdminRecycleTools :allowed="!!auth.delete" kind="product" label="产品包" @restored="load()">
 				<el-button :icon="Refresh" :disabled="loading" aria-label="刷新产品包" @click="load" />
-			</RecycleTools>
+			</AdminRecycleTools>
 		</template>
 		<div v-loading="loading" class="platform-table">
 			<el-table :data="rows" row-key="_id" height="100%">
@@ -50,7 +50,7 @@
 					<el-input v-model="draft.remark" type="textarea" :rows="2" maxlength="500" placeholder="请输入备注" />
 				</el-form-item>
 			</template>
-			<PermissionTree v-else :nodes="permissionTree" :states="states" :loading="loadingAuthorization"
+			<AdminPermissionTree v-else :nodes="permissionTree" :states="states" :loading="loadingAuthorization"
 				:error="!authorizationLoaded" :disabled="saving || !auth.update"
 				@toggle="toggleNode" @retry="loadAuthorization" />
 		</el-form>
@@ -62,12 +62,12 @@
 </template>
 
 <script setup>
-import PermissionTree from '../../../components/ucs-admin-permission-tree/ucs-admin-permission-tree.vue';
+import AdminPermissionTree from '../../../components/ucs-admin-permission-tree/ucs-admin-permission-tree.vue';
 import AdminDialog from "../../../components/ucs-admin-dialog/ucs-admin-dialog.vue";
 import { importTenantAdmin, describeRequestError } from '../../../common/session-errors.js';
 import { codePlaceholder, codePattern, codeHint, uppercaseCode } from '../../../common/business-code.js';
 import { showOperationError } from '../../../common/operation-error.js';
-import RecycleTools from '../../../components/ucs-admin-recycle-bin/RecycleTools.vue';
+import AdminRecycleTools from '../../../components/ucs-admin-recycle-bin/recycle-tools.vue';
 import { computed, onMounted, reactive, ref } from 'vue';
 import { ElButton, ElForm, ElFormItem, ElInput, ElMessage, ElMessageBox, ElTable, ElTableColumn } from 'element-plus';
 import { vLoading } from '@/uni_modules/ucs-design-admin/common/directives/loading.js';
@@ -112,7 +112,6 @@ async function loadAuthorization() {
 	try {
 		const result = await api.getProductPackageAuthorization();
 		if (id !== authorizationRequest) return;
-		if (result.errCode) throw result;
 		menus.value = result.menus;
 		selection.menu_ids = menus.value.filter(menu => isAssignablePage(menu) && selectedMenus.has(menu.menu_id))
 			.map(menu => menu.menu_id);
@@ -140,8 +139,7 @@ async function save() {
 		if (editingPermissions.value) {
 			fields = { _id, menu_ids: selection.menu_ids };
 		}
-		const result = await api.saveProductPackage(fields);
-		if (result.errCode) throw result;
+		await api.saveProductPackage(fields);
 		editor.value = false;
 		await load();
 	} catch (e) { showOperationError(message(e)); }
@@ -154,8 +152,7 @@ async function removePackage(row) {
 	try {
 		await ElMessageBox.confirm(`确定删除产品包“${row.name}”？删除后可从回收站恢复，已分配给租户的产品包须先解除分配。`,
 			'删除产品包', { type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消' });
-		const result = await api.deleteProductPackage({ _id: row._id });
-		if (result.errCode) throw result;
+		await api.deleteProductPackage({ _id: row._id });
 		ElMessage.success('产品包已删除');
 		await load();
 	} catch (e) {

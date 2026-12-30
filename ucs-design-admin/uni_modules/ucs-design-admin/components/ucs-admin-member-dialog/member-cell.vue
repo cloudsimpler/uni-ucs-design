@@ -21,7 +21,7 @@
 		{{ row.mobile }}
 	</template>
 	<template v-else-if="field === 'roles'">
-		<RoleTags :names="row.role_names" />
+		<AdminRoleTags :names="row.role_names" />
 	</template>
 	<template v-else-if="field === 'status'">
 		<el-tag :type="row.status === 1 ? 'danger' : 'success'">{{ row.status === 1 ? '禁用' : '正常' }}</el-tag>
@@ -29,7 +29,7 @@
 </template>
 <script setup>
 import { ElAvatar, ElTag } from 'element-plus';
-import RoleTags from '../ucs-admin-role-tags/ucs-admin-role-tags.vue';
+import AdminRoleTags from '../ucs-admin-role-tags/ucs-admin-role-tags.vue';
 defineProps({ field: String, row: { type: Object, required: true } });
 </script>
 <style scoped>

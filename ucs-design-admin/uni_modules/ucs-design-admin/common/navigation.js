@@ -28,17 +28,37 @@ export function normalizeMenuRoute(url = '') {
 	return path === '/' ? homeRoute : path;
 }
 
+const routeBindings = new WeakSet();
+
 export function syncMenuRoute(app) {
-	const router = app.router || app.config.globalProperties.$router;
-	if (!router) return;
+	if (routeBindings.has(app)) return;
+	routeBindings.add(app);
+	let timer, stop, attempts = 0;
 	const update = (to, from, failure) => {
-		if (!failure) store.currentMenuRoute = normalizeMenuRoute(to.path);
+		if (!failure && to?.path) store.currentMenuRoute = normalizeMenuRoute(to.path);
 	};
-	const stop = router.afterEach(update);
-	app.onUnmount?.(stop);
-	// 首次导航可能已完成，也可能仍处于未匹配的初始状态。
-	const current = router.currentRoute.value;
-	if (current.matched.length) update(current);
+	function bind() {
+		const router = [app.router, app.config?.globalProperties?.$router]
+			.find(candidate => typeof candidate?.afterEach === 'function');
+		if (!router) {
+			// Web 路由可能晚于插件安装。限制等待时间，避免永久轮询。
+			if (++attempts < 40) timer = setTimeout(bind, 50);
+			else {
+				routeBindings.delete(app);
+				console.warn('[Admin] Web 路由未就绪，菜单同步未启动');
+			}
+			return;
+		}
+		stop = router.afterEach(update);
+		const current = router.currentRoute?.value ?? router.currentRoute;
+		if (current && (!current.matched || current.matched.length)) update(current);
+	}
+	app.onUnmount?.(() => {
+		clearTimeout(timer);
+		stop?.();
+		routeBindings.delete(app);
+	});
+	bind();
 }
 
 export function allowedMenuRoutes(tree) {

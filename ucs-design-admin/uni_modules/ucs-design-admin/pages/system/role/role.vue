@@ -18,9 +18,9 @@
 			<el-button v-if="auth.create" type="primary" :disabled="saving || loading" @click="edit()">
 				新增角色
 			</el-button>
-			<RecycleTools :allowed="!!auth.delete" kind="role" label="角色" @restored="load()">
+			<AdminRecycleTools :allowed="!!auth.delete" kind="role" label="角色" @restored="load()">
 				<el-button :icon="Refresh" :disabled="loading || saving" aria-label="刷新角色" @click="load" />
-			</RecycleTools>
+			</AdminRecycleTools>
 		</template>
 		<el-table
 			height="100%"
@@ -54,7 +54,7 @@
 			<el-table-column label="操作" width="250" align="center" fixed="right">
 				<template #default="{ row }">
 					<div class="role-actions">
-						<span v-if="row.role_id === 'admin'" class="muted">系统内置</span>
+						<el-tag v-if="row.role_id === 'admin'" type="info">系统内置</el-tag>
 						<template v-else>
 							<el-button
 								v-if="auth.update"
@@ -88,7 +88,7 @@
 			</el-table-column>
 		</el-table>
 	</ucs-admin-layout>
-	<MemberDialog v-if="selectedRole" type="role" :record="selectedRole" :auth="auth" @changed="load" @closed="selectedRole = null" />
+	<AdminMemberDialog v-if="selectedRole" type="role" :record="selectedRole" :auth="auth" @changed="load" @closed="selectedRole = null" />
 	<AdminDialog
 		v-model="visible"
 		:title="
@@ -128,7 +128,7 @@
 				<div v-if="!treeLoading && !treeError && unavailableGrantCount" class="unavailable-grants">
 					有 {{ unavailableGrantCount }} 项授权未显示，暂时不可编辑的有效授权将保留。
 				</div>
-				<PermissionTree :nodes="permissionTree" :states="states" :loading="treeLoading"
+				<AdminPermissionTree :nodes="permissionTree" :states="states" :loading="treeLoading"
 					:error="!!treeError" :disabled="saving || readOnly" empty-text="暂无菜单，请先在菜单管理中添加"
 					@toggle="toggleNode" @retry="loadAuthorization" />
 			</template>
@@ -140,12 +140,12 @@
 	</AdminDialog>
 </template>
 <script setup>
-import PermissionTree from '../../../components/ucs-admin-permission-tree/ucs-admin-permission-tree.vue';
+import AdminPermissionTree from '../../../components/ucs-admin-permission-tree/ucs-admin-permission-tree.vue';
 import AdminDialog from "../../../components/ucs-admin-dialog/ucs-admin-dialog.vue";
-import MemberDialog from '../../../components/ucs-admin-member-dialog/ucs-admin-member-dialog.vue';
+import AdminMemberDialog from '../../../components/ucs-admin-member-dialog/ucs-admin-member-dialog.vue';
 import { importTenantAdmin, describeRequestError, tableLoadError } from '../../../common/session-errors.js';
 import { showOperationError } from '../../../common/operation-error.js';
-import RecycleTools from '../../../components/ucs-admin-recycle-bin/RecycleTools.vue';
+import AdminRecycleTools from '../../../components/ucs-admin-recycle-bin/recycle-tools.vue';
 import { clearLocalSession } from '../../../common/tenant-session.js';
 import { getLoginRedirectUrl } from '../../../common/login-tenant.js';
 import '../../../common/styles/dialog.css';
@@ -196,11 +196,6 @@ const rules = {
 	]
 };
 const message = (e) => describeRequestError(e, '操作失败，请重试').message;
-const call = async (name, params) => {
-	const result = await api[name](params);
-	if (result.errCode) throw result;
-	return result;
-};
 const selectedRole = ref(null);
 let version = 0;
 async function load() {
@@ -208,7 +203,7 @@ async function load() {
 	loading.value = true;
 	error.value = '';
 	try {
-		const result = await call('listRoles', listParams());
+		const result = await api.listRoles(listParams());
 		if (id !== version) return;
 		syncPage(result);
 		rows.value = result.data;
@@ -249,7 +244,7 @@ async function loadAuthorization() {
 	treeLoading.value = true;
 	treeError.value = '';
 	try {
-		const result = await call('getRoleAuthorization');
+		const result = await api.getRoleAuthorization();
 		if (epoch !== treeEpoch || !visible.value) return;
 		auth.value = result.auth;
 		readOnly.value = !auth.value.update;
@@ -269,7 +264,7 @@ async function save() {
 		const payload = permissionMode.value
 			? { _id: form._id, ...availableAuthorization.value }
 			: { _id: form._id, role_id: form.role_id, role_name: form.role_name, comment: form.comment || '' };
-		const result = await call('saveRole', payload);
+		const result = await api.saveRole(payload);
 		visible.value = false;
 		if (result.requireLogin) {
 			clearLocalSession();
@@ -295,7 +290,7 @@ async function remove(row) {
 			confirmButtonText: '删除',
 			cancelButtonText: '取消'
 		});
-		await call('deleteRole', { _id: row._id });
+		await api.deleteRole({ _id: row._id });
 		ElMessage.success('角色已删除');
 		await load();
 	} catch (e) {
@@ -320,12 +315,9 @@ onBeforeUnmount(() => {
 .role-actions :deep(.el-button + .el-button) {
 	margin-left: 0;
 }
-.muted,
 .unavailable-grants {
 	color: var(--el-text-color-secondary);
 	font-size: 12px;
-}
-.unavailable-grants {
 	margin-bottom: 8px;
 }
 </style>

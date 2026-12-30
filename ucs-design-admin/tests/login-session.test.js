@@ -449,3 +449,30 @@ test('登录和代管同时过期时保留原页面，只清理一次并跳转�
     assert.equal(warnings.length, 1)
   }
 })
+
+test('路由延后注入时只订阅一次，忽略失败导航并在卸载时停止等待', () => {
+  const { context, store } = browser()
+  let pending, dispose, navigate, subscriptions = 0
+  context.setTimeout = fn => { pending = fn; return 1 }
+  context.clearTimeout = () => { pending = undefined }
+  const app = { router: {}, config: { globalProperties: {} }, onUnmount(fn) { dispose = fn } }
+  context.syncMenuRoute(app)
+  context.syncMenuRoute(app)
+  assert.equal(typeof pending, 'function')
+  app.config.globalProperties.$router = {
+    currentRoute: { path: '/users?foo=1' },
+    afterEach(fn) { navigate = fn; subscriptions++; return () => subscriptions-- }
+  }
+  pending()
+  context.syncMenuRoute(app)
+  assert.equal(subscriptions, 1)
+  assert.equal(store.currentMenuRoute, '/users')
+  navigate({ path: '/blocked' }, {}, new Error('cancelled'))
+  assert.equal(store.currentMenuRoute, '/users')
+  dispose()
+  assert.equal(subscriptions, 0)
+  delete app.config.globalProperties.$router
+  context.syncMenuRoute(app)
+  dispose()
+  assert.equal(pending, undefined)
+})

@@ -11,9 +11,9 @@
 		</template>
 		<template #header-right>
 			<el-button v-if="auth.create" type="primary" :disabled="busy" @click="edit()">新增商品</el-button>
-			<RecycleTools :object-name="objectName" kind="product" label="商品" :allowed="!!auth.delete" @restored="load">
+			<AdminRecycleTools :object-name="objectName" kind="product" label="商品" :allowed="!!auth.delete" @restored="load">
 				<el-button :icon="Refresh" :disabled="busy" aria-label="刷新商品" @click="load" />
-			</RecycleTools>
+			</AdminRecycleTools>
 		</template>
 		<el-table v-loading="loading" :data="rows" row-key="_id" height="100%" :aria-busy="loading">
 			<template #empty>
@@ -24,7 +24,7 @@
 			<el-table-column prop="name" label="商品名称" min-width="180" show-overflow-tooltip />
 			<el-table-column prop="product_code" label="商品编码" min-width="160" show-overflow-tooltip />
 			<el-table-column label="创建时间" width="190" align="center">
-				<template #default="{ row }">{{ dayjs(row.create_date).format('YYYY-MM-DD HH:mm:ss') }}</template>
+				<template #default="{ row }">{{ formatDateTime(row.create_date) }}</template>
 			</el-table-column>
 			<el-table-column v-if="auth.update || auth.delete" label="操作" width="160" fixed="right" align="center">
 				<template #default="{ row }">
@@ -40,14 +40,14 @@
 
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import dayjs from 'dayjs'
+import { formatDateTime } from '@/uni_modules/ucs-design-admin/common/format.js'
 import { ElButton, ElForm, ElFormItem, ElInput, ElMessage, ElMessageBox, ElTable, ElTableColumn } from 'element-plus'
 import { vLoading } from '@/uni_modules/ucs-design-admin/common/directives/loading.js';
 import { Refresh, Search } from '@element-plus/icons-vue'
 import { useListPagination } from '@/uni_modules/ucs-design-admin/common/pagination.js'
 import { importTenantAdmin, describeRequestError, tableLoadError } from '@/uni_modules/ucs-design-admin/common/session-errors.js'
 import { showOperationError } from '@/uni_modules/ucs-design-admin/common/operation-error.js'
-import RecycleTools from '@/uni_modules/ucs-design-admin/components/ucs-admin-recycle-bin/RecycleTools.vue'
+import AdminRecycleTools from '@/uni_modules/ucs-design-admin/components/ucs-admin-recycle-bin/recycle-tools.vue'
 import ProductEditor from './components/product-editor.vue'
 
 const objectName = 'product-co'

@@ -61,7 +61,6 @@ const assigned = ref([]), packages = ref([]);
 const assignedCodes = computed(() => new Set(assigned.value.map(row => row.package_code)));
 const isChecked = row => assignedCodes.value.has(row.package_code) || packageDraft.value.has(row.package_code);
 const message = e => describeRequestError(e, '操作失败，请重试').message;
-const resultOf = result => { if (result.errCode) throw result; return result; };
 const packagesLoading = ref(false), packagesReady = ref(false);
 const packagePage = reactive({ current: 1, size: PAGE_SIZE, count: 0 });
 const packageDraft = ref(new Set());
@@ -75,7 +74,7 @@ async function refresh() {
 	error.value = '';
 	assigned.value = [];
 	try {
-		assigned.value = resultOf(await api.listTenantPackages({ _id: props.tenant._id })).data;
+		assigned.value = (await api.listTenantPackages({ _id: props.tenant._id })).data;
 	} catch (e) {
 		error.value = tableLoadError(e);
 	} finally {
@@ -101,9 +100,9 @@ async function loadPackages(current = 1) {
 	packageError.value = '';
 	packages.value = [];
 	try {
-		const result = resultOf(await api.getProductPackageOptions({
+		const result = await api.getProductPackageOptions({
 			_id: props.tenant._id, keyword: packageKeyword, current, size: packagePage.size
-		}));
+		});
 		if (id !== packageRequest || !assigning.value) return;
 		packages.value = result.data;
 		Object.assign(packagePage, result.pagination);
@@ -134,7 +133,7 @@ async function commit(request, success) {
 	if (busy.value || loading.value) return;
 	busy.value = true;
 	try {
-		const result = resultOf(await request());
+		const result = await request();
 		assigning.value = false;
 		ElMessage.success(success);
 		emit('changed', result.product_package_codes);

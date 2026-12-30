@@ -84,7 +84,6 @@ const getCurrentMenus = async (preserveMenus = false) => {
 	loadError.value = '';
 	try {
 		const result = await loadNavigation();
-		if (result.errCode) throw result;
 		if (id !== requestId) return;
 		menus.value = result.data || [];
 	} catch (error) {

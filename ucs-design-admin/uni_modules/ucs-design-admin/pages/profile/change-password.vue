@@ -22,7 +22,7 @@
 					autocomplete="new-password"
 					placeholder="请输入新密码"
 				/>
-				<el-text v-if="!errors.next" type="info" size="small">{{ passwordHint }}</el-text>
+				<span v-if="!errors.next" class="admin-field-help admin-field-help--password">{{ passwordHint }}</span>
 			</el-form-item>
 			<el-form-item label="确认密码" required :error="errors.confirm">
 				<el-input

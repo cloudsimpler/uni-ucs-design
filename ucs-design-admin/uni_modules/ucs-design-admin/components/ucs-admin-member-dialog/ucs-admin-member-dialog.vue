@@ -30,14 +30,14 @@
 			<el-pagination v-bind="paginationProps" />
 		</template>
 	</AdminDialog>
-<UserPicker v-if="pickerOpen" :visible="pickerOpen" title="添加人员" multiple
+<AdminUserPicker v-if="pickerOpen" :visible="pickerOpen" title="添加人员" multiple
  :fetch-users="fetchCandidates" :saving="saving" :close-on-confirm="false"
  @update:visible="pickerOpen = $event" @confirm="addMembers" />
 </template>
 
 <script setup>
 import AdminDialog from "../ucs-admin-dialog/ucs-admin-dialog.vue";
-import UserPicker from '../ucs-admin-user-picker/ucs-admin-user-picker.vue';
+import AdminUserPicker from '../ucs-admin-user-picker/ucs-admin-user-picker.vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { showOperationError } from '../../common/operation-error.js';
 import { describeRequestError } from '../../common/session-errors.js';

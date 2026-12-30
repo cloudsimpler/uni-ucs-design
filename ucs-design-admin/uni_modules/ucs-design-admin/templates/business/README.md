@@ -32,7 +32,7 @@
 
 ## 按领域接入
 
-1. 将商品替换为实际领域，同时修改目录、文件、包名、云对象名、表名、编码、字段、接口、菜单及权限标识。页面的 `objectName` 同时传给 `importTenantAdmin` 和 `RecycleTools`。组件使用 `@/uni_modules/ucs-design-admin/` 引用公共能力，保持 `components/product-editor.vue` 与列表的相对位置。
+1. 将商品替换为实际领域，同时修改目录、文件、包名、云对象名、表名、编码、字段、接口、菜单及权限标识。页面的 `objectName` 同时传给 `importTenantAdmin` 和 `AdminRecycleTools`。组件使用 `@/uni_modules/ucs-design-admin/` 引用公共能力，保持 `components/product-editor.vue` 与列表的相对位置。
 2. 在项目根目录注册页面。路由 path 不带前导斜杠，菜单 url 为同一路径加前导斜杠。示例为 PC 端顶级页面，若挂在已有目录下，parent_id 填上级的 menu_id。配置文件用于对照字段，管理表单中由服务端生成的状态和审计字段无需手工填写。
 3. 先建菜单，再配置属于该 menu_id 的四项权限。示例使用 product 功能范围，需将页面加入产品包、分配给目标租户，并给角色授予页面及对应操作权限。所有访问者需要查看权限。变更后用新的登录会话验证，避免旧权限快照干扰。
 4. 核对复制后的 package.json 中 file: 依赖能定位到 [ucs-admin-common](../../uniCloud/cloudfunctions/common/ucs-admin-common/README.md)。在目标服务空间部署公共模块及依赖、表结构和索引，再部署业务云对象。无需向 uni-id-co 注册商品接口。

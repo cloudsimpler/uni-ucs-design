@@ -12,9 +12,9 @@
 		</template>
 		<template #header-right>
 			<el-button v-if="auth.create" type="primary" :disabled="busy" @click="openCreate">开通租户</el-button>
-			<RecycleTools :allowed="!!auth.delete" kind="tenant" label="租户" @restored="load()">
+			<AdminRecycleTools :allowed="!!auth.delete" kind="tenant" label="租户" @restored="load()">
 				<el-button :icon="Refresh" :disabled="loading || busy" aria-label="刷新租户" @click="load" />
-			</RecycleTools>
+			</AdminRecycleTools>
 		</template>
 		<div v-loading="loading" class="platform-table">
 			<el-table :data="rows" row-key="_id" height="100%">
@@ -54,10 +54,10 @@
 				<el-table-column label="操作" fixed="right" :width="auth.update ? 238 : 160" align="center">
 					<template #default="{ row }">
 						<template v-if="row.type === 'platform'">
-							<el-tag class="platform-tag" size="small" type="info">系统平台</el-tag>
+							<el-tag class="platform-tag" type="info">系统平台</el-tag>
 							<el-button v-if="auth.update" size="small" plain :disabled="busy" @click="openEdit(row)">编辑</el-button>
 						</template>
-						<el-tag v-else-if="row._id === currentTenantId" size="small" type="info">当前租户</el-tag>
+						<el-tag v-else-if="row._id === currentTenantId" type="info">当前租户</el-tag>
 						<template v-else-if="canManage(row)">
 							<el-button v-if="auth.update" size="small" plain :disabled="busy" @click="openEdit(row)">编辑</el-button>
 							<el-button size="small" plain type="primary" :disabled="busy" @click="packageTenant = row">产品包</el-button>
@@ -112,7 +112,7 @@
 				<el-input v-model.trim="form.system_name" maxlength="50" show-word-limit :placeholder="editingPlatform ? '留空使用内置系统名称' : '留空使用平台默认名称'" />
 			</el-form-item>
 			<el-form-item label="系统图标">
-				<ucs-admin-image-upload v-if="editor" v-model="form.system_logo" label="图标" directory="tenant-logos" :disabled="busy || imageUploading"
+				<AdminImageUpload v-if="editor" v-model="form.system_logo" label="图标" directory="tenant-logos" :disabled="busy || imageUploading"
 					@uploading-change="imageUploading = $event" @error="showOperationError" />
 			</el-form-item>
 			<el-form-item label="主题色">
@@ -126,7 +126,7 @@
 					<el-input v-model.trim="form.credit_code" maxlength="18" placeholder="请输入 18 位统一社会信用代码" />
 				</el-form-item>
 				<el-form-item label="营业执照">
-					<ucs-admin-image-upload v-if="editor" v-model="form.business_license" label="营业执照" directory="tenant-licenses"
+					<AdminImageUpload v-if="editor" v-model="form.business_license" label="营业执照" directory="tenant-licenses"
 						:width="210" aspect-ratio="3 / 2" :max-size-mb="5"
 						:disabled="busy || imageUploading" @uploading-change="imageUploading = $event" @error="showOperationError" />
 				</el-form-item>
@@ -145,7 +145,7 @@
 import AdminDialog from "../../../components/ucs-admin-dialog/ucs-admin-dialog.vue";
 import { importTenantAdmin, describeRequestError, tableLoadError } from '../../../common/session-errors.js';
 import { showOperationError } from '../../../common/operation-error.js';
-import RecycleTools from '../../../components/ucs-admin-recycle-bin/RecycleTools.vue';
+import AdminRecycleTools from '../../../components/ucs-admin-recycle-bin/recycle-tools.vue';
 import TenantPackageDialog from './tenant-package-dialog.vue';
 import { PAGE_SIZE } from '../../../common/pagination.js';
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue';
@@ -155,7 +155,7 @@ import manifest from '@/manifest.json';
 import { defaultLogo } from '../../../common/tenant-brand.js';
 import { resolveFileUrls } from '../../../common/storage.js';
 import { ArrowDown, Refresh, Search } from '@element-plus/icons-vue';
-import UcsAdminImageUpload from '../../../components/ucs-admin-image-upload/ucs-admin-image-upload.vue';
+import AdminImageUpload from '../../../components/ucs-admin-image-upload/ucs-admin-image-upload.vue';
 import '../platform-management.css';
 import { defaultMenuRoute } from '../../../common/navigation.js';
 import { exitDelegation, setDelegation } from '../../../common/tenant-session.js';
@@ -217,14 +217,13 @@ const isExpired = row => hasExpiry(row) && row.expires_at <= now.value;
 const expiryDate = row => hasExpiry(row) ? new Date(row.expires_at + 8 * 3600000 - 1).toISOString().slice(0, 10) : '';
 const packageCodes = row => Array.isArray(row.product_package_codes) ? row.product_package_codes : [];
 const message = e => describeRequestError(e, '操作失败，请重试').message;
-const resultOf = result => { if (result.errCode) throw result; return result; };
 
 async function load({ current = pagination.current, size = pagination.size } = {}) {
 	const id = ++requestId;
 	loading.value = true;
 	error.value = '';
 	try {
-		const result = resultOf(await api.listTenants({ tenant_no: appliedTenantNo, current, size }));
+		const result = await api.listTenants({ tenant_no: appliedTenantNo, current, size });
 		if (id !== requestId) return;
 		rows.value = result.data;
 		platformBrand.value = result.platform_brand || {};
@@ -278,7 +277,7 @@ async function save() {
 		if (editorMode.value === 'edit') {
 			const _id = selected.value._id;
 			const isPlatform = editingPlatform.value;
-			const result = resultOf(await api.updateTenant({ _id, name: form.name, ...(!isPlatform ? { ...enterpriseInfo(form), expires_on } : {}), system_name, system_logo, theme_color }));
+			const result = await api.updateTenant({ _id, name: form.name, ...(!isPlatform ? { ...enterpriseInfo(form), expires_on } : {}), system_name, system_logo, theme_color });
 			rows.value = rows.value.map(row => row._id === _id ? {
 				...row, ...(!isPlatform ? enterpriseInfo(result) : {}), name: result.name, ...(!isPlatform ? { expires_at: result.expires_at } : {}), system_name: result.system_name,
 				system_logo: result.system_logo, theme_color: result.theme_color
@@ -293,7 +292,7 @@ async function save() {
 			ElMessage.success(isPlatform ? '系统平台已更新' : '租户已更新');
 			return;
 		}
-		resultOf(await api.createTenant({ ...enterpriseInfo(form), tenant_no: form.tenant_no, name: form.name, expires_on, system_name, system_logo, theme_color }));
+		await api.createTenant({ ...enterpriseInfo(form), tenant_no: form.tenant_no, name: form.name, expires_on, system_name, system_logo, theme_color });
 		editor.value = false;
 		await load();
 	} catch (e) { showOperationError(message(e)); }
@@ -305,7 +304,7 @@ async function removeTenant(row) {
 	busy.value = true;
 	try {
 		await ElMessageBox.confirm('确定将企业“' + row.name + '”移入回收站？该企业将无法访问系统，业务数据保留。', '删除租户', { type: 'warning' });
-		resultOf(await api.deleteTenant({ _id: row._id }));
+		await api.deleteTenant({ _id: row._id });
 		await load();
 	} catch (e) {
 		if (e !== 'cancel' && e !== 'close') showOperationError(message(e));
@@ -317,7 +316,7 @@ async function toggle(row) {
 	busy.value = true;
 	try {
 		if (row.enabled) await ElMessageBox.confirm('停用后，企业人员和代管人员将无法取得新的令牌。已签发令牌有效至原到期时间。', '停用租户', { type: 'warning' });
-		resultOf(await api.setTenantStatus({ _id: row._id, enabled: !row.enabled }));
+		await api.setTenantStatus({ _id: row._id, enabled: !row.enabled });
 		await load();
 	} catch (e) {
 		if (e !== 'cancel' && e !== 'close') showOperationError(message(e));
@@ -328,7 +327,7 @@ async function enter(row) {
 	if (busy.value) return;
 	busy.value = true;
 	try {
-		const delegation = resultOf(await api.enterTenantManagement({ _id: row._id }));
+		const delegation = await api.enterTenantManagement({ _id: row._id });
 		setDelegation(delegation);
 		try {
 			const url = await defaultMenuRoute();

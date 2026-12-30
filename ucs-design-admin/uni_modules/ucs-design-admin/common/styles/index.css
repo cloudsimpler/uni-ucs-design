@@ -2,3 +2,20 @@
 @import 'element-plus/theme-chalk/dark/css-vars.css';
 @import './variables.css';
 @import './sidebar-menu.css';
+
+.admin-field-help {
+	display: block;
+	width: 100%;
+	margin-top: 6px;
+}
+
+.admin-hint,
+.admin-field-help {
+	font-size: 12px;
+	line-height: 18px;
+	color: var(--el-text-color-secondary);
+}
+
+.el-form-item.is-error .admin-field-help--password {
+	display: none;
+}
