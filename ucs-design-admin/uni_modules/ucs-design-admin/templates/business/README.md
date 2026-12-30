@@ -17,40 +17,33 @@
 
 ## 数据库表公共字段
 
-[公共字段片段](config/common-fields.example.json) 用于生成新表。将 base 的 properties 与业务字段合并，required 取并集。启用回收站时同样合并 softDelete 部分，并在 createContext 的 softDelete 数组中声明表名。片段不单独上传，商品 Schema 已包含两组字段。
+[商品 Schema](database/product.schema.json) 已包含基础字段和回收站字段。新建其他表时，按[数据库公共字段规范](../../Skill.md#数据库公共字段)合并[字段片段](config/common-fields.example.json)，片段本身不单独上传。
 
-| 适用范围 | 字段 | BSON 类型 | 写入规则 |
-|---|---|---|---|
-| 基础 | `_id` | string | 数据库生成，不列入 required |
-| 基础 | `tenant_id` | string | 服务端取当前有效租户的文档 ID，不使用租户号 |
-| 基础 | `create_id`、`create_name`、`create_date` | string、string、timestamp | 新增时写入实际操作人 ID、姓名快照和创建时间，后续保留 |
-| 基础 | `update_id`、`update_name`、`update_date` | string、string、timestamp | 新增时与创建信息相同，修改、删除、恢复时刷新 |
-| 回收站 | `is_deleted` | bool | 必填，新增为 false，软删除为 true，恢复为 false |
-| 回收站 | `delete_id`、`delete_name`、`delete_date` | string、string、timestamp | 首次删除时写入，恢复时保留，再次删除时覆盖，不列入 required |
-
-代管时租户取有效业务范围，审计人取真实登录人。通过 `this.admin.db` 写入，前端只提交业务字段，云对象按白名单取值。导入或初始化数据也要补齐必填字段。商品的名称和编码、其他业务的排序、启用状态、备注等由各表按需定义。平台共享表沿用各自的访问规则。
+1. 将 `base.properties` 与业务字段合并，`required` 取并集。导入历史数据时补齐必填字段。
+2. 启用回收站时同样合并 `softDelete` 分组，并在云对象 `createContext` 的 `softDelete` 数组中声明表名。仅添加字段不能启用软删除。
+3. 客户端只提交业务字段，云对象按白名单取值并通过 `this.admin.db` 写入。平台共享表沿用自身规则。
 
 ## 按领域接入
 
 1. 将商品替换为实际领域，同时修改目录、文件、包名、云对象名、表名、编码、字段、接口、菜单及权限标识。页面的 `objectName` 同时传给 `importTenantAdmin` 和 `AdminRecycleTools`。组件使用 `@/uni_modules/ucs-design-admin/` 引用公共能力，保持 `components/product-editor.vue` 与列表的相对位置。
-2. 在项目根目录注册页面。路由 path 不带前导斜杠，菜单 url 为同一路径加前导斜杠。示例为 PC 端顶级页面，若挂在已有目录下，parent_id 填上级的 menu_id。配置文件用于对照字段，管理表单中由服务端生成的状态和审计字段无需手工填写。
-3. 先建菜单，再配置属于该 menu_id 的四项权限。示例使用 product 功能范围，需将页面加入产品包、分配给目标租户，并给角色授予页面及对应操作权限。所有访问者需要查看权限。变更后用新的登录会话验证，避免旧权限快照干扰。
-4. 核对复制后的 package.json 中 file: 依赖能定位到 [ucs-admin-common](../../uniCloud/cloudfunctions/common/ucs-admin-common/README.md)。在目标服务空间部署公共模块及依赖、表结构和索引，再部署业务云对象。无需向 uni-id-co 注册商品接口。
+2. 在项目根目录注册页面。确认 `uniIdRouter.needLogin` 覆盖新路径。路由 path 不带前导斜杠，菜单 url 为同一路径加前导斜杠。示例为 PC 端顶级页面，若挂在已有目录下，parent_id 填上级的 menu_id。配置文件用于对照字段，管理表单中由服务端生成的状态和审计字段无需手工填写。
+3. 先建菜单，再配置该 `menu_id` 的四项操作权限。示例属于 `product`，企业租户需通过有效产品包获得页面，企业普通员工还需角色授权。企业管理员和租户代管直接使用产品包范围，平台账号和员工代管按[有效权限计算](../../README.md#有效权限计算)执行。授权变更后用新登录会话验证。
+4. 核对复制后的 package.json 中 file: 依赖能定位到 [ucs-admin-common](../../uniCloud/cloudfunctions/common/ucs-admin-common/README.md)。在目标服务空间部署公共模块及依赖、表结构和索引，再部署业务云对象。无需修改框架内置权限目录或向 `uni-id-co` 注册商品接口。
 5. 商品编码在租户内唯一，回收后保留占用。已有表接入前检查租户归属、删除标记和重复值。示例允许授权用户管理本租户全部商品，如业务有部门、本人或父记录限制，在列表、修改、删除、回收和恢复时都要按服务器上下文校验。
 
 ## 页面与弹窗
 
-- 列表使用 `mode="table"`，绑定 `pagination`、`loading` 和 `@change`，表格负责内部滚动。省略模式时只有默认插槽生效，详见[布局规范](../../Skill.md#初始化与页面布局)。
+- 列表使用 `mode="table"`，绑定 `pagination`、`loading` 和 `@change`，表格负责内部滚动。省略模式时只有默认插槽生效，其他模式见[页面布局](../../README.md#页面布局)。
 - 新增与编辑共用 [商品表单](pages/product/components/product-editor.vue)，通过 AdminDialog 滚动正文。编辑时使用列表记录副本，取消不修改原行，保存成功后重查列表。
 - 主列表使用 [useListPagination](../../common/pagination.js) 转换分页字段，搜索回到第一页，刷新沿用已提交的条件。回收站单独维护页码，详见[云端分页约定](../../uniCloud/cloudfunctions/common/ucs-admin-common/README.md#分页与回收站)。
 
 ## 页面权限
 
-商品页面以 `business_products` 为唯一菜单，采用 `READ_PRODUCT`、`CREATE_PRODUCT`、`UPDATE_PRODUCT`、`DELETE_PRODUCT`。子表和弹窗复用同一组标识。查询是其他操作的授权前提，角色勾选操作会补选页面和查询。回收站及恢复统一校验删除权限。
+商品页面以 `business_products` 为唯一菜单，采用 `READ_PRODUCT`、`CREATE_PRODUCT`、`UPDATE_PRODUCT`、`DELETE_PRODUCT`。`READ_PRODUCT` 是该菜单唯一的 `READ_` 基础查询权限，详情和日志也复用它。子表和弹窗复用同一组标识。查询是其他操作的授权前提，角色勾选操作会补选页面和查询。回收站及恢复统一校验删除权限。
 
-新增业务操作继续复用页面权限。以商品发布和下线为例，前端用 auth.update 控制按钮，云端调用 admin.checkPermission(permissions.update)，普通编辑的字段白名单应排除发布状态。列表和日志使用查询权限。模板覆盖四项基础权限。需要独立授权时，由开发者[定义特殊权限](../../Skill.md#开发者定义的特殊权限)，同步登记权限、配置角色并校验接口。
+新增业务操作继续复用页面权限。以商品发布和下线为例，前端用 auth.update 控制按钮，云端调用 admin.checkPermission(permissions.update)，普通编辑的字段白名单应排除发布状态。列表和日志使用查询权限。模板覆盖四项基础权限。需要独立授权时，按[操作权限与身份保护](../../Skill.md#操作权限与身份保护)定义特殊权限，使用区别于 `READ_` 的标识，登记权限、配置角色并校验接口。
 
-新增接口只接受业务基本字段，授权或状态变更应由修改接口处理。前端按钮和事件使用相同的 auth 字段，云端逐方法检查。代管期间使用 this.admin.db 的当前租户范围和有效权限，原登录人只用于审计。回收和恢复与主列表使用相同身份。恢复时重新核对业务依赖。
+新增接口只接受业务基本字段，授权或状态变更应由修改接口处理。前端按钮和事件使用相同的 auth 字段，云端逐方法检查。独立租户业务在代管期间按有效身份鉴权，通过 `this.admin.db` 访问当前租户数据。`this.admin.actor` 记录实际登录人，仅用于审计，不得回退到原登录人的平台权限。回收和恢复与主列表使用相同身份。恢复时重新核对业务依赖。
 
 ## 前后端接口约定
 
