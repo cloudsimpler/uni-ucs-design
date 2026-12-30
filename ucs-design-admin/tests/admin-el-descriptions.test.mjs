@@ -16,12 +16,14 @@ test('描述列表保留原生布局、空值、零值、具名插槽及条目�
     { label: '数量', value: 0 },
     { label: '操作', name: 'action' }
   ]
-  const app = createSSRApp(() => h(component, { items, column: 1, border: true, class: 'detail' }, {
+  const app = createSSRApp(() => h(component, { items, column: 1, labelWidth: 110, border: true, class: 'detail' }, {
     action: () => h('button', '复制')
   }))
   const html = await renderToString(app)
   assert.match(html, /el-descriptions detail/)
   assert.match(html, /is-bordered/)
+  assert.match(html, /<td[^>]*width:\s*110px[^>]*el-descriptions__label/)
+  assert.match(read('pages/system/asset/asset.vue'), /:items="assetItems"[^>]*:label-width="110"/)
   assert.equal((html.match(/<tr\b/g) || []).length, 4)
   assert.match(html, /名称.*&lt;test&gt;.*备注.*数量.*>0<.*操作.*<button>复制<\/button>/s)
   assert.doesNotMatch(html, />null<|>undefined</)

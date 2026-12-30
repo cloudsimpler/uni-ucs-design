@@ -120,7 +120,7 @@
  <AdminDialog v-model="previewVisible" title="素材详情" width="760px" align-center class="asset-dialog admin-form-dialog" @closed="selected = null">
   <template v-if="selected">
    <div class="preview-content"><img v-if="selected.type === 'image'" :src="urls[selected.file_id]" :alt="selected.name" /><video v-else-if="selected.type === 'video'" :src="urls[selected.file_id]" :poster="urls[selected.cover_file_id]" controls /><audio v-else-if="selected.type === 'audio'" :src="urls[selected.file_id]" controls /><el-icon v-else :size="64"><Document /></el-icon></div>
-   <AdminElDescriptions :items="assetItems" :column="1" border class="asset-detail-info">
+   <AdminElDescriptions :items="assetItems" :column="1" :label-width="110" border class="asset-detail-info">
     <template #fileId>
      <div class="file-id-row">
       <span class="file-id-value">{{ selected.file_id }}</span>
@@ -445,8 +445,8 @@ onBeforeUnmount(() => { sequence++; groupSequence++; });
 .group-item .el-icon { flex-shrink: 0; font-size: 16px; }
 .group-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 22px; }
 .group-info :deep(.el-descriptions__content) { overflow-wrap: anywhere; }
-.asset-detail-info :deep(.el-descriptions__table) { table-layout: fixed; }
-.asset-detail-info :deep(.el-descriptions__label) { width: 110px; }
+:global(.asset-detail-info .el-descriptions__table) { table-layout: fixed; }
+:global(.asset-detail-info .el-descriptions__content) { overflow-wrap: anywhere; }
 .file-id-row { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .file-id-value { flex: 1; min-width: 0; overflow-wrap: anywhere; font-family: ui-monospace, Consolas, monospace; user-select: text; }
 .file-id-row .el-button { flex-shrink: 0; }
