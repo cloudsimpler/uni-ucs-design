@@ -20,9 +20,9 @@
 					show-password
 					:validate-event="false"
 					autocomplete="new-password"
-					maxlength="64"
 					placeholder="请输入新密码"
 				/>
+				<el-text v-if="!errors.next" type="info" size="small">{{ passwordHint }}</el-text>
 			</el-form-item>
 			<el-form-item label="确认密码" required :error="errors.confirm">
 				<el-input
@@ -32,7 +32,6 @@
 					show-password
 					:validate-event="false"
 					autocomplete="new-password"
-					maxlength="64"
 					placeholder="请再次输入新密码"
 				/>
 			</el-form-item>
@@ -44,6 +43,8 @@
 	</el-form>
 </template>
 <script setup>
+import { usePasswordPolicy } from '../../common/password-policy.js';
+const { loadPolicy, passwordHint, passwordError } = usePasswordPolicy();
 import { showOperationError } from '../../common/operation-error.js';
 import { computed, reactive, ref, watch } from 'vue';
 import { ElButton, ElForm, ElFormItem, ElInput, ElMessage, ElText } from 'element-plus';
@@ -52,6 +53,7 @@ import { getLoginRedirectUrl, rememberLoginTenant } from '../../common/login-ten
 import { call } from './profile-api.js';
 import { describeRequestError } from '../../common/session-errors.js';
 
+loadPolicy();
 const props = defineProps({ tenantNo: String });
 const emit = defineEmits(['busy']);
 const saving = ref(false);
@@ -62,7 +64,7 @@ const errors = computed(() => {
 	const { old, next, confirm } = password;
 	return {
 		old: touched.old && !old ? '请输入当前密码' : '',
-		next: !touched.next ? '' : !next ? '请输入新密码' : old === next ? '新密码不能与当前密码相同' : '',
+		next: !touched.next ? '' : !next ? '请输入新密码' : old === next ? '新密码不能与当前密码相同' : passwordError(next),
 		confirm: !touched.confirm ? '' : !confirm ? '请再次输入新密码' : next !== confirm ? '两次输入的新密码不一致' : ''
 	};
 });

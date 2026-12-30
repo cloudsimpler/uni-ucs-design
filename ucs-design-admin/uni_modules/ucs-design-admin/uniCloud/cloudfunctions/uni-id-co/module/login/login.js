@@ -39,7 +39,7 @@ module.exports = async function (params = {}) {
       required: false,
       type: 'email'
     },
-    password: 'password',
+    password: 'string',
     captcha: {
       required: false,
       type: 'string'

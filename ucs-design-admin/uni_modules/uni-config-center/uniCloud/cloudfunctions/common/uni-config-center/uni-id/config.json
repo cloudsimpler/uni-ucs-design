@@ -1,9 +1,10 @@
 {
   "passwordSecret": "passwordSecret-demo",
   "tokenSecret": "tokenSecret-demo",
-  "tokenExpiresIn": 604800,
-  "tokenExpiresThreshold": 259200,
+  "tokenExpiresIn": 86400,
+  "tokenExpiresThreshold": 21600,
   "maxTokenLength": 10,
+  "passwordStrength": "medium",
   "passwordErrorLimit": 6,
   "passwordErrorRetryTime": 3600,
   "service": {

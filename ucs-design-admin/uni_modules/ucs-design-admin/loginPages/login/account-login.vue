@@ -16,7 +16,7 @@
 					name="username" autocomplete="username" :disabled="isSubmitting" />
 			</el-form-item>
 			<el-form-item prop="password" label="密码"
-				:rules="[{required:true,message:'请输入密码',trigger:'blur'},{min:6,message:'密码至少为 6 位字符',trigger:'blur'}]">
+				:rules="[{required:true,message:'请输入密码',trigger:'blur'}]">
 				<el-input type="password" show-password v-model="entryForm.password" :prefix-icon="Lock" size="large" placeholder="请输入密码"
 					name="password" autocomplete="current-password" :disabled="isSubmitting" />
 			</el-form-item>

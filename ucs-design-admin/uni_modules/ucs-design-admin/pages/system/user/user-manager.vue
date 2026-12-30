@@ -222,10 +222,9 @@
 								v-model="form.password" placeholder="请输入初始密码"
 								type="password"
 								show-password
-								maxlength="64"
 								autocomplete="new-password"
 							/>
-							<text class="user-field-help">至少 6 位，需符合系统配置的密码强度要求。</text>
+							<text class="user-field-help">{{ passwordHint }}</text>
 						</el-form-item>
 						<el-form-item
 							class="user-field-full"
@@ -237,7 +236,6 @@
 								v-model="form.confirm" placeholder="请再次输入密码"
 								type="password"
 								show-password
-								maxlength="64"
 								autocomplete="new-password"
 							/>
 						</el-form-item>
@@ -357,41 +355,42 @@
 	>
 		<template #header="{ titleId, titleClass }">
 			<div class="password-dialog-heading">
-				<span v-if="resetCredentials" class="password-success-icon"><el-icon><Check /></el-icon></span>
+				<span class="password-status-icon" :class="{ 'is-success': resetCredentials }">
+					<el-icon><Check v-if="resetCredentials" /><WarningFilled v-else /></el-icon>
+				</span>
 				<span :id="titleId" :class="titleClass">{{ resetCredentials ? '密码重置成功' : '重置密码' }}</span>
 			</div>
 		</template>
-		<div v-if="resetCredentials" class="password-result">
-			<p class="password-result-description">请复制以下登录信息，交给账号使用者。</p>
-			<div class="password-credential-card">
-				<div class="password-account-row">
-					<span class="password-field-label">账号</span>
-					<span class="password-account-value">{{ resetCredentials.username }}</span>
+		<div v-if="resetCredentials">
+			<dl class="password-credentials">
+				<div>
+					<dt>账号</dt>
+					<dd>{{ resetCredentials.username }}</dd>
 				</div>
-				<div class="password-value-section">
-					<span class="password-field-label">新密码</span>
-					<span class="password-generated-value">{{ resetCredentials.password }}</span>
+				<div>
+					<dt>新密码</dt>
+					<dd class="password-generated-value">{{ resetCredentials.password }}</dd>
 				</div>
-			</div>
+			</dl>
+			<p class="password-result-note">请在关闭前复制账号和密码，仅发送给账号本人。</p>
 		</div>
-		<el-alert
-			v-else
-			:title="'确定重置 ' + (passwordUser.username || passwordUser.nickname || '该用户') + ' 的密码？系统将随机生成新密码，重置成功后显示。'"
-			type="warning"
-			:closable="false"
-			show-icon
-		/>
+		<div v-else class="password-confirm">
+			<p>确定重置 <strong>{{ passwordUser.username || passwordUser.nickname || '该用户' }}</strong> 的密码吗？</p>
+			<p class="password-result-note">原密码将失效。<template v-if="policy?.pattern">系统将生成 {{ policy.resetLength }} 位随机密码。</template><br />{{ passwordHint }}</p>
+		</div>
 
 		<template #footer>
 			<el-button :disabled="saving" @click="passwordVisible = false">{{ resetCredentials ? '关闭' : '取消' }}</el-button>
 			<el-button v-if="resetCredentials" type="primary" :icon="CopyDocument" @click="copyResetCredentials">复制账号和密码</el-button>
-			<el-button v-else type="primary" :loading="saving" @click="resetPassword">确认重置</el-button>
+			<el-button v-else type="primary" :loading="saving" :disabled="!policy?.pattern" @click="resetPassword">确认重置</el-button>
 		</template>
 	</AdminDialog>
 
 </template>
 
 <script setup>
+import { usePasswordPolicy } from '../../../common/password-policy.js';
+const { loadPolicy, passwordHint, passwordRules, policy } = usePasswordPolicy();
 import AdminDialog from "../../../components/ucs-admin-dialog/ucs-admin-dialog.vue";
 import RoleTags from '../../../components/ucs-admin-role-tags/ucs-admin-role-tags.vue';
 import { importTenantAdmin, describeRequestError, tableLoadError } from '../../../common/session-errors.js';
@@ -406,7 +405,7 @@ import { vLoading } from '@/uni_modules/ucs-design-admin/common/directives/loadi
 
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
-import { Delete, Refresh, Search, ArrowDown, Check, CopyDocument } from '@element-plus/icons-vue';
+import { Delete, Refresh, Search, ArrowDown, Check, WarningFilled, CopyDocument } from '@element-plus/icons-vue';
 import dayjs from 'dayjs';
 import manifest from '@/manifest.json';
 import UserRecycleBin from '../../../components/ucs-admin-recycle-bin/ucs-admin-recycle-bin.vue';
@@ -643,10 +642,6 @@ const isEmployee = computed(() => !props.customer);
 const compactEditor = computed(() => !readOnly.value);
 const nameLabel = computed(() => isEmployee.value ? '姓名' : '昵称');
 const requiresProfile = computed(() => isEmployee.value || !editingId.value);
-const passwordRules = [
-	{ required: true, message: '请输入密码' },
-	{ min: 6, max: 64, message: '密码长度应为 6–64 位' }
-];
 const validateNickname = (rule, value, callback) =>
 	callback(value && (value.includes('@') || /^\d+$/.test(value)) ? new Error(nameLabel.value + '不能包含 @ 或为纯数字') : undefined);
 const avatarUploading = ref(false), avatarError = ref('');
@@ -686,6 +681,7 @@ const openEditor = async (row, detail = false) => {
 			return;
 		}
 		if (!(row ? canWrite.value : canCreate.value)) return;
+		if (!row) loadPolicy();
 		if (!props.customer) await loadOptions({ departments: true });
 		if (disposed) return;
 		// 列表已包含全部编辑字段和头像预览，直接回填，避免打开弹窗时重复请求。
@@ -872,6 +868,7 @@ const onUserAction = async (command, row) => {
 	}
 	if (command === 'close') return;
 	if (command === 'password') {
+		loadPolicy();
 		resetCredentials.value = null;
 		passwordUser.value = row;
 		passwordVisible.value = true;
@@ -983,7 +980,7 @@ const paginationProps = usePaginationProps(() => ({
 	align-items: center;
 	gap: 10px;
 }
-.password-success-icon {
+.password-status-icon {
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
@@ -991,61 +988,61 @@ const paginationProps = usePaginationProps(() => ({
 	height: 32px;
 	flex-shrink: 0;
 	border-radius: 50%;
-	background: var(--el-color-success-light-9);
-	color: var(--el-color-success);
+	background: var(--el-color-warning-light-9);
+	color: var(--el-color-warning);
 	font-size: 20px;
 }
-.password-result {
-	padding: 4px 0 8px;
+.password-status-icon.is-success {
+	background: var(--el-color-success-light-9);
+	color: var(--el-color-success);
 }
-.password-result-description {
-	margin: 0 0 18px;
-	color: var(--el-text-color-secondary);
-	font-size: 14px;
-	line-height: 1.6;
-}
-.password-credential-card {
-	padding: 0 20px;
-	border: 1px solid var(--el-border-color-lighter);
-	border-radius: 8px;
-	background: var(--el-fill-color-light);
-}
-.password-account-row {
-	display: flex;
-	align-items: baseline;
-	gap: 20px;
-	padding: 16px 0;
-	border-bottom: 1px solid var(--el-border-color-lighter);
-}
-.password-field-label {
-	flex-shrink: 0;
-	color: var(--el-text-color-secondary);
-	font-size: 13px;
-	line-height: 1.5;
-}
-.password-account-value {
-	min-width: 0;
+.password-confirm > p:first-child {
+	margin: 0;
 	color: var(--el-text-color-primary);
 	font-size: 15px;
-	font-weight: 500;
+	line-height: 24px;
+	overflow-wrap: anywhere;
+}
+.password-confirm .password-result-note {
+	margin-top: 6px;
+}
+.password-credentials {
+	margin: 0;
+	padding: 0 16px;
+	border-radius: 6px;
+	background: var(--el-fill-color-light);
+}
+.password-credentials > div {
+	display: grid;
+	grid-template-columns: 4em minmax(0, 1fr);
+	align-items: center;
+	gap: 12px;
+	padding: 12px 0;
+	font-size: var(--el-font-size-base);
+	line-height: 24px;
+}
+.password-credentials > div + div {
+	border-top: 1px solid var(--el-border-color-lighter);
+}
+.password-credentials dt {
+	color: var(--el-text-color-regular);
+}
+.password-credentials dd {
+	margin: 0;
+	color: var(--el-text-color-primary);
 	overflow-wrap: anywhere;
 	user-select: text;
 }
-.password-value-section {
-	display: flex;
-	flex-direction: column;
-	gap: 10px;
-	padding: 16px 0 20px;
-}
-.password-generated-value {
-	color: var(--el-color-primary);
-	font-family: Consolas, 'Courier New', monospace;
-	font-size: 28px;
-	font-weight: 600;
-	line-height: 1.4;
-	letter-spacing: 3px;
-	overflow-wrap: anywhere;
+.password-credentials .password-generated-value {
+	font: 600 20px/24px Consolas, 'Courier New', monospace;
+	letter-spacing: 1px;
 	user-select: all;
+}
+.password-result-note {
+	margin: 12px 0 0;
+	color: var(--el-text-color-secondary);
+	font-size: 13px;
+	line-height: 20px;
 }
 .user-editor-section + .user-editor-section {
 	margin-top: 28px;

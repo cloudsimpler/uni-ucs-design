@@ -1,3 +1,4 @@
+const { passwordPolicy } = require('./password-policy')
 const {
   isValidString,
   getType
@@ -23,21 +24,6 @@ baseValidator.username = function (username) {
   };
   if (!/^[a-zA-Z0-9_-]+$/.test(username)) {
     // 用户名仅能使用数字、字母、“_”及“-”
-    return {
-      errCode
-    }
-  }
-}
-
-baseValidator.password = function (password) {
-  const errCode = ERROR.INVALID_PASSWORD
-  if (!isValidString(password)) {
-    return {
-      errCode
-    }
-  }
-  if (password.length < 6) {
-    // 密码长度不能小于6
     return {
       errCode
     }
@@ -199,48 +185,11 @@ function getRuleCategory(rule) {
 }
 
 
-// 特殊符号 https://www.ibm.com/support/pages/password-strength-rules  ~!@#$%^&*_-+=`|\(){}[]:;"'<>,.?/
-// const specialChar = '~!@#$%^&*_-+=`|\(){}[]:;"\'<>,.?/'
-// const specialCharRegExp = /^[~!@#$%^&*_\-+=`|\\(){}[\]:;"'<>,.?/]$/
-// for (let i = 0, arr = specialChar.split(''); i < arr.length; i++) {
-//   const char = arr[i]
-//   if (!specialCharRegExp.test(char)) {
-//     throw new Error('check special character error: ' + char)
-//   }
-// }
-
-// 密码强度表达式
-const passwordRules = {
-  // 密码必须包含大小写字母、数字和特殊符号
-  super: /^(?=.*[0-9])(?=.*[a-z])(?=.*[A-Z])(?=.*[~!@#$%^&*_\-+=`|\\(){}[\]:;"'<>,.?/])[0-9a-zA-Z~!@#$%^&*_\-+=`|\\(){}[\]:;"'<>,.?/]{8,16}$/,
-  // 密码必须包含字母、数字和特殊符号
-  strong: /^(?=.*[0-9])(?=.*[a-zA-Z])(?=.*[~!@#$%^&*_\-+=`|\\(){}[\]:;"'<>,.?/])[0-9a-zA-Z~!@#$%^&*_\-+=`|\\(){}[\]:;"'<>,.?/]{8,16}$/,
-  // 密码必须为字母、数字和特殊符号任意两种的组合
-  medium: /^(?![0-9]+$)(?![a-zA-Z]+$)(?![~!@#$%^&*_\-+=`|\\(){}[\]:;"'<>,.?/]+$)[0-9a-zA-Z~!@#$%^&*_\-+=`|\\(){}[\]:;"'<>,.?/]{8,16}$/,
-  // 密码必须包含字母和数字
-  weak: /^(?=.*[0-9])(?=.*[a-zA-Z])[0-9a-zA-Z~!@#$%^&*_\-+=`|\\(){}[\]:;"'<>,.?/]{6,16}$/,
-
-}
-
-function createPasswordVerifier({
-  passwordStrength = ''
-} = {}) {
-  return function (password) {
-    const passwordRegExp = passwordRules[passwordStrength]
-    if (!passwordRegExp) {
-      throw new Error('Invalid password strength config: ' + passwordStrength)
-    }
-    const errCode = ERROR.INVALID_PASSWORD
-    if (!isValidString(password)) {
-      return {
-        errCode
-      }
-    }
-    if (!passwordRegExp.test(password)) {
-      return {
-        errCode: errCode + '-' + passwordStrength
-      }
-    }
+function createPasswordVerifier({ strength, pattern: source }) {
+  const pattern = new RegExp(source)
+  return password => {
+    if (!isValidString(password)) return { errCode: ERROR.INVALID_PASSWORD }
+    if (!pattern.test(password)) return { errCode: ERROR.INVALID_PASSWORD + '-' + strength }
   }
 }
 
@@ -251,19 +200,10 @@ function isEmpty(value) {
 }
 
 class Validator {
-  constructor({
-    passwordStrength = ''
-  } = {}) {
+  constructor({ passwordStrength } = {}) {
     this.baseValidator = baseValidator
     this.customValidator = Object.create(null)
-    if (passwordStrength) {
-      this.mixin(
-        'password',
-        createPasswordVerifier({
-          passwordStrength
-        })
-      )
-    }
+    this.mixin('password', createPasswordVerifier(passwordPolicy(passwordStrength)))
   }
 
   mixin(type, handler) {

@@ -7,8 +7,9 @@
 				<el-input v-model="form.username" :prefix-icon="User" placeholder="请输入管理员账号" autocomplete="username" />
 			</el-form-item>
 			<el-form-item prop="password" label="管理员密码" required
-				:rules="[{required:true,message:'密码不能为空'},{min:6,message:'密码最少为六位字符'}]">
+				:rules="passwordRules">
 				<el-input type="password" show-password v-model="form.password" :prefix-icon="Lock" placeholder="请输入管理员密码" autocomplete="new-password" />
+				<small>{{ passwordHint }}</small>
 			</el-form-item>
 			<el-form-item label="租户号">
 				<el-input model-value="00000" :prefix-icon="OfficeBuilding" disabled />
@@ -19,6 +20,8 @@
 </template>
 
 <script setup>
+import { usePasswordPolicy } from '../../common/password-policy.js';
+const { loadPolicy, passwordHint, passwordRules } = usePasswordPolicy();
 import AdminDialog from "../../components/ucs-admin-dialog/ucs-admin-dialog.vue";
 import { describeRequestError } from '../../common/session-errors.js';
 import { ElButton, ElForm, ElFormItem, ElInput } from 'element-plus';
@@ -46,6 +49,7 @@ import manifestJson from '/manifest.json';
 	});
 
 	const open = () => {
+		loadPolicy();
 		visible.value = true;
 	};
 

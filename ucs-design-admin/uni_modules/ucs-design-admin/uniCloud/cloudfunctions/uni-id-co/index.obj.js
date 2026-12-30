@@ -5,6 +5,7 @@ const {
   getType,
   checkIdCard
 } = require('./common/utils')
+const { passwordPolicy } = require('./common/password-policy')
 const {
   checkClientInfo,
   Validator
@@ -145,6 +146,9 @@ module.exports = {
   exitUserManagement,
   getAccountCapabilities: require('./module/account/get-account-capabilities'),
   getAdminRegistrationStatus: require('./module/register/get-admin-registration-status'),
+  async getPasswordPolicy() {
+    return { errCode: 0, ...passwordPolicy(this.config.passwordStrength) }
+  },
   async getLoginTenant({ tenant_no } = {}) {
     return { errCode: 0, ...await getLoginTenantInfo(uniCloud.database(), tenant_no) }
   },

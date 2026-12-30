@@ -6,7 +6,7 @@ const {
   userCollection
 } = require('../../common/constants')
 const PasswordUtils = require('../../lib/utils/password')
-const { randomInt } = require('crypto')
+const { generateResetPassword } = require('../../common/password-policy')
 const { createUserAdmin } = require('./user-admin')
 const { ACCOUNT_TYPE, managementType, accountTypeOf } = require('ucs-admin-common').accountTypes
 const { normalizeIdentifiers } = require('../../lib/utils/account-policy')
@@ -35,16 +35,7 @@ module.exports = async function (params = {}) {
   const authorized = await admin.authorize('update')
   if (randomReset) {
     this.middleware.validate(params, { uid: 'string' })
-    const groups = ['ABCDEFGHJKLMNPQRSTUVWXYZ', 'abcdefghijkmnpqrstuvwxyz', '23456789', '!@#$%&*+-=?']
-    const alphabet = groups.join('')
-    const chars = groups.map(group => group[randomInt(group.length)])
-    const length = ['medium', 'strong', 'super'].includes(this.config.passwordStrength) ? 8 : 6
-    while (chars.length < length) chars.push(alphabet[randomInt(alphabet.length)])
-    for (let i = chars.length - 1; i > 0; i--) {
-      const j = randomInt(i + 1)
-      ;[chars[i], chars[j]] = [chars[j], chars[i]]
-    }
-    params = { uid: params.uid, password: chars.join('') }
+    params = { uid: params.uid, password: generateResetPassword() }
   }
   const schema = {
     avatar: { required: false, type: 'string' },

@@ -129,9 +129,9 @@ function createUserAdmin({ db, uid, appId, accountType = ACCOUNT_TYPE.SYSTEM }) 
       if (isSelf(old?._id)) fail('不能禁用或恢复当前登录账号', 'USER_ADMIN_FORBIDDEN')
       if (![0, 1].includes(params.status) || ![0, 1].includes(old?.status || 0)) fail('此账号状态不支持禁用或恢复')
     }
-    for (const [key, max] of Object.entries({ username: 80, nickname: 100, mobile: 20, email: 100, password: 64 })) {
+    for (const [key, max] of Object.entries({ username: 80, nickname: 100, mobile: 20, email: 100 })) {
       if (params[key] !== undefined && (typeof params[key] !== 'string' || params[key].length > max))
-        fail('账号资料或密码长度不正确')
+        fail('账号资料长度不正确')
     }
     if ((!params.uid || params.nickname !== undefined) && !params.nickname?.trim())
       fail(customer ? '请输入昵称' : '请输入姓名')

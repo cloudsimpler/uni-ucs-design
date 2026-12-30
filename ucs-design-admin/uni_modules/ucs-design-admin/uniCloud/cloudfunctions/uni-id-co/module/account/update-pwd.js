@@ -50,6 +50,10 @@ module.exports = async function (params = {}) {
     }
   }
 
+  if (newPassword === oldPassword) {
+    throw { errCode: ERROR.INVALID_PASSWORD, errMsg: '新密码不能与当前密码相同' }
+  }
+
   const {
     passwordHash,
     version

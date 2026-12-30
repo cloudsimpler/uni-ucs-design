@@ -22,7 +22,7 @@
         </button>
       </div>
       <el-form v-if="purpose === 'reset'" label-position="top" @submit.prevent="finish">
-        <el-form-item label="新密码"><el-input v-model="password" type="password" show-password autocomplete="new-password" :disabled="busy" /></el-form-item>
+        <el-form-item label="新密码"><el-input v-model="password" type="password" show-password autocomplete="new-password" :disabled="busy" /><small>{{ passwordHint }}</small></el-form-item>
         <el-form-item label="确认密码"><el-input v-model="confirm" type="password" show-password autocomplete="new-password" :disabled="busy" /></el-form-item>
       </el-form>
       <el-button class="auth-dialog-primary" type="primary" :loading="busy" :disabled="!selectedUid" @click="finish">{{ purpose === 'reset' ? '确认重置' : '登录所选账号' }}</el-button>
@@ -32,6 +32,8 @@
 </template>
 
 <script setup>
+import { usePasswordPolicy } from '../../common/password-policy.js';
+const { loadPolicy, passwordHint, passwordError } = usePasswordPolicy();
 import AdminDialog from "../../components/ucs-admin-dialog/ucs-admin-dialog.vue";
 import { showLoginError } from '../../common/session-errors.js';
 import { ElAvatar, ElButton, ElForm, ElFormItem, ElInput, ElTag } from 'element-plus';
@@ -63,6 +65,7 @@ function open(mode = 'login', selection) {
   if (selection) setProof(selection);
 }
 function setProof(result) {
+  if (purpose.value === 'reset') loadPolicy();
   proof.value = result; selectedUid.value = result.accounts.length === 1 ? result.accounts[0].uid : '';
   visible.value = true;
 }
@@ -127,8 +130,10 @@ async function verify(captcha = '') {
 }
 async function finish() {
   if (busy.value || !selectedUid.value) return;
-  if (purpose.value === 'reset' && (password.value.length < 6 || password.value.length > 64 || password.value !== confirm.value)) {
-    ElMessage.error('密码需为 6–64 位，且两次输入一致'); return;
+  if (purpose.value === 'reset') {
+    const error = passwordError(password.value);
+    if (error) return void ElMessage.error(error);
+    if (password.value !== confirm.value) return void ElMessage.error('两次输入的密码不一致');
   }
   busy.value = true; const request = epoch;
   if (purpose.value === 'login') emit('loading-change', true);
